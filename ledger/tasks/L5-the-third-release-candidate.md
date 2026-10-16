@@ -8,7 +8,7 @@
   - `npm publish --dry-run --tag next --access public`: `resaledger@1.0.0-rc.3`, 48 files, 290.2 kB; `npm pack --dry-run` shasum `73568526bb18fac0f5d0f4f66e140e9da7e8dae6`.
   - `node scripts/scan-history.mjs`: clean.
   - [The review](../evidence/p/review-lfs.md): three serious gaps and three small ones, fixed in [P12.1](P12.1-git-lfs-is-found-in-the-pushed-commits.md) and [P13.1](P13.1-a-hook-manager-s-git-lfs-line-ignored.md); the reviewer's scenarios rerun against git-lfs 3.8.0 upload their objects.
-  - The tag `v1.0.0-rc.3` is local; the owner's commands to publish it are kept outside the repository.
+  - Published by the owner on 2026-10-16: the tag's workflow staged the version and the owner approved it. `npm view resaledger@1.0.0-rc.3 dist.shasum`: `73568526bb18fac0f5d0f4f66e140e9da7e8dae6`, the same as `npm pack` of the tag here; dist-tags `latest` and `next` are 1.0.0-rc.3; the SLSA provenance names `release.yml` at `refs/tags/v1.0.0-rc.3` and the tag's commit; GitHub release https://github.com/Resaco/resaledger/releases/tag/v1.0.0-rc.3.
 - Depends on: P12, P13
 - Plan: [L-launch.md](../plan/L-launch.md#l5-the-third-release-candidate)
 
