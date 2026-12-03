@@ -175,6 +175,34 @@ describe('ci on a pull request', () => {
     passed(ci(r, 'pull_request', pullRequest(r, 'lane-a')))
   })
 
+  test('a release pull request from the base branch accepts the task changes its lanes made', () => {
+    const r = setup({
+      config: { base: 'develop', protected: ['main'] },
+      tasks: [['S1', 'Bake bread', { status: 'doing', lane: 'lane-b' }]]
+    })
+    r.git('checkout', '-q', '-b', 'develop')
+    commit(r, task('S1', 'Bake bread', { status: 'doing', lane: 'lane-b', note: 'Two of six loaves out.' }), 'docs: S1 note')
+    passed(ci(r, 'pull_request', pullRequest(r, 'develop')))
+    // The same change from any other branch is still judged.
+    r.git('checkout', '-q', '-b', 'lane-a', 'main')
+    commit(r, task('S1', 'Bake bread', { status: 'doing', lane: 'lane-b', note: 'An edit.' }), 'docs: S1 note')
+    failed(ci(r, 'pull_request', pullRequest(r, 'lane-a')), /task S1 is held by lane "lane-b"/)
+  })
+
+  test('a branch named after the base is a release only from this repository and on its base history', () => {
+    const r = setup({
+      config: { base: 'develop', protected: ['main'] },
+      tasks: [['S1', 'Bake bread', { status: 'doing', lane: 'lane-b' }]]
+    })
+    r.git('checkout', '-q', '-b', 'develop')
+    commit(r, task('S1', 'Bake bread', { status: 'doing', lane: 'lane-b', note: 'An edit.' }), 'docs: S1 note')
+    failed(ci(r, 'pull_request', pullRequest(r, 'develop', { fork: true })), /task S1 is held by lane "lane-b"/)
+    // A head that is not in the history of this repository's base branch is no release either.
+    r.git('checkout', '-q', '-b', 'other', 'main')
+    commit(r, task('S1', 'Bake bread', { status: 'doing', lane: 'lane-b', note: 'Another edit.' }), 'docs: S1 note')
+    failed(ci(r, 'pull_request', pullRequest(r, 'other', { ref: 'develop' })), /task S1 is held by lane "lane-b"/)
+  })
+
   test('a task claimed on the base after the merge base is held there: claiming it again fails', () => {
     const r = setup({ tasks: [['S1', 'Bake bread']] })
     r.git('checkout', '-q', '-b', 'lane-a')
