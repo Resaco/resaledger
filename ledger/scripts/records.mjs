@@ -7087,19 +7087,32 @@ function ciPullRequest(root, options) {
   const checks = [ciRecordsCheck(root, head, configAt(head))]
   checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, false, null))
 
-  const ownership = ownershipProblems({
-    before: mergeBaseTasks,
-    after: headTasks,
-    lane,
-    config,
-    holders: [baseTasks],
-    accepted: [baseTasks],
-    baseName: config.base
-  })
+  // A release pull request: the head is the base branch itself (develop → main). Every task change in it came
+  // through a lane's own pull request into the base and was judged there, so the lanes that hold those tasks
+  // are not this pull request's lane. Judging them again would fail every release that carries a task still
+  // in doing on its lane.
+  // The head ref name alone is not enough: a fork may name its branch after the base. It must be a branch of
+  // this repository, and its head must be in the history of this repository's own base branch.
+  const baseTip = ciCommit(root, `refs/remotes/origin/${config.base}`) ?? ciCommit(root, `refs/heads/${config.base}`)
+  const release =
+    typeof lane === 'string' && lane === config.base && !options.fork && baseTip !== null && ciIsAncestor(root, head, baseTip)
+  const ownership = release
+    ? []
+    : ownershipProblems({
+        before: mergeBaseTasks,
+        after: headTasks,
+        lane,
+        config,
+        holders: [baseTasks],
+        accepted: [baseTasks],
+        baseName: config.base
+      })
   // A task that names another lane and changes here must be that lane's copy (a stacked branch).
-  const reported = new Set(ownership.map(({ file }) => file))
-  const foreign = foreignLaneTasks({ before: mergeBaseTasks, after: headTasks, lane, accepted: [baseTasks] }).filter(({ task }) => !reported.has(task.file))
-  ownership.push(...laneCopyProblems(foreign, ciLaneCopies(root, foreign), config))
+  if (!release) {
+    const reported = new Set(ownership.map(({ file }) => file))
+    const foreign = foreignLaneTasks({ before: mergeBaseTasks, after: headTasks, lane, accepted: [baseTasks] }).filter(({ task }) => !reported.has(task.file))
+    ownership.push(...laneCopyProblems(foreign, ciLaneCopies(root, foreign), config))
+  }
   // A task this lane holds that another open branch holds under another lane: a double claim.
   const own = ciOwnRefs(root, lane, options.fork)
   const held = lane ? heldTasks(headTasks, lane) : []
