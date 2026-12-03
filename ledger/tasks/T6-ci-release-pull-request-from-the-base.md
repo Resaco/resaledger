@@ -1,8 +1,8 @@
 # T6 CI: release pull request from the base branch does not re-judge task ownership
 
-- Status: doing
+- Status: done
 - Lane: fix/release-pr-ownership
-- Evidence: —
+- Evidence: commits 426990c, 1e9a436 and 1237f60; `node --test test/ci.test.mjs` 78/78, with a test that reproduces the resaco-site failure and two that keep a fork branch named after the base and a head outside the base history judged; resaco-site runs the same code in production (PR #113, release PR #114 green). Locally `npm test` has two failures in `test/githooks.test.mjs` (Node lookup without PATH) that fail on `main` too on this machine.
 
 ## Plan
 
