@@ -338,7 +338,11 @@ function ciPullRequest(root, options) {
   // through a lane's own pull request into the base and was judged there, so the lanes that hold those tasks
   // are not this pull request's lane. Judging them again would fail every release that carries a task still
   // in doing on its lane.
-  const release = typeof lane === 'string' && lane === config.base
+  // The head ref name alone is not enough: a fork may name its branch after the base. It must be a branch of
+  // this repository, and its head must be in the history of this repository's own base branch.
+  const baseTip = ciCommit(root, `refs/remotes/origin/${config.base}`) ?? ciCommit(root, `refs/heads/${config.base}`)
+  const release =
+    typeof lane === 'string' && lane === config.base && !options.fork && baseTip !== null && ciIsAncestor(root, head, baseTip)
   const ownership = release
     ? []
     : ownershipProblems({
