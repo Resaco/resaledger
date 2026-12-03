@@ -175,6 +175,20 @@ describe('ci on a pull request', () => {
     passed(ci(r, 'pull_request', pullRequest(r, 'lane-a')))
   })
 
+  test('a release pull request from the base branch accepts the task changes its lanes made', () => {
+    const r = setup({
+      config: { base: 'develop', protected: ['main'] },
+      tasks: [['S1', 'Bake bread', { status: 'doing', lane: 'lane-b' }]]
+    })
+    r.git('checkout', '-q', '-b', 'develop')
+    commit(r, task('S1', 'Bake bread', { status: 'doing', lane: 'lane-b', note: 'Two of six loaves out.' }), 'docs: S1 note')
+    passed(ci(r, 'pull_request', pullRequest(r, 'develop')))
+    // The same change from any other branch is still judged.
+    r.git('checkout', '-q', '-b', 'lane-a', 'main')
+    commit(r, task('S1', 'Bake bread', { status: 'doing', lane: 'lane-b', note: 'An edit.' }), 'docs: S1 note')
+    failed(ci(r, 'pull_request', pullRequest(r, 'lane-a')), /task S1 is held by lane "lane-b"/)
+  })
+
   test('a task claimed on the base after the merge base is held there: claiming it again fails', () => {
     const r = setup({ tasks: [['S1', 'Bake bread']] })
     r.git('checkout', '-q', '-b', 'lane-a')
