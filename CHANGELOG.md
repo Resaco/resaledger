@@ -4,6 +4,14 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [1.0.0-rc.4] - 2026-12-03
+
+A fix for teams that release from a base branch, found in a project that releases `develop` to `main`.
+
+### Fixed
+
+- **A release pull request from the base branch no longer re-judges task ownership.** When a task was in doing on its lane in the previous release and changed since on that lane, the release pull request failed the ownership check, because the check took the head branch (the base) as the pull request's lane. Each such change was judged when its lane's pull request merged into the base. The ownership and lane-copy checks now skip a pull request whose head is this repository's own base branch: not from a fork, and with its head in the history of the base branch, so a branch named after the base cannot claim it.
+
 ## [1.0.0-rc.3] - 2026-10-16
 
 Git LFS support, found when a 0.x workspace in a repository that uses Git LFS was migrated: ResaLedger's managed `pre-push` took the place of the hook Git LFS writes, so a push would have sent LFS pointers without their objects.
