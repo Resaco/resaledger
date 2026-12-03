@@ -50,6 +50,7 @@ The release-candidate task prepares the release commit; the owner tags and pushe
    ```bash
    npm version 1.0.0 --no-git-tag-version
    ```
+   Set the same version in `plugins/resaledger/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`; `test/plugin.test.mjs` checks that they match `package.json`.
 
 2. Record the managed files' hashes for that version, and check that the table holds them:
 
