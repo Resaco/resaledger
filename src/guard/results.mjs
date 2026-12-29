@@ -33,7 +33,7 @@ function resultsParse(text) {
   }
 }
 
-/** The kept result for a key, { run, commit, at, seconds, tests }, or null. */
+/** The kept result for a key, { run, commit, at, seconds, tests }, or null; commit is null for a run on staged work. */
 export function readResult(folder, key) {
   let text
   try {

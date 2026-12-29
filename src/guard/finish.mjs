@@ -1,11 +1,12 @@
 // finish (spec 6.8): sets a task done and writes what the gates showed as its evidence, so that
 // nobody copies a command's result by hand. It runs the gates that have no result yet, exactly as
 // verify does. Evidence that is there already stays: a check made by eye is still written by hand.
+// Staged work is tested as the next commit will hold it, so that one commit has the work and its closed task.
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { claimSetField } from './claim.mjs'
 import { loadConfig } from './config.mjs'
-import { gateResults, gatesFor, verifyGates } from './gates.mjs'
+import { gateResults, gatesFor, gatesTreeProblem, verifyGates } from './gates.mjs'
 import { currentLane, laneTasks } from './lanes.mjs'
 import { isEmptyValue } from './markdown.mjs'
 import { writeWhole } from './results.mjs'
@@ -14,7 +15,7 @@ import { fail, plural, repositoryRoot } from './util.mjs'
 import { treeReader } from './workspace.mjs'
 
 // A line that an earlier finish wrote; a new one takes its place.
-const FINISH_LINE = /^`.+`: passed(?:, \d+ tests?)?, at [0-9a-f]{7,64}$/
+const FINISH_LINE = /^`.+`: passed(?:, \d+ tests?)?, (?:at [0-9a-f]{7,64}|in this commit)$/
 const FINISH_ITEM = /^[ \t]+[-*+][ \t]+(.*)$/
 
 /** Prints a refusal and stops with exit code 1. */
@@ -23,10 +24,10 @@ function finishRefuse(message) {
   process.exit(1)
 }
 
-/** One gate's result as evidence: the command, the number of tests when it is known, and the commit. */
+/** One gate's result as evidence: the command, the number of tests when it is known, and the commit, or null for the one about to be made. */
 export function finishLine({ run, tests }, commit) {
   const code = run.includes('`') ? `\`\` ${run} \`\`` : `\`${run}\``
-  return `${code}: passed${tests ? `, ${plural(tests.passed, 'test')}` : ''}, at ${commit}`
+  return `${code}: passed${tests ? `, ${plural(tests.passed, 'test')}` : ''}, ${commit === null ? 'in this commit' : `at ${commit}`}`
 }
 
 /**
@@ -92,17 +93,19 @@ export function finishCommand(args = []) {
   if (spawnSync('git', ['rev-parse', '--verify', '-q', 'HEAD'], { cwd: root }).status !== 0) fail('there is no commit yet; commit the work first')
 
   let lines = []
+  let staged = false
   if (gates.length > 0) {
     let outcome
     try {
-      outcome = verifyGates(root, config, gates)
+      staged = gatesTreeProblem(root, config) !== null
+      outcome = verifyGates(root, config, gates, { staged })
     } catch (error) {
       fail(error.message)
     }
     if (outcome.problem !== null) finishRefuse(`${id} is not finished: ${outcome.problem}`)
     if (!outcome.ok) finishRefuse(`${id} is not finished: a gate failed. Fix the code; a gate is never weakened to make it pass`)
     const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim()
-    lines = gateResults(root, 'HEAD', config, gates).map(({ gate, result }) => finishLine({ run: gate.run, tests: result?.tests ?? null }, commit))
+    lines = gateResults(root, staged ? null : 'HEAD', config, gates).map(({ gate, result }) => finishLine({ run: gate.run, tests: result?.tests ?? null }, staged ? null : commit))
   }
 
   // Read again: the gates may have taken minutes, and the file may have changed meanwhile.
@@ -116,5 +119,6 @@ export function finishCommand(args = []) {
   for (const line of lines) console.log(`  ${line}`)
   console.log('  This says that the checks passed. Add by hand what they do not show, such as a page you looked at.')
   if (task.sections.handoff !== null) console.log('  The ## Handoff section is for work in progress: take it out, and move what is still useful to ## Notes.')
-  console.log(`  Commit it: git add ${task.file} && git commit -m "chore: finish ${id}" -m "Task: ${id}"`)
+  if (staged && spawnSync('git', ['add', '--', task.file], { cwd: root }).status === 0) console.log(`  It is staged with the work. Commit both together, with the line "Task: ${id}"`)
+  else console.log(`  Commit it: git add ${task.file} && git commit -m "chore: finish ${id}" -m "Task: ${id}"`)
 }

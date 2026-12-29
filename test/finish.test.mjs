@@ -69,7 +69,7 @@ describe('finish', () => {
     assert.match(r.finish('T1').out, /T1 is done already/)
   })
 
-  test('writes nothing when a gate fails, or when code is not committed', () => {
+  test('writes nothing when a gate fails, or when code is not staged', () => {
     const failing = workspace({ gates: { verify: ['exit 3'] } })
     const failed = failing.finish('T1')
     assert.equal(failed.status, 1)
@@ -80,8 +80,41 @@ describe('finish', () => {
     dirty.write('src/a.js', 'a\n')
     const refused = dirty.finish('T1')
     assert.equal(refused.status, 1)
-    assert.match(refused.out, /T1 is not finished: uncommitted code: src\/a\.js/)
+    assert.match(refused.out, /T1 is not finished: code not staged: src\/a\.js\. Stage them/)
     assert.equal(dirty.task(), task())
+  })
+
+  test('tests staged work, and one commit holds it and its closed task', () => {
+    const r = workspace()
+    const start = r.head()
+    r.write('src/a.js', 'a\n')
+    r.git('add', 'src/a.js')
+    const result = r.finish('T1')
+    assert.equal(result.status, 0, result.out)
+    assert.ok(r.task().includes(`- Evidence: \`${COUNTS}\`: passed, 3 tests, in this commit\n`), r.task())
+    assert.match(result.out, /It is staged with the work/)
+    assert.equal(r.git('commit', '-qm', 'feat: prices', '-m', 'Task: T1').status, 0)
+    assert.equal(r.git('status', '--porcelain').out, '')
+    assert.equal(r.git('rev-list', '--count', `${start}..HEAD`).out.trim(), '1')
+    assert.match(r.node('ledger/scripts/records.mjs', 'verify').out, /already verified/)
+    assert.equal(r.node('ledger/scripts/records.mjs', 'check').status, 0)
+  })
+
+  test('a file staged and then edited again is not what the commit holds, nor is one a gate changes', () => {
+    const r = workspace()
+    r.write('src/a.js', 'a\n')
+    r.git('add', 'src/a.js')
+    r.write('src/a.js', 'b\n')
+    assert.match(r.finish('T1').out, /code not staged: src\/a\.js/)
+    assert.equal(r.task(), task())
+
+    const writes = workspace({ gates: { verify: ["node -e \"require('fs').writeFileSync('src/a.js', 'changed')\""] } })
+    writes.write('src/a.js', 'a\n')
+    writes.git('add', 'src/a.js')
+    const result = writes.finish('T1')
+    assert.equal(result.status, 1)
+    assert.match(result.out, /changed while it ran, so the result is not kept/)
+    assert.equal(writes.task(), task())
   })
 
   test('writes nothing over a task that changed while the gates ran', () => {

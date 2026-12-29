@@ -108,10 +108,10 @@ function gatesLoadConfig(root) {
   return config
 }
 
-/** The given gates with their results in this clone for a commit, as [{ gate, key, result }]; result null when it has none. */
+/** The given gates with their results in this clone for a commit, or for the index with rev null, as [{ gate, key, result }]; result null when it has none. */
 export function gateResults(root, rev, config, gates) {
   const folder = sharedFolder(root, 'results')
-  return gateKeys(root, { kind: 'commit', rev }, gates, config).map(({ gate, key }) => ({ gate, key, result: readResult(folder, key) }))
+  return gateKeys(root, gatesSource(rev), gates, config).map(({ gate, key }) => ({ gate, key, result: readResult(folder, key) }))
 }
 
 /** Whether every one of the given gates has passed in this clone on what a commit holds. */
@@ -119,8 +119,13 @@ export function gatesPassed(root, rev, config, gates) {
   return gateResults(root, rev, config, gates).every(({ result }) => result !== null)
 }
 
-/** The paths a gate reads that have staged, unstaged or untracked changes, in git's order. */
-function gatesUncommitted(root, reads) {
+/** What a run reads, as treeEntries takes it: a commit, or the index with rev null. */
+function gatesSource(rev) {
+  return rev === null ? { kind: 'index' } : { kind: 'commit', rev }
+}
+
+/** The paths a gate reads that have staged, unstaged or untracked changes, in git's order; with staged, only those the index does not hold. */
+function gatesUncommitted(root, reads, staged) {
   // Not util's git(): its trim would cut the leading space of the first status code.
   const result = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   if (result.error) throw result.error
@@ -131,11 +136,11 @@ function gatesUncommitted(root, reads) {
     const record = records[index]
     if (record.length < 4) continue
     const state = record.slice(0, 2)
-    paths.push(record.slice(3))
+    if (!staged || state[1] !== ' ') paths.push(record.slice(3))
     // A rename or copy in the index is followed by its original path, which changed too.
     if (state[0] === 'R' || state[0] === 'C') {
       index += 1
-      if (records[index]) paths.push(records[index])
+      if (records[index] && !staged) paths.push(records[index])
     }
   }
   return [...new Set(paths)].filter(reads)
@@ -165,13 +170,16 @@ function gatesShown(paths) {
   return paths.length > GATES_SHOWN_PATHS ? `${shown} and ${paths.length - GATES_SHOWN_PATHS} more` : shown
 }
 
-/** Why the working tree is not what a commit holds, in what the gates read, or null. */
-function gatesTreeProblem(root, config) {
+/** Why the working tree is not what a commit holds, or the index with staged, in what the gates read; or null. */
+export function gatesTreeProblem(root, config, { staged = false } = {}) {
   const gates = allGates(config)
   const readers = gateReaders(config)
   const reads = (path) => isCode(path, config) || gates.some((gate) => readers(path, gate))
   const what = (paths) => (paths.every((path) => isCode(path, config)) ? 'code' : 'files the gates read')
-  const uncommitted = gatesUncommitted(root, reads)
+  const uncommitted = gatesUncommitted(root, reads, staged)
+  if (uncommitted.length > 0 && staged) {
+    return `${what(uncommitted)} not staged: ${gatesShown(uncommitted)}. Stage them with git add, or put them away: the gates run on what the commit will hold`
+  }
   if (uncommitted.length > 0) {
     return `uncommitted ${what(uncommitted)}: ${gatesShown(uncommitted)}. Commit it first: the gates run on what is committed, and every worktree of this clone shares their results`
   }
@@ -198,15 +206,16 @@ function gatesBaseTests(root, config, gates) {
 /**
  * Runs those of the given gates that have no result yet for what HEAD holds, or all of them with
  * force, and keeps each pass; a gate that fails loses its earlier result. A pass counts only when
- * the files the gates read are the committed ones both before and after it. Waits for a turn on
- * this machine first. Returns { ok, problem, passed, failure, kept }: problem is a refusal from
+ * the files the gates read are the committed ones both before and after it. With staged, the gates
+ * run on what the index holds, which the next commit will. Waits for a turn on this machine first. Returns { ok, problem, passed, failure, kept }: problem is a refusal from
  * before any run, passed and failure are runGates', kept the gates whose earlier result still holds.
  */
-export function verifyGates(root, config, gates, { force = false, env } = {}) {
-  const refused = gatesTreeProblem(root, config)
+export function verifyGates(root, config, gates, { force = false, env, staged = false } = {}) {
+  const refused = gatesTreeProblem(root, config, { staged })
   if (refused !== null) return { ok: false, problem: refused, passed: [], failure: null, kept: [] }
   const folder = sharedFolder(root, 'results')
-  const missing = () => gateResults(root, 'HEAD', config, gates).filter(({ result }) => force || result === null)
+  const rev = staged ? null : 'HEAD'
+  const missing = () => gateResults(root, rev, config, gates).filter(({ result }) => force || result === null)
   if (missing().length === 0) return { ok: true, problem: null, passed: [], failure: null, kept: gates }
 
   // The run is a sign of life of its lane, so that nobody takes its tasks meanwhile.
@@ -234,12 +243,12 @@ export function verifyGates(root, config, gates, { force = false, env } = {}) {
         return tests !== null && before && before.passed !== tests.passed ? `, ${config.base} had ${before.passed}` : ''
       },
       onPass: ({ command, seconds, tests, gate }) => {
-        const changed = gatesTreeProblem(root, config)
-        const [now] = gateKeys(root, { kind: 'commit', rev: 'HEAD' }, [gate], config)
+        const changed = gatesTreeProblem(root, config, { staged })
+        const [now] = gateKeys(root, gatesSource(rev), [gate], config)
         if (changed !== null || now.key !== keys.get(gate)) {
           return `${command} passed, but what it reads changed while it ran, so the result is not kept${changed === null ? '. Run verify again' : `: ${changed}`}`
         }
-        keepResult(folder, keys.get(gate), { run: command, commit, seconds, tests, prefix })
+        keepResult(folder, keys.get(gate), { run: command, commit: staged ? null : commit, seconds, tests, prefix })
         return null
       }
     })
