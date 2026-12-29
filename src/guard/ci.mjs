@@ -360,7 +360,7 @@ function ciGatesCheck(root, config, { checkout, same = null, results = null, loc
   gates.passed = outcome.passed
   for (const { command, tests } of local ? [] : gates.passed) {
     const was = numbers.get(command) ?? null
-    if (tests !== null && was !== null && tests.passed < was.passed) gates.fewer.push({ command, tests: tests.passed, before: was.passed })
+    if (was !== null && (!tests || tests.passed < was.passed)) gates.fewer.push({ command, tests: tests?.passed ?? null, before: was.passed })
   }
   if (outcome.failure) {
     const { command, status } = outcome.failure
@@ -455,7 +455,7 @@ function ciPullRequest(root, options) {
     const problem = testChangeProblem(root, configAt(head), { from: mergeBase, to: head, tasks: [...headTasks.values()].map(({ task }) => task), released: options.released ?? releasedTable() })
     checks.push({ name: 'tests', ok: problem === null, problems: problem === null ? [] : [problem], counts: {}, note: null })
   }
-  const more = max ? gates.fewer.map(({ command, tests, before }) => ({ id: 'tests', what: `${JSON.stringify(command)} ran ${tests} tests, and ${config.base} has ${before}` })) : []
+  const more = max ? gates.fewer.map(({ command, tests, before }) => ({ id: 'tests', what: `${JSON.stringify(command)} ${tests === null ? 'no longer says how many tests ran' : `ran ${tests} tests`}, and ${config.base} has ${before}` })) : []
 
   // The pull request's own changes start at the merge base; a merge base from before the base
   // added ResaLedger has no configuration, so the base stands in for it.

@@ -211,13 +211,14 @@ function gatesBaseTests(root, config, gates) {
 
 /**
  * The gates that ran fewer tests on what HEAD holds than on the base, as [{ command, tests, before }],
- * from the results in this clone. A gate without a number on either says nothing.
+ * from the results in this clone. tests is null when the gate no longer says how many ran, which
+ * counts as fewer: a changed reporter would otherwise hide it. Without a number on the base nothing is compared.
  */
 export function gatesFewerTests(root, config, gates) {
   const base = gatesBaseTests(root, config, gates)
   return gateResults(root, 'HEAD', config, gates)
-    .filter(({ gate, result }) => result?.tests && base.has(gate.run) && result.tests.passed < base.get(gate.run).passed)
-    .map(({ gate, result }) => ({ command: gate.run, tests: result.tests.passed, before: base.get(gate.run).passed }))
+    .filter(({ gate, result }) => result && base.has(gate.run) && (!result.tests || result.tests.passed < base.get(gate.run).passed))
+    .map(({ gate, result }) => ({ command: gate.run, tests: result.tests?.passed ?? null, before: base.get(gate.run).passed }))
 }
 
 /**

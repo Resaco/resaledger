@@ -185,6 +185,14 @@ describe('max', () => {
     where.write('ledger/tasks/T1-work.md', task.replace('- Evidence: —\n', '- Evidence: —\n- No tests: only a comment\n'))
     ok(where.commit('docs: say why', 'Task: T1'))
     ok(guard(where, 'land'))
+    // The reason was for that change. The next one needs its own, and a document in test/ is no test.
+    where.write('src/b.js', 'c\n')
+    where.write('test/README.md', 'How to test.\n')
+    ok(where.commit('feat: more', 'Task: T1'))
+    refused(guard(where, 'land'), /and no test file/)
+    where.write('test/b.test.js', 'b\n')
+    ok(where.commit('test: b', 'Task: T1'))
+    ok(guard(where, 'land'))
 
     const other = taskLane(r, 'removes', 'T2', { 'src/c.js': 'c\n', 'test/c.test.js': 'c\n' })
     ok(guard(other, 'land'))
@@ -192,6 +200,14 @@ describe('max', () => {
     ok(last.git('rm', '-q', 'test/c.test.js'))
     ok(last.commit('test: gone', 'Task: T3'))
     refused(guard(last, 'land'), /and no test file/)
+  })
+
+  test('a gate that stops saying how many tests ran counts as fewer', () => {
+    const tests = gate()
+    const r = project('max', { verify: [`${tests.run} | node -e "const fs = require('fs'); const out = fs.readFileSync(0, 'utf8'); if (!fs.existsSync('quiet.txt')) process.stdout.write(out)"`] })
+    ok(guard(r, 'verify'))
+    const where = taskLane(r, 'quiet', 'T1', { 'quiet.txt': 'x\n', 'test/a.test.js': 'a\n' })
+    refused(guard(where, 'land'), /no longer says how many tests ran, and main has 5: this weakens enforcement/)
   })
 
   test('fewer tests than on the base need a decision', () => {

@@ -2,8 +2,10 @@
 // too, or one of its tasks says why not in its "No tests:" field. One rule for handoff, land and CI.
 import { spawnSync } from 'node:child_process'
 import { isEmptyValue } from './markdown.mjs'
+import { taskRecordsById } from './ownership.mjs'
 import { readCommits, taskTrailers } from './range.mjs'
 import { smallSize } from './small.mjs'
+import { isCode, treeReader } from './workspace.mjs'
 
 export const TESTCHANGE_FIELD = 'No tests'
 const TESTCHANGE_FOLDER = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|testing)\//i
@@ -28,19 +30,21 @@ function testchangePaths(root, from, to) {
 
 /**
  * Why a range of a lane's commits needs a test, as a problem, or null: the mode is max, it changes
- * code, it adds or changes no test file (deleting one is no test), and no task its commits name
- * has the field. tasks are the parsed tasks at its end. The guard's own released files and lockfiles are no code here.
+ * code, it adds or changes no test file (deleting one is no test, and neither is a
+ * document in a test folder), and no task its commits name got the field in the range: a reason given
+ * for an earlier change does not cover this one. tasks are the parsed tasks at its end. The guard's own released files and lockfiles are no code here.
  */
 export function testChangeProblem(root, config, { from, to, tasks, released }) {
   if (config.mode !== 'max' || from === null) return null
   const { changed, kept } = testchangePaths(root, from, to)
-  if (kept.some(isTestFile)) return null
+  if (kept.some((path) => isTestFile(path) && isCode(path, config) && !path.startsWith(`${config.dir}/`))) return null
   const size = smallSize(root, config, { from, to, paths: changed, released })
   const code = size === null ? [] : [...new Set([...size.files, ...size.fixed.map(({ path }) => path)])]
   if (code.length === 0) return null
   const ids = new Set(readCommits(root, [`${from}..${to}`]).flatMap(({ message }) => taskTrailers(message).ids))
-  const says = (task) => task.fields.some(({ name, value }) => name === TESTCHANGE_FIELD && !isEmptyValue(value))
-  if (tasks.some((task) => ids.has(task.id) && says(task))) return null
+  const reason = (task) => task?.fields.find(({ name, value }) => name === TESTCHANGE_FIELD && !isEmptyValue(value))?.value ?? null
+  const before = taskRecordsById(treeReader({ kind: 'commit', rev: from, root }), config.dir)
+  if (tasks.some((task) => ids.has(task.id) && reason(task) !== null && reason(task) !== reason(before.get(task.id)?.task))) return null
   const shown = code.slice(0, TESTCHANGE_SHOWN).join(', ')
   return {
     file: '',
