@@ -5597,7 +5597,9 @@ function testChangeProblem(root, config, { from, to, tasks, released }) {
   if (code.length === 0) return null
   const ids = new Set(readCommits(root, [`${from}..${to}`]).flatMap(({ message }) => taskTrailers(message).ids))
   const reason = (task) => task?.fields.find(({ name, value }) => name === TESTCHANGE_FIELD && !isEmptyValue(value))?.value ?? null
-  const before = taskRecordsById(treeReader({ kind: 'commit', rev: from, root }), config.dir)
+  // The workspace may have had another folder where the range starts.
+  const reader = treeReader({ kind: 'commit', rev: from, root })
+  const before = taskRecordsById(reader, loadConfig(reader).config?.dir ?? config.dir)
   if (tasks.some((task) => ids.has(task.id) && reason(task) !== null && reason(task) !== reason(before.get(task.id)?.task))) return null
   const shown = code.slice(0, TESTCHANGE_SHOWN).join(', ')
   return {

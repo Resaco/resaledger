@@ -202,6 +202,19 @@ describe('max', () => {
     refused(guard(last, 'land'), /and no test file/)
   })
 
+  test('an old reason stays old when the workspace moves', () => {
+    const r = project('max')
+    const task = r.read('ledger/tasks/T1-work.md').replace('- Evidence: —\n', '- Evidence: —\n- No tests: only a comment\n')
+    r.write('ledger/tasks/T1-work.md', task)
+    ok(r.commit('docs: an old reason'))
+    const where = taskLane(r, 'moves', 'T1', { 'src/b.js': 'b\n' })
+    ok(where.git('mv', 'ledger', 'records'))
+    where.write('.resaledger.json', where.read('.resaledger.json').replace('"version": 2,', '"version": 2,\n  "dir": "records",'))
+    ok(where.git('add', '-A'))
+    ok(where.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'chore: move', '-m', 'Task: T1'))
+    refused(guard(r, 'ci', '--base', 'main', '--head', 'moves', '--lane', 'moves'), /and no test file/)
+  })
+
   test('a gate that stops saying how many tests ran counts as fewer', () => {
     const tests = gate()
     const r = project('max', { verify: [`${tests.run} | node -e "const fs = require('fs'); const out = fs.readFileSync(0, 'utf8'); if (!fs.existsSync('quiet.txt')) process.stdout.write(out)"`] })
