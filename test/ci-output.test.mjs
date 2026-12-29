@@ -531,10 +531,12 @@ describe('the workflow template', () => {
     assert.equal(step.env.GITHUB_TOKEN, '${{ github.token }}')
   })
 
-  test('stops a hanging job, cancels a superseded pull request run, and uses pinned major versions', () => {
+  // GitHub keeps one waiting run in a group and cancels it when a newer one comes, so pushes that
+  // shared a group could go unchecked. Each run that is not a pull request's is a group of its own.
+  test('stops a hanging job, cancels only a superseded pull request run, and uses pinned major versions', () => {
     assert.equal(job['timeout-minutes'], 30)
     assert.deepEqual(workflow.concurrency, {
-      group: 'resaledger-${{ github.event.pull_request.number || github.ref }}',
+      group: 'resaledger-${{ github.event.pull_request.number || github.run_id }}',
       'cancel-in-progress': "${{ github.event_name == 'pull_request' }}"
     })
     const uses = job.steps.filter((step) => step.uses).map((step) => step.uses)
