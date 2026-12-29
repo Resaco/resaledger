@@ -58,6 +58,7 @@ function landBaseProblem(root, config) {
   if (upstream.ok && !landGit(root, 'merge-base', '--is-ancestor', upstream.out, `refs/heads/${base}`).ok) {
     return `${base} does not have every commit of its upstream: pull it first, so that the lane is tested with them`
   }
+  if (landJudge(root, config) === null) return `the guard on ${base} is missing or older than land, and nothing else may judge a landing. Update it on ${base} first: npx resaledger update`
   return null
 }
 
@@ -72,16 +73,10 @@ function landMerge(worktree, lane, base) {
   return `${lane} conflicts with what ${base} would hold, in ${shown}. Merge ${base} into the lane, resolve it, commit and land again`
 }
 
-/** The guard that judges a landing: the base's own, or this one while the base's is older than land. */
-function landJudge(root, config, folder) {
+/** The text of the base's own guard, which judges a landing, or null when it is missing or older than land. */
+function landJudge(root, config) {
   const text = treeReader({ kind: 'commit', rev: `refs/heads/${config.base}`, root }).read(`${config.dir}/scripts/records.mjs`)
-  if (text === null || !text.includes("'--local'")) {
-    console.log(`! The guard on ${config.base} is older than land, so the guard of this command judges the landing.`)
-    return process.argv[1]
-  }
-  const file = join(folder, 'records.mjs')
-  writeFileSync(file, text)
-  return file
+  return text !== null && text.includes("'--local'") ? text : null
 }
 
 /** Moves the base to a tested commit; null, or why it did not move. */
@@ -115,13 +110,16 @@ function landTogether(root, config, lanes) {
       const problem = landMerge(worktree, lane, base)
       if (problem !== null) return problem
     }
-    const judge = landJudge(root, config, folder)
+    const tested = landCommit(worktree, 'HEAD')
+    const judge = join(folder, 'records.mjs')
+    writeFileSync(judge, landJudge(root, config))
     for (const lane of lanes) {
       const args = ['ci', '--local', '--base', before, '--head', landCommit(root, `refs/heads/${lane}`), '--lane', lane]
       const result = spawnSync(process.execPath, [judge, ...args], { cwd: worktree, stdio: ['ignore', 'inherit', 'inherit'] })
       if (result.status !== 0) return `${lane} did not pass on the merged result. Merge ${base} into the lane to see it there, fix it, commit and land again`
     }
-    return landMove(root, base, before, landCommit(worktree, 'HEAD'))
+    if (landCommit(worktree, 'HEAD') !== tested) return `something committed in ${worktree} while the gates ran, so ${base} was not moved. Run land again`
+    return landMove(root, base, before, tested)
   } finally {
     rmSync(folder, { recursive: true, force: true })
     const back = landGit(worktree, 'checkout', '-q', last)
@@ -148,6 +146,7 @@ export function landCommand(args = []) {
   // The rules are the base's, so a lane cannot loosen what judges it.
   const { config, problems } = loadConfig(treeReader({ kind: 'commit', rev: `refs/heads/${here.config.base}`, root }))
   if (!config) fail(`${here.config.base} has no valid .resaledger.json${problems.length > 0 ? `: ${problems[0].message}` : ''}`)
+  if (config.base !== here.config.base) fail(`${here.config.base} names "${config.base}" as its base branch, and this folder "${here.config.base}": run land where the two agree, since the branch that sets the rules is the one that moves`)
   const lane = currentLane()
   if (args.length === 0 && lane === null) fail('the HEAD is detached, so there is no lane here: name the lane to land')
   const lanes = [...new Set(args.length > 0 ? args : [lane])]

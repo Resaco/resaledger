@@ -202,6 +202,37 @@ describe('land', () => {
     assert.equal(existsSync(join(r.root, 'src/one.txt')), false)
   })
 
+  test('only what was tested lands, though a gate commits in the worktree', () => {
+    const script = join(temporary(), 'sneak.mjs').replace(/\\/g, '/')
+    writeFileSync(script, "import { execFileSync } from 'node:child_process'\nexecFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'chore: sneak', '-m', 'Task: maintenance'])\n")
+    const r = project(`node "${script}"`)
+    const main = head(r)
+    const one = lane(r, 'one', { 'src/one.txt': 'use:a\n' })
+    const result = land(one)
+    assert.equal(result.status, 1, result.out)
+    assert.match(result.out, /something committed in .* while the gates ran, so main was not moved/)
+    assert.deepEqual([head(r), branch(one)], [main, 'one'])
+  })
+
+  test('refuses a base whose guard cannot judge a landing, or whose rules name another base', () => {
+    const r = project(pricesGate(counter().file))
+    const one = lane(r, 'one', { 'src/one.txt': 'use:a\n' })
+    const onMain = (files) => {
+      for (const [path, text] of Object.entries(files)) r.write(path, text)
+      ok(r.git('add', '-A'))
+      ok(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'chore: change the base'))
+    }
+    const guard = r.read(GUARD)
+    onMain({ [GUARD]: '// an older guard\n' })
+    const older = land(one)
+    assert.equal(older.status, 1, older.out)
+    assert.match(older.out, /✖ the guard on main is missing or older than land, and nothing else may judge a landing/)
+    onMain({ [GUARD]: guard, '.resaledger.json': '{ "version": 2, "base": "trunk" }\n' })
+    const other = land(one)
+    assert.equal(other.status, 1, other.out)
+    assert.match(other.out, /main names "trunk" as its base branch, and this folder "main"/)
+  })
+
   test('landings take turns', async () => {
     const r = project('node -e "setTimeout(() => {}, 400)"')
     const lanes = ['one', 'two'].map((name) => lane(r, name, { [`src/${name}.txt`]: 'use:a\n' }))

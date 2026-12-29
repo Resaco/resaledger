@@ -425,8 +425,9 @@ function ciPullRequest(root, options) {
   const moved = ciMovedTasks(mergeBaseTasks, headTasks)
   checks.push({ name: 'moved', ok: true, problems: [], counts: { moved: moved.length }, note: null })
 
-  // On GitHub, the push to the base runs the gates there, so a gate this change does not touch rests.
-  const same = options.source === 'github' && !rules.adds ? { commit: base, name: options.baseRef ?? config.base } : null
+  // On GitHub, the push to the base runs the gates there, so a gate this change does not touch
+  // rests. No push runs them on any other branch, so a pull request into one runs them all.
+  const same = options.source === 'github' && !rules.adds && options.baseRef === config.base ? { commit: base, name: config.base } : null
   const { check, gates } = ciGatesCheck(root, configAt(head), { checkout, same, local: options.local })
   checks.push(check)
 

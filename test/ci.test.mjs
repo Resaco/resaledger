@@ -943,6 +943,13 @@ describe('ci on a push', () => {
     passed(result)
     assert.match(result.out, /reads the same as main at [0-9a-f]{7}, which its own check tests/)
     assert.deepEqual([docs.runs(), all.runs()], [0, 1])
+
+    // No push runs the gates on another branch, so nothing rests there.
+    r.git('branch', 'release', 'main')
+    const event = pullRequest(r, 'lane-a')
+    event.pull_request.base.ref = 'release'
+    passed(ci(r, 'pull_request', event))
+    assert.deepEqual([docs.runs(), all.runs()], [1, 2])
   })
 
   test("a code commit with GitHub's committer address but no squash subject fails, as a web edit on the base does", () => {
