@@ -221,6 +221,14 @@ export function gatesFewerTests(root, config, gates) {
     .map(({ gate, result }) => ({ command: gate.run, tests: result.tests?.passed ?? null, before: base.get(gate.run).passed }))
 }
 
+/** The commands of the gates that say how many tests ran on what HEAD holds, while no number of the base is known here. */
+export function gatesUncompared(root, config, gates) {
+  const base = gatesBaseTests(root, config, gates)
+  return gateResults(root, 'HEAD', config, gates)
+    .filter(({ gate, result }) => result?.tests && !base.has(gate.run))
+    .map(({ gate }) => gate.run)
+}
+
 /**
  * Runs those of the given gates that have no result yet for what HEAD holds, or all of them with
  * force, and keeps each pass; a gate that fails loses its earlier result. A pass counts only when

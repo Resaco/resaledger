@@ -4,6 +4,10 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed
+
+- **The mode `max` says when it could not compare the numbers of tests**, because the base's number is not known, such as on the first pull request after the mode was turned on.
+
 ## [1.0.0-rc.6] - 2026-12-29
 
 ### Added

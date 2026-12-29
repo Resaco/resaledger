@@ -251,15 +251,17 @@ describe('max on GitHub', () => {
     ok(ci(r, ['--base', 'HEAD~1', '--head', 'HEAD']))
     assert.equal(tests.runs(), 2, 'an earlier result lets no gate rest')
 
-    const pullRequest = (where, name) => {
+    const pullRequest = (where, name, folder = results) => {
       const event = join(temporary(), 'event.json')
       const repo = { full_name: 'a/shop' }
       writeFileSync(event, JSON.stringify({ pull_request: { number: 1, base: { sha: ok(r.git('rev-parse', 'main')).trim(), ref: 'main', repo }, head: { sha: ok(where.git('rev-parse', 'HEAD')).trim(), ref: name, repo } } }))
-      return ci(where, [], { GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: event })
+      return ci(where, [], { GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: event, RESALEDGER_RESULTS: folder })
     }
     const same = taskLane(r, 'same', 'T1', { 'test/a.test.js': 'a\n' })
-    ok(pullRequest(same, 'same'))
+    assert.doesNotMatch(ok(pullRequest(same, 'same')), /not compared with/)
     assert.deepEqual(readdirSync(results), kept)
+    const none = join(temporary(), 'none')
+    assert.match(ok(pullRequest(same, 'same', none)), /not compared with main, whose number of tests is not known here: node -e/)
     const fewer = taskLane(r, 'fewer', 'T2', { 'tests.txt': '3\n', 'test/wipe.test.js': 'a\n' })
     refused(pullRequest(fewer, 'fewer'), /ran 3 tests, and main has 5: this weakens enforcement/)
   })

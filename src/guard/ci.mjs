@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { adoptionStart } from './adoption.mjs'
 import { CONFIG_FILE, loadConfig } from './config.mjs'
 import { enforcementCheck } from './enforcement.mjs'
-import { gatesFewerTests, runGates, verifyGates } from './gates.mjs'
+import { gatesFewerTests, gatesUncompared, runGates, verifyGates } from './gates.mjs'
 import { branchTaskFiles, idCollisions } from './ids.mjs'
 import { allGates, gateKeys } from './inputs.mjs'
 import { mergeReleased, packageReleased, releasedTable } from './managed.mjs'
@@ -306,12 +306,13 @@ function ciSameGates(root, config, one, other) {
  * - local: this is a landing in a clone, whose kept results and turns count (verifyGates);
  * - fresh: with local, no kept result counts, as for the first lane of a landing in the mode max;
  * - before: { commit, results }, the base and its folder of results, to compare the numbers of tests with.
- * In the mode max no earlier result counts, so every gate runs. gates.fewer are the gates that ran fewer tests than on the base.
+ * In the mode max no earlier result counts, so every gate runs. gates.fewer are the gates that ran fewer tests than on the base,
+ * and gates.uncompared the commands whose number the base's is not known for.
  */
 function ciGatesCheck(root, config, { checkout, same = null, results = null, local = false, fresh = false, before = null }) {
   const all = allGates(config)
   const result = { name: 'gates', ok: true, problems: [], counts: { gates: all.length }, note: checkout.note ?? null }
-  const gates = { mode: 'none', ranOn: null, passed: [], kept: [], failure: null, fewer: [] }
+  const gates = { mode: 'none', ranOn: null, passed: [], kept: [], failure: null, fewer: [], uncompared: [] }
   if (all.length === 0) return { check: { ...result, skipped: true, note: 'no gates are configured' }, gates }
   const refuse = (message) => {
     result.ok = false
@@ -334,7 +335,10 @@ function ciGatesCheck(root, config, { checkout, same = null, results = null, loc
   let outcome
   if (local) {
     outcome = verifyGates(root, config, all, { env: ciGatesEnv(process.env), force: fresh })
-    if (outcome.ok) gates.fewer = gatesFewerTests(root, config, all)
+    if (outcome.ok) {
+      gates.fewer = gatesFewerTests(root, config, all)
+      gates.uncompared = gatesUncompared(root, config, all)
+    }
     if (outcome.problem !== null) refuse(`the gates did not run: ${outcome.problem}`)
     gates.kept = outcome.kept.map(({ run }) => ({ command: run, why: 'passed on the same content' }))
   } else {
@@ -360,6 +364,7 @@ function ciGatesCheck(root, config, { checkout, same = null, results = null, loc
   gates.passed = outcome.passed
   for (const { command, tests } of local ? [] : gates.passed) {
     const was = numbers.get(command) ?? null
+    if (was === null && tests) gates.uncompared.push(command)
     if (was !== null && (!tests || tests.passed < was.passed)) gates.fewer.push({ command, tests: tests?.passed ?? null, before: was.passed })
   }
   if (outcome.failure) {
@@ -453,7 +458,7 @@ function ciPullRequest(root, options) {
   const max = config.mode === 'max' && !rules.adds && !release
   if (max) {
     const problem = testChangeProblem(root, configAt(head), { from: mergeBase, to: head, tasks: [...headTasks.values()].map(({ task }) => task), released: options.released ?? releasedTable() })
-    checks.push({ name: 'tests', ok: problem === null, problems: problem === null ? [] : [problem], counts: {}, note: null })
+    checks.push({ name: 'tests', ok: problem === null, problems: problem === null ? [] : [problem], counts: {}, note: gates.uncompared.length === 0 ? null : `not compared with ${config.base}, whose number of tests is not known here: ${gates.uncompared.join(', ')}` })
   }
   const more = max ? gates.fewer.map(({ command, tests, before }) => ({ id: 'tests', what: `${JSON.stringify(command)} ${tests === null ? 'no longer says how many tests ran' : `ran ${tests} tests`}, and ${config.base} has ${before}` })) : []
 

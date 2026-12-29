@@ -31,7 +31,7 @@ export function ciCheckLine(check, result) {
     case 'ids':
       return `ids: ${problems}${plural(counts.added, 'new id')}, against ${plural(counts.branches, 'branch', 'branches')}${note}`
     case 'tests':
-      return check.ok ? 'tests: a test file changed, or none was needed' : 'tests: code changed without a test'
+      return `${check.ok ? 'tests: a test file changed, or none was needed' : 'tests: code changed without a test'}${note}`
     case 'moved':
       return `tasks moved: ${counts.moved}`
     case 'enforcement': {
