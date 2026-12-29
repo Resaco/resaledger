@@ -46,11 +46,11 @@ export function readResult(folder, key) {
 }
 
 /** Keeps a passed gate's result, and drops the oldest ones when there are too many. */
-export function keepResult(folder, key, { run, commit, seconds, tests }) {
+export function keepResult(folder, key, { run, commit, seconds, tests, prefix = null }) {
   if (!RESULTS_KEY.test(key)) throw new Error('a result needs its key')
   mkdirSync(folder, { recursive: true })
   const at = new Date().toISOString()
-  writeWhole(join(folder, `${key}.json`), `${JSON.stringify({ version: RESULTS_VERSION, key, run, commit, at, seconds, tests }, null, 2)}\n`)
+  writeWhole(join(folder, `${key}.json`), `${JSON.stringify({ version: RESULTS_VERSION, key, run, commit, at, seconds, tests, ...(prefix === null ? {} : { prefix }) }, null, 2)}\n`)
   const names = readdirSync(folder).filter((name) => name.endsWith('.json'))
   if (names.length <= RESULTS_MAX) return
   const aged = names.flatMap((name) => {
@@ -62,6 +62,11 @@ export function keepResult(folder, key, { run, commit, seconds, tests }) {
   })
   aged.sort((a, b) => b.time - a.time)
   for (const { name } of aged.slice(RESULTS_KEPT)) rmSync(join(folder, name), { force: true })
+}
+
+/** Forgets a gate's result, when the same content has failed since. */
+export function dropResult(folder, key) {
+  rmSync(join(folder, `${key}.json`), { force: true })
 }
 
 /** How long a command took when it last passed here, in seconds, or null. */

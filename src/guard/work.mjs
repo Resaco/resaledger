@@ -4,7 +4,7 @@
 // what to type next. It fetches only with --fetch.
 import { spawnSync } from 'node:child_process'
 import { loadConfig } from './config.mjs'
-import { gatesPassed } from './gates.mjs'
+import { gatesFor, gatesPassed } from './gates.mjs'
 import { activateHooks, hooksActive } from './githooks.mjs'
 import { currentLane, defaultRemote, localBranches, localLanes, remoteLanes } from './lanes.mjs'
 import { fail, repositoryRoot } from './util.mjs'
@@ -145,11 +145,12 @@ function workSummary(task) {
  * Whether the gates passed on the code at HEAD: 'verified' when each has a result for it in this
  * clone, 'unverified' when not, 'no-gates' or 'no-commits' when there is nothing to check.
  */
-function workVerification(config, root) {
-  const gates = config.gates.commit.length + config.gates.verify.length
+function workVerification(config, root, lane) {
+  const wanted = gatesFor(config, lane)
+  const gates = wanted.length
   if (gates === 0) return { state: 'no-gates', gates }
   try {
-    return { state: gatesPassed(root, 'HEAD', config) ? 'verified' : 'unverified', gates }
+    return { state: gatesPassed(root, 'HEAD', config, wanted) ? 'verified' : 'unverified', gates }
   } catch {
     return { state: 'no-commits', gates }
   }
@@ -363,8 +364,8 @@ export function workCommand(args) {
   const workspace = loadWorkspace(reader, config)
   const problems = checkWorkspace(workspace, reader, config)
   const branches = localBranches()
-  const verification = workVerification(config, root)
   const lane = currentLane()
+  const verification = workVerification(config, root, lane)
   const others = localLanes(config, branches)
   const remote = all ? remoteLanes({ root, config, local: new Set([lane, ...others.map((other) => other.branch)].filter((name) => name !== null)) }) : null
   const state = workState({ config, workspace, problems, lane, hooks, others, branches, root, verification, remote, fetched })

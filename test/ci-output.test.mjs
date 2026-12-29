@@ -107,7 +107,7 @@ async function ci(r, eventName, eventFile, extra = {}, args = []) {
  * A local stand-in for GitHub's REST API, holding the comments of pull request 7. failWith makes
  * every request answer that status. Resolves to { url, requests, comments, close }.
  */
-function fakeApi({ comments = [], failWith = null } = {}) {
+function fakeApi({ comments = [], failWith = null, rules = null } = {}) {
   const state = { requests: [], comments: comments.map((comment) => ({ ...comment })), nextId: 100 }
   const server = createServer((request, response) => {
     let body = ''
@@ -120,6 +120,7 @@ function fakeApi({ comments = [], failWith = null } = {}) {
         response.end(JSON.stringify(value))
       }
       if (failWith) return send(failWith, { message: 'Server Error' })
+      if (rules && url.pathname === '/repos/team/shop/rules/branches/main') return send(200, rules)
       if (request.method === 'GET' && url.pathname === '/repos/team/shop/issues/7/comments') return send(200, state.comments)
       if (request.method === 'POST' && url.pathname === '/repos/team/shop/issues/7/comments') {
         const comment = { id: state.nextId++, body: JSON.parse(body).body }
@@ -500,10 +501,10 @@ function parseWorkflow(text) {
 describe('the workflow template', () => {
   const workflow = parseWorkflow(WORKFLOW)
   const job = workflow.jobs?.resaledger
-  const script = job?.steps?.find((step) => typeof step.run === 'string')?.run ?? ''
+  const script = job?.steps?.find((step) => String(step.run).includes('records.mjs" ci'))?.run ?? ''
 
-  test('runs on pull_request and push, and never on pull_request_target', () => {
-    assert.deepEqual(Object.keys(workflow.on), ['pull_request', 'push'])
+  test('runs on pull_request, merge_group and push, and never on pull_request_target', () => {
+    assert.deepEqual(Object.keys(workflow.on), ['pull_request', 'merge_group', 'push'])
     assert.doesNotMatch(WORKFLOW, /pull_request_target/)
   })
 
@@ -530,14 +531,20 @@ describe('the workflow template', () => {
     assert.equal(step.env.GITHUB_TOKEN, '${{ github.token }}')
   })
 
-  test('stops a hanging job, cancels a superseded pull request run, and uses the v5 actions', () => {
+  test('stops a hanging job, cancels a superseded pull request run, and uses pinned major versions', () => {
     assert.equal(job['timeout-minutes'], 30)
     assert.deepEqual(workflow.concurrency, {
       group: 'resaledger-${{ github.event.pull_request.number || github.ref }}',
       'cancel-in-progress': "${{ github.event_name == 'pull_request' }}"
     })
     const uses = job.steps.filter((step) => step.uses).map((step) => step.uses)
-    assert.deepEqual(uses, ['actions/checkout@v5', 'actions/setup-node@v5'])
+    assert.deepEqual(uses, ['actions/checkout@v5', 'actions/cache@v5', 'actions/setup-node@v5'])
+  })
+
+  test('keeps the results of the base branch out of reach of a pull request', () => {
+    const cache = job.steps.find((step) => String(step.uses).startsWith('actions/cache@'))
+    assert.equal(cache.if, "github.event_name == 'push'")
+    assert.match(job.steps.find((item) => item.run === script).env.RESALEDGER_RESULTS, /^\$\{\{ github\.event_name == 'push' && /)
   })
 
   test('holds no workspace folder name, so one hash serves every repository', () => {
@@ -559,11 +566,87 @@ describe('the workflow template', () => {
   })
 })
 
+describe('the merge step, run in a real repository', () => {
+  const skip = process.platform === 'win32' ? 'the workflow step runs on Linux' : false
+  const script = parseWorkflow(WORKFLOW).jobs.resaledger.steps.find((step) => String(step.run).includes('merge -q --no-edit')).run
+  const FAILS_TOGETHER = `node -e "const fs = require('fs'); process.exit(fs.existsSync('a.txt') && fs.existsSync('b.txt') ? 1 : 0)"`
+
+  /** A clone of a repository whose main got a.txt after lane-b, which has b.txt, branched. */
+  function moved(guard = readFileSync(GUARD, 'utf8')) {
+    const r = setup({ gates: { verify: [FAILS_TOGETHER] } })
+    commit(r, { 'ledger/scripts/records.mjs': guard }, 'chore: add the guard', 'Task: maintenance')
+    r.git('checkout', '-q', '-b', 'lane-b')
+    commit(r, { 'b.txt': 'b\n' }, 'feat: b', 'Task: maintenance')
+    const event = pullRequestEvent(r, 'lane-b')
+    const base = rev(r, 'main')
+    r.git('checkout', '-q', 'main')
+    commit(r, { 'a.txt': 'a\n' }, 'feat: a', 'Task: maintenance')
+    r.remote()
+    r.push('main', 'lane-b')
+    r.git('checkout', '-q', '--detach', 'lane-b')
+    const merge = () => spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script], { cwd: r.root, env: { ...ENV, BASE_REF: 'main', BASE_SHA: base }, encoding: 'utf8' })
+    return { r, event, merge }
+  }
+
+  test('a pull request that passes alone fails on the merge with a base that moved after the event', { skip }, async () => {
+    const { r, event, merge } = moved()
+    const alone = await ci(r, 'pull_request', event)
+    assert.equal(alone.status, 0, alone.out)
+    assert.match(alone.out, /main has 1 newer commit, and the merged result was not tested: merge main into the branch/)
+
+    assert.equal(merge().status, 0)
+    const merged = await ci(r, 'pull_request', event)
+    assert.equal(merged.status, 1, merged.out)
+    assert.match(merged.out, /✖ gates on [0-9a-f]{7}: 1 problem.*|the head merged with main at [0-9a-f]{7}/)
+    assert.match(merged.out, /the gate "node -e .*" failed with 1/)
+  })
+
+  test('a conflict and an older guard on the base leave the head as it is', { skip }, () => {
+    const old = moved('// a guard from before\n')
+    const head = rev(old.r)
+    assert.equal(old.merge().status, 0)
+    assert.equal(rev(old.r), head)
+
+    const { r, merge } = moved()
+    r.git('checkout', '-q', 'lane-b')
+    commit(r, { 'a.txt': 'another\n' }, 'feat: another a', 'Task: maintenance')
+    const conflicting = rev(r)
+    const result = merge()
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(rev(r), conflicting)
+    assert.equal(r.git('status', '--porcelain').out, '')
+  })
+})
+
+describe('what GitHub says about a base that moves', () => {
+  const pass = 'node -e "process.exit(0)"'
+  for (const [name, rules, expected] of [
+    ['a merge queue', [{ type: 'merge_queue' }], /^Merging: main has a merge queue, which tests what it will hold\.$/m],
+    ['branches that must be up to date', [{ type: 'required_status_checks', parameters: { strict_required_status_checks_policy: true } }], /^Merging: a branch must be up to date with main/m],
+    ['neither', [{ type: 'required_status_checks', parameters: { strict_required_status_checks_policy: false } }], /^Merging: this check sees no rule that keeps a branch up to date with main\. .*A merge queue or "Require branches to be up to date before merging" closes that gap\.$/m],
+    ['rules it cannot read', null, /^Merging: this check sees no rule/m]
+  ]) {
+    test(name, async () => {
+      const r = setup({ gates: { verify: [pass] } })
+      finishedLane(r)
+      const api = await fakeApi({ rules })
+      try {
+        const result = await ci(r, 'pull_request', pullRequestEvent(r, 'lane-a'), commentEnv(api))
+        assert.equal(result.status, 0, result.out)
+        assert.match(result.out, expected)
+        assert.match(result.summary, /\nMerging: /)
+      } finally {
+        await api.close()
+      }
+    })
+  }
+})
+
 describe('the workflow step, run in a real repository', () => {
   const bash = spawnSync('bash', ['-c', 'command -v tar'], { encoding: 'utf8' })
   // The step runs on the workflow's Ubuntu runner; Windows' GNU tar reads "C:" in a path as a host name.
   const skip = process.platform === 'win32' ? 'the workflow step runs on Linux' : bash.error || bash.status !== 0 ? 'bash and tar are needed' : false
-  const script = parseWorkflow(WORKFLOW).jobs.resaledger.steps.find((step) => typeof step.run === 'string').run
+  const script = parseWorkflow(WORKFLOW).jobs.resaledger.steps.find((step) => String(step.run).includes('records.mjs" ci')).run
 
   /** Runs the step as GitHub does (bash -e -o pipefail), with a fake npm that packs `release`, or fails. */
   function step(r, env, release = null) {

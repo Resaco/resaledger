@@ -133,6 +133,7 @@ Switching is one line in `.resaledger.json`. [Working in a team](docs/guides/tea
 | `new "<title>"` | A task with an id nobody else uses; also `new decision` and `new log`. |
 | `claim <id>` | Takes a task; `--worktree` gives it its own branch and folder, `--take` takes one over and records it. |
 | `verify` | Runs your checks that have not passed yet on the committed code. |
+| `land [<lane> …]` | Without pull requests: tests lanes merged with the base branch, and moves it only when they pass. |
 | `handoff` | The end-of-session check. |
 | `changes` | The tasks finished since the last tag, as a draft for the changelog. |
 | `ci` | The CI check. |

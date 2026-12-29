@@ -18,7 +18,7 @@ export const DEFAULTS = Object.freeze({
   commitStyle: 'free',
   aiAttribution: 'allow',
   codePaths: Object.freeze([]),
-  gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]) }),
+  gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]), land: Object.freeze([]) }),
   phases: Object.freeze([]),
   agent: Object.freeze({ deny: Object.freeze([]), pushNeedsHandoff: false })
 })
@@ -49,7 +49,7 @@ const CONFIG_KEYS = [
   'agent'
 ]
 const GATE_KEYS = ['run', 'inputs']
-const CONFIG_SECTION_KEYS = { gates: ['commit', 'verify'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
+const CONFIG_SECTION_KEYS = { gates: ['commit', 'verify', 'land'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
 const DENY_RULE_KEYS = ['pattern', 'reason']
 const COMMIT_STYLES = ['free', 'conventional']
 const AI_ATTRIBUTIONS = ['allow', 'forbid']
@@ -300,7 +300,7 @@ export function parseConfig(text) {
     })
     return list
   }
-  const gates = { commit: gateList('commit'), verify: gateList('verify') }
+  const gates = { commit: gateList('commit'), verify: gateList('verify'), land: gateList('land') }
 
   // ci.runGates was a choice until 1.0.0-rc.4. true is what always happens now, so it is read past.
   const ciSection = section('ci')
@@ -404,6 +404,6 @@ export function loadConfig(read) {
 export function effectiveConfigJson(config) {
   const { branchRegex, agent, gates, phases, unknown, ...rest } = config
   const written = (list) => list.map(({ run, inputs }) => (inputs === null ? run : { run, inputs }))
-  const plain = { ...rest, gates: { commit: written(gates.commit), verify: written(gates.verify) }, phases, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
+  const plain = { ...rest, gates: { commit: written(gates.commit), verify: written(gates.verify), land: written(gates.land) }, phases, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
   return JSON.stringify(plain, null, 2)
 }

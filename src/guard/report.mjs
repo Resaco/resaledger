@@ -6,6 +6,7 @@ import { plural, recordCounts } from './util.mjs'
 // The hidden first line of ResaLedger's pull request comment, which finds it again on later runs.
 export const CI_COMMENT_MARKER = '<!-- resaledger:ci -->'
 const CI_COMMENT_PAGES = 10
+const CI_RANGE_WORDS = { push: 'pushed', merge_group: 'in the merge group' }
 const CI_COMMENT_TIMEOUT = 10000
 
 /** The first 7 characters of a commit id, for messages. */
@@ -23,7 +24,7 @@ export function ciCheckLine(check, result) {
       return `records: ${problems}${recordCounts(counts.tasks, counts.decisions, counts.logs)}${note}`
     case 'commits':
       if (check.skipped) return `commits: not checked${note}`
-      return `commits: ${problems}${plural(counts.commits, 'commit')} ${result.event === 'push' ? 'pushed' : 'from the merge base to the head'}${ciGitHubExempt(counts)}${note}`
+      return `commits: ${problems}${plural(counts.commits, 'commit')} ${CI_RANGE_WORDS[result.event] ?? 'from the merge base to the head'}${ciGitHubExempt(counts)}${note}`
     case 'ownership':
       return `ownership: ${problems}${plural(counts.changed, 'task')} changed${note}`
     case 'ids':
@@ -41,6 +42,7 @@ export function ciCheckLine(check, result) {
       const gates = result.gates
       const timings = gates.passed.map(({ command, seconds }) => `${command} ✔ ${seconds} s`)
       if (gates.failure) timings.push(`${gates.failure.command} ✖`)
+      for (const { command, why } of gates.kept) timings.push(`${command} (${why})`)
       return `gates on ${ciShort(gates.ranOn)}: ${timings.length > 0 ? timings.join(' · ') : 'not run'}${note}`
     }
     default:
@@ -90,7 +92,8 @@ function ciMove(task) {
 /** The CI result as plain text, for the log. */
 export function ciText(result) {
   const out = []
-  if (result.event === 'push') {
+  if (result.event === 'merge_group') out.push(`ResaLedger ci: merge group, ${ciShort(result.from)}..${ciShort(result.head)}`)
+  else if (result.event === 'push') {
     out.push(`ResaLedger ci: push${result.ref ? ` to ${result.ref}` : ''}, ${result.from ? `${ciShort(result.from)}..` : ''}${ciShort(result.head)}`)
   } else {
     out.push(
@@ -113,6 +116,8 @@ export function ciText(result) {
       for (const task of result.moved) out.push(`  ${task.id} ${task.title}: ${ciMove(task)}${task.evidence ? ` · Evidence: ${task.evidence}` : ''}`)
     }
   }
+  const host = ciHostLine(result)
+  if (host) out.push(host)
   return out.join('\n')
 }
 
@@ -179,7 +184,7 @@ function ciMarkdownCode(text) {
 
 /** The title of the Markdown output: what was checked, and the verdict. */
 function ciMarkdownTitle(result) {
-  const what = result.event === 'push' ? `push${result.ref ? ` to ${result.ref.replace(/^refs\/heads\//, '')}` : ''}` : 'this pull request'
+  const what = result.event === 'merge_group' ? 'the merge group' : result.event === 'push' ? `push${result.ref ? ` to ${result.ref.replace(/^refs\/heads\//, '')}` : ''}` : 'this pull request'
   const failed = result.checks.filter((check) => !check.ok).length
   const verdict = result.skipped ? 'not checked' : failed === 0 ? '✔ passed' : `✖ ${plural(failed, 'check')} failed`
   return `### ResaLedger · ${ciMarkdownText(what)} · ${verdict}`
@@ -202,7 +207,17 @@ function ciGatesSummary(result) {
   if (gates.mode === 'none') return `**Gates:** none configured ${from}`
   const timings = gates.passed.map(({ command, seconds }) => `${ciMarkdownCode(command)} ✔ ${seconds} s`)
   if (gates.failure) timings.push(`${ciMarkdownCode(gates.failure.command)} ✖ (exit ${gates.failure.status})`)
+  for (const { command, why } of gates.kept) timings.push(`${ciMarkdownCode(command)} (${ciMarkdownText(why)})`)
   return `**Gates** on \`${ciShort(gates.ranOn)}\`: ${timings.length > 0 ? timings.join(' · ') : 'not run'} ${from}`
+}
+
+/** What the host does about a base that moves after this check, as a sentence; null when it does not matter here. */
+function ciHostLine(result) {
+  if (!result.host || result.gates?.mode !== 'run') return null
+  const { base, rule } = result.host
+  if (rule === 'queue') return `Merging: ${base} has a merge queue, which tests what it will hold.`
+  if (rule === 'strict') return `Merging: a branch must be up to date with ${base}, so what this check tested is what ${base} will hold.`
+  return `Merging: this check sees no rule that keeps a branch up to date with ${base}. A change that lands on ${base} after this run is not tested together with this one before the merge. A merge queue or "Require branches to be up to date before merging" closes that gap.`
 }
 
 /** The enforcement lines: "unchanged", or each change with its id. */
@@ -231,6 +246,8 @@ export function ciMarkdown(result) {
   for (const line of [ciCommitsSummary(result), ciGatesSummary(result)]) if (line) lines.push(line, '')
   const enforcement = ciEnforcementSummary(result)
   if (enforcement.length > 0) lines.push(...enforcement, '')
+  const host = ciHostLine(result)
+  if (host) lines.push(ciMarkdownText(host), '')
   if (result.rules.adds || result.release) lines.push(ciMarkdownText(ciRulesLine(result)), '')
 
   const failed = result.checks.filter((check) => !check.ok && check.name !== 'enforcement')
@@ -282,6 +299,27 @@ async function ciRequest(url, method, token, body) {
   })
   if (!response.ok) throw new Error(`${method} ${new URL(url).pathname} answered ${response.status}`)
   return response.status === 204 ? null : response.json()
+}
+
+/**
+ * What GitHub's rules say about a base that moves while a pull request waits: { base, rule } with
+ * rule 'queue' (a merge queue), 'strict' (a branch must be up to date) or 'unseen', or null when
+ * this is no pull request from the event. Classic branch protection cannot be read with a job's
+ * token, so it counts as unseen. Never throws and prints nothing.
+ */
+export async function ciHost(env, options, result) {
+  if (options.event !== 'pull_request' || options.source !== 'github' || !options.baseRef || result.gates?.mode !== 'run') return null
+  const unseen = { base: options.baseRef, rule: 'unseen' }
+  if (!env.GITHUB_TOKEN || !env.GITHUB_REPOSITORY) return unseen
+  try {
+    const api = (env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '')
+    const rules = await ciRequest(`${api}/repos/${env.GITHUB_REPOSITORY}/rules/branches/${encodeURIComponent(options.baseRef)}`, 'GET', env.GITHUB_TOKEN)
+    if (rules.some(({ type }) => type === 'merge_queue')) return { ...unseen, rule: 'queue' }
+    if (rules.some(({ type, parameters }) => type === 'required_status_checks' && parameters?.strict_required_status_checks_policy === true)) return { ...unseen, rule: 'strict' }
+  } catch {
+    // The rules could not be read, which the output says.
+  }
+  return unseen
 }
 
 /**

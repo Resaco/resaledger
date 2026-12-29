@@ -83,28 +83,19 @@ function turnsTake(path, text) {
 }
 
 /**
- * Waits for a turn to run gates and returns the function that gives it back. onWait is called
- * once, with the turn that is in the way as { root, pid, since }, when the wait begins. Returns at
- * once when the limit is off, inside another gate run, and when the cache folder cannot be used:
- * turns spare the machine, and losing them must not stop the work.
+ * Waits until one of a folder's slots, 1 to limit, is free, takes it and returns the function that
+ * gives it back. onWait is called once, with the turn that is in the way as { root, pid, since },
+ * when the wait begins.
  */
-export function takeTurn(root, onWait = () => {}) {
-  const limit = turnsLimit(root)
-  if (limit === 0 || process.env[TURN_VARIABLE]) return () => {}
-  const folder = turnsFolder()
+export function takeSlot(folder, limit, root, onWait) {
   const text = JSON.stringify({ pid: process.pid, root, since: new Date().toISOString() })
   const pause = new Int32Array(new SharedArrayBuffer(4))
   let told = false
+  mkdirSync(folder, { recursive: true })
   for (;;) {
     let holder = null
     for (let slot = 1; slot <= limit; slot += 1) {
-      let taken
-      try {
-        mkdirSync(folder, { recursive: true })
-        taken = turnsTake(join(folder, `${slot}.json`), text)
-      } catch {
-        return () => {}
-      }
+      const taken = turnsTake(join(folder, `${slot}.json`), text)
       if (taken.release) return taken.release
       holder ??= taken.held
     }
@@ -114,4 +105,24 @@ export function takeTurn(root, onWait = () => {}) {
     }
     Atomics.wait(pause, 0, 0, TURNS_WAIT_MS)
   }
+}
+
+/**
+ * Waits for a turn to run gates on this machine and returns the function that gives it back.
+ * Returns at once when the limit is off, inside another gate run, and when the cache folder
+ * cannot be used: turns spare the machine, and losing them must not stop the work.
+ */
+export function takeTurn(root, onWait = () => {}) {
+  const limit = turnsLimit(root)
+  if (limit === 0 || process.env[TURN_VARIABLE]) return () => {}
+  try {
+    return takeSlot(turnsFolder(), limit, root, onWait)
+  } catch {
+    return () => {}
+  }
+}
+
+/** A turn as words for a message: where it runs, since when, and its process. */
+export function turnText(turn) {
+  return `${turn.root} since ${turn.since.slice(11, 16)} UTC (process ${turn.pid})`
 }

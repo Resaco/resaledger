@@ -12,9 +12,14 @@ const EVERYTHING = { run: 'npm test', inputs: null }
 const UNIT = { run: 'npm run unit', inputs: ['src/**', 'test/*.mjs'] }
 const DOCS = { run: 'npm run docs', inputs: ['docs/', 'README.md'] }
 
+/** The configuration with these verify gates. */
+function withGates(gates) {
+  return { ...CONFIG, gates: { commit: [], verify: gates, land: [] } }
+}
+
 /** The gates of a list that read a path, by command. */
 function readers(gates, path) {
-  const reads = gateReaders(gates, CONFIG)
+  const reads = gateReaders(withGates(gates))
   return gates.filter((gate) => reads(path, gate)).map(({ run }) => run)
 }
 
@@ -79,7 +84,7 @@ describe('keys', () => {
     assert.equal(r.commit('start').status, 0)
     return r
   }
-  const keys = (r, source = { kind: 'commit', rev: 'HEAD' }, gates = [UNIT, DOCS, EVERYTHING]) => gateKeys(r.root, source, gates, CONFIG).map(({ key }) => key)
+  const keys = (r, source = { kind: 'commit', rev: 'HEAD' }, gates = [UNIT, DOCS, EVERYTHING]) => gateKeys(r.root, source, gates, withGates(gates)).map(({ key }) => key)
 
   /** Which keys a committed change moves, as the first letters u, d and e. */
   function moved(r, path, text) {

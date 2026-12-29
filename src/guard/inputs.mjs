@@ -45,13 +45,18 @@ export function isSharedInput(path) {
   return INPUTS_SHARED.test(path)
 }
 
+/** Every gate of a configuration: the commit gates, the verify gates and the land gates. */
+export function allGates(config) {
+  return [...config.gates.commit, ...config.gates.verify, ...config.gates.land]
+}
+
 /**
- * Which gates read a path, as a function (path, gate) → boolean for a list of gates. A gate
+ * Which gates of a configuration read a path, as a function (path, gate) → boolean. A gate
  * without inputs reads all code. A gate with inputs reads what they match, the shared files and
- * every code file that no gate of the list declares: nobody said who reads it, so all do.
+ * every code file that no gate of the configuration declares: nobody said who reads it, so all do.
  */
-export function gateReaders(gates, config) {
-  const declared = gates.flatMap(({ inputs }) => inputs ?? [])
+export function gateReaders(config) {
+  const declared = allGates(config).flatMap(({ inputs }) => inputs ?? [])
   return (path, gate) => {
     if (gate.inputs === null) return isCode(path, config)
     if (matchesInputs(path, gate.inputs)) return true
@@ -60,19 +65,13 @@ export function gateReaders(gates, config) {
   }
 }
 
-/** Whether any gate reads a path. */
-export function readByAnyGate(path, gates, config) {
-  const reads = gateReaders(gates, config)
-  return gates.some((gate) => reads(path, gate))
-}
-
 /**
- * Each gate with the key of its result on a tree, as [{ gate, key }]. The key is a SHA-256 over
+ * Each of the given gates with the key of its result on a tree, as [{ gate, key }]. The key is a SHA-256 over
  * the command, the platform, the Node version and the mode, object id and path of every file the
  * gate reads. Equal keys mean the same command on the same content, in any lane.
  */
 export function gateKeys(root, source, gates, config) {
-  const reads = gateReaders(gates, config)
+  const reads = gateReaders(config)
   const entries = treeEntries(root, source)
   return gates.map((gate) => {
     const hash = createHash('sha256')

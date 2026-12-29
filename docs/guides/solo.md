@@ -313,16 +313,18 @@ git commit -m "docs: finish T3" -m "Task: T3"
 node ledger/scripts/records.mjs handoff
 ```
 
-Merge the finished lanes into `main` with ordinary merges. The records do not conflict, because each lane changed only its own task file:
+Two lanes that each pass can still break each other. `land` tests them together before `main` moves:
 
 ```bash
 cd ../bakery-shop
-git merge --no-edit t2-add-a-price-list
-git merge --no-edit t3-send-an-order-confirmation
-node ledger/scripts/records.mjs verify
+node ledger/scripts/records.mjs land t2-add-a-price-list t3-send-an-order-confirmation
 ```
 
-The merged code is new, so `verify` tests it. Then remove the finished worktrees and their branches:
+It merges the lanes with `main` in a lane's worktree, checks the result by `main`'s rules, runs the gates there, and moves `main` only when they pass. When they do not pass together, it tries the lanes one at a time, so one bad lane does not stop the others. An agent can also land its own lane: `land` with no name, in its worktree. Landings take turns. An ordinary `git merge` works too; run `verify` on `main` after it.
+
+A check too slow for every lane goes into `gates.land` in `.resaledger.json`. It runs only here, on `main` and in CI.
+
+Then remove the finished worktrees and their branches:
 
 ```bash
 git worktree remove ../bakery-shop-t2

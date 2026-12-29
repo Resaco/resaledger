@@ -292,7 +292,7 @@ export function preCommit(hook = 'pre-commit') {
   if (problems.length > 0) githooksRefuse(problems)
 
   const changedPaths = githooksStagedPaths()
-  const reads = gateReaders([...config.gates.commit, ...config.gates.verify], config)
+  const reads = gateReaders(config)
   const gates = config.gates.commit.filter((gate) => changedPaths.some((path) => reads(path, gate)))
   if (gates.length === 0) return
   const { failure } = runGates(gates, { root })

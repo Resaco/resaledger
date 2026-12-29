@@ -1,4 +1,5 @@
-# ResaLedger checks the task ledger of every pull request and of every push to the base branch.
+# ResaLedger checks the task ledger of every pull request, merge queue group and push to the base
+# branch, and runs the gates on what the base branch will hold.
 # The guard and its rules come from the base commit, so a pull request cannot weaken the check
 # that judges it. "npx resaledger update" renews this file. A change to it by hand is listed in
 # the check and needs a decision; protect it with CODEOWNERS.
@@ -6,6 +7,7 @@ name: resaledger
 
 on:
   pull_request:
+  merge_group:
   push:
 
 # Read-only by default. The job may also write one comment on its pull request.
@@ -33,6 +35,28 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The gates test what the base will hold, not the branch alone. Put steps that install what
+      # the gates need after this one. A conflict leaves the head as it is; GitHub shows it.
+      - name: Merge the base as it is now
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # A guard from before 1.0.0-rc.5 judges the head alone.
+          if git grep -q merge_group "${BASE_SHA}" -- '*scripts/records.mjs'; then
+            git -c user.name=ResaLedger -c user.email=ci@localhost merge -q --no-edit "refs/remotes/origin/${BASE_REF}" || git merge --abort
+          fi
+
+      # Results of the gates on the base branch. Only its own pushes write them, and only they read them.
+      - name: Bring back the results of the base branch
+        if: github.event_name == 'push'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/resaledger-results
+          key: resaledger-results-${{ github.sha }}
+          restore-keys: resaledger-results-
+
       - name: Set up Node
         uses: actions/setup-node@v5
         with:
@@ -43,13 +67,14 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BEFORE_SHA: ${{ github.event.before }}
+          BEFORE_SHA: ${{ github.event.before || github.event.merge_group.base_sha }}
+          RESALEDGER_RESULTS: ${{ github.event_name == 'push' && format('{0}/resaledger-results', runner.temp) || '' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -eu
           work="${RUNNER_TEMP}/resaledger"
           mkdir -p "${work}"
-          # The rules come from the base of a pull request, or from the commit before a push.
+          # The rules come from the base of a pull request, or from the commit before a push or a merge group.
           if [ "${EVENT}" = pull_request ]; then rules="${BASE_SHA}"; head="${HEAD_SHA}"; else rules="${BEFORE_SHA}"; head="${GITHUB_SHA}"; fi
           # A new branch, or a pull request that adds ResaLedger, is judged by its own rules.
           if ! git cat-file -e "${rules}:.resaledger.json" 2>/dev/null; then rules="${head}"; fi

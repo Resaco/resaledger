@@ -31,7 +31,7 @@
       { "command": "npm test", "seconds": 41 },
       { "command": "npm run build", "seconds": 18 }
     ],
-    "failure": null,
+    "kept": [], "failure": null,
     "stamp": null
   },
   "enforcement": [],

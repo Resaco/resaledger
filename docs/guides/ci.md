@@ -14,10 +14,12 @@ On a pull request, `ci`:
 - refuses a task this lane holds that another open branch holds as another lane, a double claim, unless this lane took it over with `claim <id> --take`;
 - refuses a task id that also exists, as a different task, on the base or in another open branch;
 - wants evidence on every task that becomes `done`;
-- runs the gates on the head, with the base's commands and without `GITHUB_TOKEN` or GitHub's `ACTIONS_*` variables in their environment;
+- runs the gates, the land gates too, on the head merged with the base as it is now, with the base's commands and without `GITHUB_TOKEN` or GitHub's `ACTIONS_*` variables in their environment. On GitHub, a gate whose inputs are the same on the base does not run again: the push to the base runs it there;
 - lists every change to the enforcement files and fails a weakening one unless the pull request adds a decision that names it ([the team guide](team.md#a-deliberate-loosening-needs-a-decision)).
 
-On a push to the base, it validates the records and checks the new commits. It leaves out merge commits and the commits GitHub makes when it merges a pull request, which were checked in the pull request, so squash merges work. A commit counts as GitHub's when GitHub's address is its committer and it is a merge or has the subject of a squash merge, `Title (#12)`; the output says how many it left out that way. Anyone can write that address into a commit, so this check trusts it: protect the base, so that only pull requests reach it.
+On a push to the base, it validates the records, checks the new commits and runs the gates on what the base now holds. It leaves out merge commits and the commits GitHub makes when it merges a pull request, which were checked in the pull request, so squash merges work. A commit counts as GitHub's when GitHub's address is its committer and it is a merge or has the subject of a squash merge, `Title (#12)`; the output says how many it left out that way. Anyone can write that address into a commit, so this check trusts it: protect the base, so that only pull requests reach it.
+
+In a merge queue, on GitHub's `merge_group` event, it checks the same things as on a push, on exactly what the base will hold.
 
 It exits with 0 when every check passes and with 1 when one fails or the check cannot run.
 
@@ -33,13 +35,23 @@ Commit it with `Task: maintenance`. Nothing else is needed: no secrets, and no s
 
 What the workflow does:
 
-1. **It runs on every pull request and every push.** A workflow file cannot name the base branch that only `.resaledger.json` knows, so it passes `--only-base-pushes`: a push to a lane branch is noted and not checked, because its commits are checked in their pull request.
-2. **It checks out the head with its whole history** (`fetch-depth: 0`), without keeping the token in the clone.
+1. **It runs on every pull request, every merge queue group and every push.** A workflow file cannot name the base branch that only `.resaledger.json` knows, so it passes `--only-base-pushes`: a push to a lane branch is noted and not checked, because its commits are checked in their pull request.
+2. **It checks out the head with its whole history** (`fetch-depth: 0`), without keeping the token in the clone, and merges the base into it as the base is now. If your gates need installed packages or a service, add those steps after the merge step.
 3. **It takes the rules from the base.** It reads `dir` from the base commit's `.resaledger.json`, checks it with the guard's own folder rule (and stops with a message when it fails), takes that commit's guard, `<dir>/scripts/records.mjs`, and runs it in the head's checkout. For a push, the commit before the push stands in for the base. The first pull request that adds ResaLedger has no base rules, so it is judged by its own, and the output says so.
 4. **It handles guard updates.** When the head's guard names another version, it fetches that release from npm and passes it with `--release` ([below](#updates-to-the-guard)).
 5. **It does not hold a runner for long.** The job stops after 30 minutes, and a new push to a pull request cancels the check still running for the previous one. Pushes to a branch are all checked.
+6. **It remembers the gate results of the base.** They sit in the Actions cache of the base branch, so a push that changes nothing a gate reads does not run it again. A `pull_request` run cannot write that cache, and `ci` never uses kept results on a pull request. A workflow of your own that runs a pull request's code on `pull_request_target` could write it: do not have one.
 
 Its permissions are read-only, apart from `pull-requests: write` for its one job, so it can comment. It runs on `pull_request`, never on `pull_request_target`, so a pull request from a fork runs its gates without secrets and with a read-only token. `ci` refuses `pull_request_target` if a workflow is changed to use it.
+
+### When the base moves after the check
+
+A green check says that the change worked with the base as it was when the check ran. Another pull request can land in between, and two changes that each pass can break each other. The check cannot close that gap by itself. GitHub can, in one of two ways:
+
+- **Require branches to be up to date before merging**, in the branch's protection or ruleset. Each pull request is then checked again after another one lands.
+- **A merge queue**, which tests each pull request together with those ahead of it. The workflow runs on its event.
+
+The check reads the base's rulesets and says which of the two it sees. It cannot read classic branch protection with a job's token, so it may say that it sees no rule although there is one. Without either, the push to the base still runs the gates, so a break is found right after the merge instead of before it.
 
 ### What you see
 
@@ -64,7 +76,7 @@ dir=$(git show origin/main:.resaledger.json | node -p 'JSON.parse(require("fs").
 git show "origin/main:${dir}/scripts/records.mjs" > ../records.mjs
 ```
 
-**3. Check a pull request** with `--base`, `--head` and `--lane`, the pull request's source branch:
+**3. Check a pull request.** Merge the base first (`git merge origin/main`) to test the result of the merge rather than the branch alone; the check says when that is missing. Then run it with `--base`, `--head` and `--lane`, the pull request's source branch:
 
 ```bash
 node ../records.mjs ci --base origin/main --head HEAD --lane t1-add-a-price-list

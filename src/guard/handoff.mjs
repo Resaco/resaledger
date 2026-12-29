@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { adoptionCommit, adoptionStart } from './adoption.mjs'
 import { loadConfig } from './config.mjs'
-import { gatesPassed, verifyGates } from './gates.mjs'
+import { gatesFor, gatesPassed, verifyGates } from './gates.mjs'
 import { hooksActive } from './githooks.mjs'
 import { currentLane } from './lanes.mjs'
 import { checkRange, readCommits, taskTrailers } from './range.mjs'
@@ -213,10 +213,20 @@ export function handoffProblems(context) {
   problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root }))
 
   if (config.requirePushed && lane !== null) problems.push(...handoffPushProblems(root, lane))
-  if (!context.skipGates && config.gates.verify.length > 0 && !gatesPassed(root, 'HEAD', config)) {
+  const gates = handoffGates(config, lane)
+  if (!context.skipGates && gates.length > 0 && !gatesPassed(root, 'HEAD', config, gates)) {
     problems.push({ file: '', line: 0, message: 'the gates have not passed on the code at HEAD: run handoff, which runs what is missing, or verify' })
   }
   return problems
+}
+
+/**
+ * The gates a lane must have passed to be handed over: none when only commit gates are
+ * configured, since pre-commit ran them.
+ */
+function handoffGates(config, lane) {
+  const gates = gatesFor(config, lane)
+  return gates.length > config.gates.commit.length ? gates : []
 }
 
 /** handoff's message when it fails: a headline and one line per problem. */
@@ -243,13 +253,14 @@ export function handoffCommand(args = []) {
     process.exit(1)
   }
   const lane = currentLane()
+  const gates = handoffGates(config, lane)
   let problems
   try {
     problems = handoffProblems({ root, config, lane, skipGates: true })
-    if (problems.length === 0 && config.gates.verify.length > 0) {
-      const outcome = verifyGates(root, config)
+    if (problems.length === 0 && gates.length > 0) {
+      const outcome = verifyGates(root, config, gates)
       if (!outcome.ok) problems.push({ file: '', line: 0, message: outcome.problem ?? 'a gate failed on the code at HEAD. Fix the code; a gate is never weakened to make it pass' })
-    } else if (problems.length > 0 && config.gates.verify.length > 0 && !gatesPassed(root, 'HEAD', config)) {
+    } else if (problems.length > 0 && gates.length > 0 && !gatesPassed(root, 'HEAD', config, gates)) {
       problems.push({ file: '', line: 0, message: 'the gates have not passed on the code at HEAD: handoff runs them when the rest is in order' })
     }
   } catch (error) {
@@ -264,7 +275,7 @@ export function handoffCommand(args = []) {
     writeWhole(handoffMark(root, lane), `${handoffCommit(root, 'HEAD')}\n`)
   }
   const parts = ['records valid']
-  parts.push(config.gates.verify.length > 0 ? 'the gates passed on this code' : 'no verify gates to pass')
+  parts.push(gates.length > 0 ? 'the gates passed on this code' : 'no verify gates to pass')
   if (lane === null) parts.push('detached HEAD, so no lane checks')
   else {
     parts.push('every task in progress has a current handoff note')

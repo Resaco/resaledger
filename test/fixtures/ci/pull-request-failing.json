@@ -24,7 +24,7 @@
     "mode": "run",
     "ranOn": "2222222222222222222222222222222222222222",
     "passed": [{ "command": "npm run lint", "seconds": 3 }],
-    "failure": { "command": "npm test && npm run e2e", "status": 1 },
+    "kept": [], "failure": { "command": "npm test && npm run e2e", "status": 1 },
     "stamp": null
   },
   "enforcement": [

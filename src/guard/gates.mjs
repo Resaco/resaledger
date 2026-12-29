@@ -5,9 +5,9 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig } from './config.mjs'
-import { gateKeys, readByAnyGate } from './inputs.mjs'
-import { countTests, keepResult, lastSeconds, readResult, sharedFolder } from './results.mjs'
-import { gatePrefix, takeTurn, TURN_VARIABLE } from './turns.mjs'
+import { allGates, gateKeys, gateReaders } from './inputs.mjs'
+import { countTests, dropResult, keepResult, lastSeconds, readResult, sharedFolder } from './results.mjs'
+import { gatePrefix, takeTurn, TURN_VARIABLE, turnText } from './turns.mjs'
 import { fail, plural, repositoryRoot } from './util.mjs'
 import { isCode, treeReader } from './workspace.mjs'
 
@@ -27,7 +27,7 @@ function gatesCommandLine(run, prefix) {
  * it proves nothing. options.env, when given, is the commands' whole environment, and
  * options.prefix goes in front of each command. options.onPass, called after each pass with the
  * gate's { command, seconds, tests, gate }, may return a reason to stop. Never exits: returns
- * { passed: [{ command, seconds, tests, gate }], failure: { command, status, output } | null }.
+ * { passed: [{ command, seconds, tests, gate }], failure: { command, status, output, gate } | null }.
  */
 export function runGates(gates, options = {}) {
   const root = options.root ?? repositoryRoot()
@@ -65,18 +65,18 @@ export function runGates(gates, options = {}) {
       if (lines.length > GATES_OUTPUT_LINES) console.error(`… ${lines.length - GATES_OUTPUT_LINES} lines above`)
       if (output.trim() !== '') console.error(lines.slice(-GATES_OUTPUT_LINES).join('\n'))
       console.error(`✖ ${command} exited with ${status}`)
-      return { passed, failure: { command, status, output } }
+      return { passed, failure: { command, status, output, gate } }
     }
     const tests = countTests(output)
     if (tests !== null && tests.total === 0) {
       console.error(`✖ ${command} passed without running a test, which proves nothing. Point it at the tests, or take it out of the gates`)
-      return { passed, failure: { command, status: 'no tests', output } }
+      return { passed, failure: { command, status: 'no tests', output, gate } }
     }
     const pass = { command, seconds, tests, gate }
     const stop = options.onPass?.(pass) ?? null
     if (stop !== null) {
       console.error(`✖ ${stop}`)
-      return { passed, failure: { command, status: 'not kept', output } }
+      return { passed, failure: { command, status: 'not kept', output, gate } }
     }
     console.log(`✔ ${command} (${seconds} s${tests === null ? '' : `, ${plural(tests.passed, 'test')}`}${options.note?.(pass) ?? ''})`)
     passed.push(pass)
@@ -84,9 +84,15 @@ export function runGates(gates, options = {}) {
   return { passed, failure: null }
 }
 
-/** Every gate verify needs: the commit gates, then the verify gates. */
-export function gatesConfigured(config) {
-  return [...config.gates.commit, ...config.gates.verify]
+/** The gates a branch must pass: the commit and verify gates, and on the base branch the land gates too. */
+export function gatesFor(config, branch) {
+  return branch === config.base ? allGates(config) : [...config.gates.commit, ...config.gates.verify]
+}
+
+/** The branch the working tree is on, or null. */
+function gatesBranch(root) {
+  const result = spawnSync('git', ['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' })
+  return result.status === 0 ? result.stdout.trim() : null
 }
 
 /** The configuration from the working tree of the repository, or a refusal. */
@@ -99,15 +105,15 @@ function gatesLoadConfig(root) {
   return config
 }
 
-/** The gates of a commit with their results in this clone, as [{ gate, key, result }]; result null when it has none. */
-export function gateResults(root, rev, config) {
+/** The given gates with their results in this clone for a commit, as [{ gate, key, result }]; result null when it has none. */
+export function gateResults(root, rev, config, gates) {
   const folder = sharedFolder(root, 'results')
-  return gateKeys(root, { kind: 'commit', rev }, gatesConfigured(config), config).map(({ gate, key }) => ({ gate, key, result: readResult(folder, key) }))
+  return gateKeys(root, { kind: 'commit', rev }, gates, config).map(({ gate, key }) => ({ gate, key, result: readResult(folder, key) }))
 }
 
-/** Whether every gate has passed in this clone on what a commit holds. */
-export function gatesPassed(root, rev, config) {
-  return gateResults(root, rev, config).every(({ result }) => result !== null)
+/** Whether every one of the given gates has passed in this clone on what a commit holds. */
+export function gatesPassed(root, rev, config, gates) {
+  return gateResults(root, rev, config, gates).every(({ result }) => result !== null)
 }
 
 /** The paths a gate reads that have staged, unstaged or untracked changes, in git's order. */
@@ -158,8 +164,9 @@ function gatesShown(paths) {
 
 /** Why the working tree is not what a commit holds, in what the gates read, or null. */
 function gatesTreeProblem(root, config) {
-  const gates = gatesConfigured(config)
-  const reads = (path) => isCode(path, config) || readByAnyGate(path, gates, config)
+  const gates = allGates(config)
+  const readers = gateReaders(config)
+  const reads = (path) => isCode(path, config) || gates.some((gate) => readers(path, gate))
   const what = (paths) => (paths.every((path) => isCode(path, config)) ? 'code' : 'files the gates read')
   const uncommitted = gatesUncommitted(root, reads)
   if (uncommitted.length > 0) {
@@ -173,11 +180,11 @@ function gatesTreeProblem(root, config) {
 }
 
 /** The results on the base branch, by command, to compare the numbers of tests with; empty when there are none. */
-function gatesBaseTests(root, config) {
+function gatesBaseTests(root, config, gates) {
   const tests = new Map()
   for (const rev of [`refs/heads/${config.base}`, `refs/remotes/origin/${config.base}`]) {
     try {
-      for (const { gate, result } of gateResults(root, rev, config)) if (result?.tests && !tests.has(gate.run)) tests.set(gate.run, result.tests)
+      for (const { gate, result } of gateResults(root, rev, config, gates)) if (result?.tests && !tests.has(gate.run)) tests.set(gate.run, result.tests)
     } catch {
       // There is no such branch here.
     }
@@ -186,20 +193,20 @@ function gatesBaseTests(root, config) {
 }
 
 /**
- * Runs the gates that have no result yet for what HEAD holds, or all of them with force, and
- * keeps each pass. A pass counts only when the files the gates read are the committed ones both
- * before and after it. Waits for a turn on this machine first. Returns
- * { ok, problem, ran, kept }: problem is a refusal from before any run, kept the gates whose
- * earlier result still holds.
+ * Runs those of the given gates that have no result yet for what HEAD holds, or all of them with
+ * force, and keeps each pass; a gate that fails loses its earlier result. A pass counts only when
+ * the files the gates read are the committed ones both before and after it. Waits for a turn on
+ * this machine first. Returns { ok, problem, passed, failure, kept }: problem is a refusal from
+ * before any run, passed and failure are runGates', kept the gates whose earlier result still holds.
  */
-export function verifyGates(root, config, { force = false } = {}) {
+export function verifyGates(root, config, gates, { force = false, env } = {}) {
   const refused = gatesTreeProblem(root, config)
-  if (refused !== null) return { ok: false, problem: refused, ran: [], kept: [] }
+  if (refused !== null) return { ok: false, problem: refused, passed: [], failure: null, kept: [] }
   const folder = sharedFolder(root, 'results')
-  const missing = () => gateResults(root, 'HEAD', config).filter(({ result }) => force || result === null)
-  if (missing().length === 0) return { ok: true, problem: null, ran: [], kept: gatesConfigured(config) }
+  const missing = () => gateResults(root, 'HEAD', config, gates).filter(({ result }) => force || result === null)
+  if (missing().length === 0) return { ok: true, problem: null, passed: [], failure: null, kept: gates }
 
-  const release = takeTurn(root, (turn) => console.log(`… waiting: gates are running in ${turn.root} since ${turn.since.slice(11, 16)} UTC (process ${turn.pid})`))
+  const release = takeTurn(root, (turn) => console.log(`… waiting: gates are running in ${turnText(turn)}`))
   try {
     // Another worktree may have run the same gates on the same content meanwhile.
     const todo = missing()
@@ -207,29 +214,32 @@ export function verifyGates(root, config, { force = false } = {}) {
     const keys = new Map(todo.map(({ gate, key }) => [gate, key]))
     const expected = todo.map(({ gate }) => lastSeconds(folder, gate.run))
     const total = expected.every((seconds) => seconds !== null) ? Math.round(expected.reduce((sum, seconds) => sum + seconds, 0)) : null
+    const prefix = gatePrefix(root)
+    if (prefix !== null) console.log(`… each gate runs behind "${prefix}" (git config resaledger.gatePrefix)`)
     if (todo.length > 0 && total !== null && total >= 5) console.log(`… running ${plural(todo.length, 'gate')}, about ${total} s when last run`)
-    const base = gatesBaseTests(root, config)
+    const base = gatesBaseTests(root, config, gates)
     const { passed, failure } = runGates(todo.map(({ gate }) => gate), {
       root,
-      prefix: gatePrefix(root),
+      env,
+      prefix,
       note: ({ command, tests }) => {
         const before = base.get(command)
         return tests !== null && before && before.passed !== tests.passed ? `, ${config.base} had ${before.passed}` : ''
       },
       onPass: ({ command, seconds, tests, gate }) => {
         const changed = gatesTreeProblem(root, config)
-        const now = gateKeys(root, { kind: 'commit', rev: 'HEAD' }, gatesConfigured(config), config).find((entry) => entry.gate === gate)
-        if (changed !== null || now?.key !== keys.get(gate)) {
+        const [now] = gateKeys(root, { kind: 'commit', rev: 'HEAD' }, [gate], config)
+        if (changed !== null || now.key !== keys.get(gate)) {
           return `${command} passed, but what it reads changed while it ran, so the result is not kept${changed === null ? '. Run verify again' : `: ${changed}`}`
         }
-        keepResult(folder, keys.get(gate), { run: command, commit, seconds, tests })
+        keepResult(folder, keys.get(gate), { run: command, commit, seconds, tests, prefix })
         return null
       }
     })
+    if (failure !== null) dropResult(folder, keys.get(failure.gate))
     const fewer = passed.filter(({ command, tests }) => tests !== null && base.has(command) && tests.passed < base.get(command).passed)
     for (const { command, tests } of fewer) console.log(`! ${command} ran ${plural(tests.passed, 'test')}, fewer than the ${base.get(command).passed} on ${config.base}. If tests were removed on purpose, say so in the task`)
-    const ran = passed.map(({ gate }) => gate)
-    return { ok: failure === null, problem: null, ran, kept: gatesConfigured(config).filter((gate) => !keys.has(gate)) }
+    return { ok: failure === null, problem: null, passed, failure, kept: gates.filter((gate) => !keys.has(gate)) }
   } finally {
     release()
   }
@@ -249,15 +259,17 @@ export function verifyCommand(args = []) {
     fail('not inside a git repository')
   }
   const config = gatesLoadConfig(root)
-  if (gatesConfigured(config).length === 0) {
-    console.log('No gates are configured in .resaledger.json, so there is nothing to verify.')
+  const gates = gatesFor(config, gatesBranch(root))
+  if (gates.length === 0) {
+    const land = config.gates.land.length > 0 ? ` on this branch; the land gates run when it lands on ${config.base}` : ''
+    console.log(land === '' ? 'No gates are configured in .resaledger.json, so there is nothing to verify.' : `There is nothing to verify${land}.`)
     return
   }
   if (spawnSync('git', ['rev-parse', '--verify', '-q', 'HEAD'], { cwd: root }).status !== 0) fail('there is no commit to verify yet; commit the code first')
 
   let outcome
   try {
-    outcome = verifyGates(root, config, { force })
+    outcome = verifyGates(root, config, gates, { force })
   } catch (error) {
     fail(error.message)
   }
@@ -266,15 +278,15 @@ export function verifyCommand(args = []) {
     console.error('✖ not verified. Fix the code; a gate is never weakened to make it pass')
     process.exit(1)
   }
-  if (outcome.ran.length === 0) {
+  if (outcome.passed.length === 0) {
     console.log('✔ already verified: every gate has passed on what it reads. Run "verify --force" to run the gates again.')
     return
   }
   for (const gate of outcome.kept) console.log(`✔ ${gate.run} (nothing it reads has changed since it passed)`)
-  console.log(`✔ verified: ${outcome.ran.length === 1 && outcome.kept.length === 0 ? 'the gate' : `all ${outcome.ran.length + outcome.kept.length} gates`} passed on this code. There is nothing to commit.`)
+  console.log(`✔ verified: ${gates.length === 1 ? 'the gate' : `all ${gates.length} gates`} passed on this code. There is nothing to commit.`)
 }
 
-/** gates: lists the commit gates and the verify gates. */
+/** gates: lists the commit gates, the verify gates and the land gates. */
 export function gatesCommand() {
   let root
   try {
@@ -290,4 +302,5 @@ export function gatesCommand() {
   }
   print('Commit gates (pre-commit runs them on every commit that changes what they read):', config.gates.commit)
   print('Verify gates ("verify" runs them after the commit gates):', config.gates.verify)
+  print(`Land gates (CI and "land" run them on the merged result, and "verify" on ${config.base}):`, config.gates.land)
 }

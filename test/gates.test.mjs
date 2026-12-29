@@ -1,7 +1,7 @@
 // The gates: running the commands, keeping a result for each by what it reads, what makes a result
 // invalid, and the commands through the bundle.
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { sharedFolder } from '../src/guard/results.mjs'
@@ -90,6 +90,29 @@ describe('verify', () => {
     assert.equal(runs(counter), 1)
     verified(r, '--force')
     assert.equal(runs(counter), 2)
+  })
+
+  test('a forced run that fails takes the earlier result away', () => {
+    const flag = join(temporary(), 'broken').replace(/\\/g, '/')
+    const r = project({ commit: [], verify: [`node -e "process.exit(require('fs').existsSync(process.argv[1]) ? 1 : 0)" "${flag}"`] })
+    verified(r)
+    writeFileSync(flag, '')
+    assert.match(verified(r), /already verified/)
+    assert.equal(verify(r, '--force').status, 1)
+    assert.deepEqual(results(r), [])
+    assert.equal(verify(r).status, 1)
+  })
+
+  test('land gates run on the base branch and not in a lane', () => {
+    const [own, land] = [join(temporary(), 'own'), join(temporary(), 'land')]
+    const r = project({ commit: [], verify: [counting(own)], land: [counting(land)] })
+    const lane = r.worktree('lane')
+    verified(lane)
+    assert.deepEqual([runs(own), runs(land)], [1, 0])
+    verified(r)
+    assert.deepEqual([runs(own), runs(land)], [1, 1])
+    const only = project({ land: [counting(land)] }).worktree('lane')
+    assert.match(verified(only), /There is nothing to verify on this branch; the land gates run when it lands on main/)
   })
 
   test('a change runs only the gates that read it', () => {
@@ -292,7 +315,7 @@ describe('gates', () => {
     assert.equal(listed.status, 0, listed.out)
     assert.equal(
       listed.out,
-      'Commit gates (pre-commit runs them on every commit that changes what they read):\n  npm run lint\nVerify gates ("verify" runs them after the commit gates):\n  none\n'
+      'Commit gates (pre-commit runs them on every commit that changes what they read):\n  npm run lint\nVerify gates ("verify" runs them after the commit gates):\n  none\nLand gates (CI and "land" run them on the merged result, and "verify" on main):\n  none\n'
     )
   })
 

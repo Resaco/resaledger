@@ -6,13 +6,15 @@ import { readFileSync } from 'node:fs'
 import { adoptionStart } from './adoption.mjs'
 import { CONFIG_FILE, loadConfig } from './config.mjs'
 import { enforcementCheck } from './enforcement.mjs'
-import { gatesConfigured, runGates } from './gates.mjs'
+import { runGates, verifyGates } from './gates.mjs'
 import { branchTaskFiles, idCollisions } from './ids.mjs'
+import { allGates, gateKeys } from './inputs.mjs'
 import { mergeReleased, packageReleased, releasedTable } from './managed.mjs'
 import { doubleClaimProblems, foreignLaneTasks, heldTasks, laneCopyProblems, ownershipProblems, taskRecordsById } from './ownership.mjs'
 import { isEmptyValue } from './markdown.mjs'
 import { checkRange, laneBranches, rangeObjects } from './range.mjs'
-import { ciComment, ciErrorMarkdown, ciMarkdown, ciShort, ciText, writeSummary } from './report.mjs'
+import { ciComment, ciErrorMarkdown, ciHost, ciMarkdown, ciShort, ciText, writeSummary } from './report.mjs'
+import { keepResult, readResult } from './results.mjs'
 import { parseTask } from './tasks.mjs'
 import { fail, repositoryRoot } from './util.mjs'
 import { compareTaskIds } from './work.mjs'
@@ -265,41 +267,104 @@ function ciGatesEnv(env) {
 }
 
 /**
- * The gates of a pull request: the base's commit gates and then its verify gates run in the
- * working tree, which the workflow checks out at the head. A working tree that is not at the
- * head fails the check without running them, since they would judge other code.
+ * What a pull request's checkout holds: { ranOn, merged, problem, note }. It is the head, or the
+ * head merged with the base, as the workflow and land prepare it: a commit that has both in its
+ * history. Anything else is a problem, since the gates would judge other code. A head that lacks
+ * the base's newest commits is tested as it is, and the note says so.
  */
-function ciGatesCheck(root, config, head) {
-  const commands = gatesConfigured(config)
-  const result = { name: 'gates', ok: true, problems: [], counts: { gates: commands.length }, note: null }
-  const gates = { mode: 'none', ranOn: null, passed: [], failure: null }
-  if (commands.length === 0) return { check: { ...result, skipped: true, note: 'no gates are configured' }, gates }
+function ciCheckout(root, base, head, baseName) {
+  const ranOn = ciCommit(root, 'HEAD')
+  const checkout = { ranOn, merged: false, problem: null, note: null }
+  if (ranOn === head) {
+    const behind = Number(ciGit(root, ['rev-list', '--count', `${head}..${base}`]))
+    if (behind > 0) checkout.note = `${baseName} has ${behind} newer ${behind === 1 ? 'commit' : 'commits'}, and the merged result was not tested: merge ${baseName} into the branch, or run "npx resaledger update" for a workflow that does`
+  } else if (ranOn !== null && ciIsAncestor(root, head, ranOn) && ciIsAncestor(root, base, ranOn)) {
+    checkout.merged = true
+    checkout.note = `the head merged with ${baseName} at ${ciShort(base)}`
+  } else {
+    checkout.problem = `the working tree is at ${ciShort(ranOn)}, not at the head ${ciShort(head)}`
+  }
+  return checkout
+}
+
+/** The gates that read the same on two commits, each with its own configuration's folder. */
+function ciSameGates(root, config, one, other) {
+  const keys = (commit) => gateKeys(root, { kind: 'commit', rev: commit }, allGates(config), ciTreeConfig(root, commit, config)).map(({ key }) => key)
+  const [before, after] = [keys(one), keys(other)]
+  return allGates(config).filter((gate, index) => before[index] === after[index])
+}
+
+/**
+ * The gates check: every gate of the configuration on what the checkout holds. options:
+ * - checkout: from ciCheckout, or { ranOn } for a commit that is checked out as it is;
+ * - same: { commit, name }, a commit whose own check runs the gates: a gate that reads the same
+ *   there does not run again, because this change cannot be what breaks it;
+ * - results: a folder of results that only checks of the base branch write;
+ * - local: this is a landing in a clone, whose kept results and turns count (verifyGates).
+ */
+function ciGatesCheck(root, config, { checkout, same = null, results = null, local = false }) {
+  const all = allGates(config)
+  const result = { name: 'gates', ok: true, problems: [], counts: { gates: all.length }, note: checkout.note ?? null }
+  const gates = { mode: 'none', ranOn: null, passed: [], kept: [], failure: null }
+  if (all.length === 0) return { check: { ...result, skipped: true, note: 'no gates are configured' }, gates }
+  const refuse = (message) => {
+    result.ok = false
+    result.problems.push({ file: '', line: 0, message })
+  }
 
   gates.mode = 'run'
-  gates.ranOn = ciCommit(root, 'HEAD')
-  if (gates.ranOn !== head) {
-    result.note = `the working tree is at ${ciShort(gates.ranOn)}, not at the head ${ciShort(head)}`
-    result.ok = false
-    result.problems.push({ file: '', line: 0, message: `the gates did not run: ${result.note}, so they would judge other code. Check out the head before running ci` })
+  gates.ranOn = checkout.ranOn
+  if (checkout.problem) {
+    result.note = checkout.problem
+    refuse(`the gates did not run: ${checkout.problem}, so they would judge other code. Check out the head before running ci`)
     return { check: result, gates }
   }
-  const { passed, failure } = runGates(commands, { root, env: ciGatesEnv(process.env) })
-  gates.passed = passed
-  if (failure) {
-    gates.failure = { command: failure.command, status: failure.status }
-    result.ok = false
-    result.problems.push({
-      file: '',
-      line: 0,
-      message: `the gate "${failure.command}" failed with ${failure.status} on ${ciShort(gates.ranOn)}. Fix the code; a gate is never weakened to make it pass`
+  let outcome
+  if (local) {
+    outcome = verifyGates(root, config, all, { env: ciGatesEnv(process.env) })
+    if (outcome.problem !== null) refuse(`the gates did not run: ${outcome.problem}`)
+    gates.kept = outcome.kept.map(({ run }) => ({ command: run, why: 'passed on the same content' }))
+  } else {
+    const keep = (gate, why) => gates.kept.push({ command: gate.run, why })
+    const unchanged = same === null ? [] : ciSameGates(root, config, same.commit, gates.ranOn)
+    const keys = results === null ? new Map() : new Map(gateKeys(root, { kind: 'commit', rev: gates.ranOn }, all, config).map(({ gate, key }) => [gate, key]))
+    const todo = all.filter((gate) => {
+      if (unchanged.includes(gate)) keep(gate, `reads the same as ${same.name} at ${ciShort(same.commit)}, which its own check tests`)
+      else if (keys.has(gate) && readResult(results, keys.get(gate)) !== null) keep(gate, 'passed on the same content')
+      else return true
+      return false
     })
+    outcome = runGates(todo, {
+      root,
+      env: ciGatesEnv(process.env),
+      onPass: ({ command, seconds, tests, gate }) => {
+        if (keys.has(gate)) keepResult(results, keys.get(gate), { run: command, commit: gates.ranOn, seconds, tests })
+        return null
+      }
+    })
+  }
+  gates.passed = outcome.passed
+  if (outcome.failure) {
+    const { command, status } = outcome.failure
+    gates.failure = { command, status }
+    refuse(`the gate "${command}" failed with ${status} on ${ciShort(gates.ranOn)}. Fix the code; a gate is never weakened to make it pass`)
   }
   return { check: result, gates }
 }
 
+/**
+ * The newest commit of a pull request's base in the clone: the event names the base as it was
+ * when the event happened, and the branch may have moved since.
+ */
+function ciBaseTip(root, options) {
+  if (options.source !== 'github' || !options.baseRef) return options.base
+  const tip = ciCommit(root, `refs/remotes/origin/${options.baseRef}`)
+  return tip !== null && ciCommit(root, options.base) !== null && ciIsAncestor(root, options.base, tip) ? tip : options.base
+}
+
 /** The checks of a pull request, in order, and its result. */
 function ciPullRequest(root, options) {
-  const [base, head] = ciRequireHistory(root, [options.base, options.head])
+  const [base, head] = ciRequireHistory(root, [ciBaseTip(root, options), options.head])
   const mergeBase = ciMergeBase(root, base, head)
   const rules = ciRules(root, { commit: base, from: 'base' }, { commit: head, from: 'head' })
   const { config } = rules
@@ -311,7 +376,15 @@ function ciPullRequest(root, options) {
   const headTasks = tasksAt(head)
   const baseTasks = base === mergeBase ? mergeBaseTasks : tasksAt(base)
 
+  const checkout = ciCheckout(root, base, head, options.baseRef ?? config.base)
   const checks = [ciRecordsCheck(root, head, configAt(head))]
+  if (checkout.merged) {
+    // Two lanes whose records are each valid can still clash, such as over one new id.
+    const known = new Set(checks[0].problems.map(({ file, message }) => `${file} ${message}`))
+    const more = ciRecordsCheck(root, checkout.ranOn, configAt(checkout.ranOn)).problems.filter(({ file, message }) => !known.has(`${file} ${message}`))
+    checks[0].problems.push(...more)
+    checks[0].ok = checks[0].problems.length === 0
+  }
   checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, false, null))
 
   // A release pull request: the head is the base branch itself (develop → main). Every task change in it came
@@ -352,7 +425,9 @@ function ciPullRequest(root, options) {
   const moved = ciMovedTasks(mergeBaseTasks, headTasks)
   checks.push({ name: 'moved', ok: true, problems: [], counts: { moved: moved.length }, note: null })
 
-  const { check, gates } = ciGatesCheck(root, configAt(head), head)
+  // On GitHub, the push to the base runs the gates there, so a gate this change does not touch rests.
+  const same = options.source === 'github' && !rules.adds ? { commit: base, name: options.baseRef ?? config.base } : null
+  const { check, gates } = ciGatesCheck(root, configAt(head), { checkout, same, local: options.local })
   checks.push(check)
 
   // The pull request's own changes start at the merge base; a merge base from before the base
@@ -361,7 +436,7 @@ function ciPullRequest(root, options) {
   const from = mergeBaseConfig ? mergeBase : base
   const enforcement = enforcementCheck(root, { from, mergeBase, head, adds: rules.adds, released: options.released ?? releasedTable() })
   checks.push(enforcement.check)
-  return { mergeBase, rules, checks, moved, gates, enforcement: enforcement.changes }
+  return { base, mergeBase, rules, checks, moved, gates, enforcement: enforcement.changes }
 }
 
 /**
@@ -398,7 +473,17 @@ function ciPush(root, options) {
   const tasksAt = (commit) => taskRecordsById(treeReader({ kind: 'commit', rev: commit, root }), ciTreeConfig(root, commit, config).dir)
   const moved = from === null ? [] : ciMovedTasks(tasksAt(from), tasksAt(after))
   checks.push({ name: 'moved', ok: true, problems: [], counts: { moved: moved.length }, note: null })
-  return { from, rules, checks, moved, gates: null, enforcement: null }
+  // What reached the base is tested there, by its own configuration: two pull requests that each
+  // passed can break each other. The merge queue's branch holds exactly what the base becomes.
+  const queued = options.event === 'merge_group'
+  if (!queued && options.ref !== `refs/heads/${config.base}`) return { from, rules, checks, moved, gates: null, enforcement: null }
+  const own = loadConfig(treeReader({ kind: 'commit', rev: after, root })).config ?? config
+  const ranOn = ciCommit(root, 'HEAD')
+  const problem = ranOn === after ? null : `the working tree is at ${ciShort(ranOn)}, not at the head ${ciShort(after)}`
+  const same = queued && before !== null && !rules.adds ? { commit: before, name: 'the commit before it' } : null
+  const { check, gates } = ciGatesCheck(root, own, { checkout: { ranOn, problem }, same, results: queued ? null : options.results ?? null })
+  checks.push(check)
+  return { from, rules, checks, moved, gates, enforcement: null }
 }
 
 /**
@@ -415,9 +500,10 @@ function ciRelease(folder) {
 }
 
 /**
- * The CI check as data. options is { event, source, base, head, lane, fork, number } for a pull
- * request or { event: 'push', source, before, after, ref } for a push, plus an optional root,
- * release (an unpacked package's folder) and onlyBasePushes.
+ * The CI check as data. options is { event, source, base, baseRef, head, lane, fork, number, local }
+ * for a pull request or { event: 'push' | 'merge_group', source, before, after, ref, results } for a
+ * push or a merge queue's group, plus an optional root, release (an unpacked package's folder) and
+ * onlyBasePushes.
  *
  * Returns { event, source, base, head, lane, fork, ref, mergeBase, from, rules, checks, moved,
  * gates, enforcement, release, skipped, ok }:
@@ -425,9 +511,10 @@ function ciRelease(folder) {
  *   ResaLedger and is judged by its own rules);
  * - checks: [{ name, ok, skipped?, problems, counts, note }] in the order they ran: records,
  *   commits, ownership, ids, moved, gates, enforcement for a pull request; records, commits,
- *   moved for a push;
+ *   moved for a push, and gates for a push to the base or a merge queue's group;
  * - moved: [{ id, title, file, from, to, evidence }];
- * - gates: { mode: 'run' | 'none', ranOn, passed: [{ command, seconds, tests }], failure } for a pull request, null for a push;
+ * - gates: { mode: 'run' | 'none', ranOn, passed: [{ command, seconds, tests }], kept: [{ command, why }],
+ *   failure }, or null for a push to another branch;
  * - enforcement: for a pull request, the changes to enforcement from the merge base to the head,
  *   [{ id, kind: 'listed' | 'weakening', file, what, decidedBy: { file, by } | null }]; empty
  *   when nothing changed or when the change adds ResaLedger; null for a push;
@@ -444,13 +531,13 @@ export function ciResult(options) {
       throw new CiError('not inside a git repository')
     }
   }
-  const pullRequest = options.event !== 'push'
+  const pullRequest = options.event === 'pull_request'
   const release = options.release ? ciRelease(options.release) : null
   const outcome = pullRequest ? ciPullRequest(root, { ...options, released: release?.table }) : ciPush(root, options)
   return {
     event: options.event,
     source: options.source ?? 'flags',
-    base: pullRequest ? ciCommit(root, options.base) : null,
+    base: pullRequest ? outcome.base : null,
     head: pullRequest ? ciCommit(root, options.head) : ciCommit(root, options.after),
     lane: pullRequest ? options.lane : null,
     fork: pullRequest ? Boolean(options.fork) : false,
@@ -469,15 +556,19 @@ export function ciResult(options) {
   }
 }
 
-const CI_USAGE = 'use --base <rev> --head <rev> [--lane <branch>], --release <folder> and --only-base-pushes'
+const CI_USAGE = 'use --base <rev> --head <rev> [--lane <branch>], --release <folder>, --only-base-pushes and --local'
 
 /** The flags of ci: { base, head, lane, release, onlyBasePushes }; throws on an unknown one. */
 function ciFlags(args) {
-  const flags = { onlyBasePushes: false }
+  const flags = { onlyBasePushes: false, local: false }
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     if (arg === '--only-base-pushes') {
       flags.onlyBasePushes = true
+      continue
+    }
+    if (arg === '--local') {
+      flags.local = true
       continue
     }
     if (!['--base', '--head', '--lane', '--release'].includes(arg)) throw new CiError(`unknown option "${arg}" for ci; ${CI_USAGE}`)
@@ -495,11 +586,13 @@ function ciFlags(args) {
  * check a push of the commits from --base to --head. --release and --only-base-pushes apply to both.
  */
 export function ciOptions(args, env = process.env) {
-  const { base, head, lane, release = null, onlyBasePushes } = ciFlags(args)
-  const extra = { release, onlyBasePushes }
+  const { base, head, lane, release = null, onlyBasePushes, local } = ciFlags(args)
+  // The folder with the results of the base branch's own checks, which the workflow brings back.
+  const extra = { release, onlyBasePushes, results: env.RESALEDGER_RESULTS || null }
+  if (local && !(base && head && lane)) throw new CiError('--local is for the check of a landing: it needs --base, --head and --lane')
   if (base || head || lane) {
     if (!base || !head) throw new CiError('ci needs both --base <rev> and --head <rev>, and --lane <branch> for a pull request')
-    if (lane) return { event: 'pull_request', source: 'flags', base, head, lane, fork: false, number: null, ...extra }
+    if (lane) return { event: 'pull_request', source: 'flags', base, head, lane, fork: false, number: null, local, ...extra }
     return { event: 'push', source: 'flags', before: base, after: head, ref: null, ...extra }
   }
 
@@ -523,17 +616,22 @@ export function ciOptions(args, env = process.env) {
     const baseRepo = pr.base.repo?.full_name ?? null
     const headRepo = pr.head.repo?.full_name ?? null
     const number = Number.isInteger(pr.number) ? pr.number : null
-    return { event: 'pull_request', source: 'github', base: pr.base.sha, head: pr.head.sha, lane: pr.head.ref, fork: headRepo === null || headRepo !== baseRepo, number, ...extra }
+    return { event: 'pull_request', source: 'github', base: pr.base.sha, baseRef: pr.base.ref ?? null, head: pr.head.sha, lane: pr.head.ref, fork: headRepo === null || headRepo !== baseRepo, number, ...extra }
+  }
+  if (name === 'merge_group') {
+    const group = payload.merge_group
+    if (!group?.base_sha || !group?.head_sha) throw new CiError('the merge_group event has no merge_group.base_sha and head_sha')
+    return { event: 'merge_group', source: 'github', before: group.base_sha, after: group.head_sha, ref: group.base_ref ?? null, ...extra }
   }
   if (name === 'push') {
     if (!payload.after) throw new CiError('the push event has no "after" commit')
     return { event: 'push', source: 'github', before: payload.before ?? null, after: payload.after, ref: payload.ref ?? null, ...extra }
   }
-  throw new CiError(`the ${name} event is not one ci checks; run it on pull_request and push, or pass --base <rev> --head <rev> [--lane <branch>]`)
+  throw new CiError(`the ${name} event is not one ci checks; run it on pull_request, merge_group and push, or pass --base <rev> --head <rev> [--lane <branch>]`)
 }
 
 /**
- * ci [--base <rev> --head <rev> [--lane <branch>]] [--release <folder>] [--only-base-pushes]:
+ * ci [--base <rev> --head <rev> [--lane <branch>]] [--release <folder>] [--only-base-pushes] [--local]:
  * runs the CI check and prints it; writes the job summary when GITHUB_STEP_SUMMARY is set, also
  * when the check fails or cannot run; comments on the pull request when it can; exits 1 when a
  * check fails.
@@ -550,6 +648,7 @@ export async function ciCommand(args, env = process.env) {
     writeSummary(env, ciErrorMarkdown(error.message))
     fail(error.message)
   }
+  result.host = await ciHost(env, options, result)
   console.log(ciText(result))
   const markdown = ciMarkdown(result)
   writeSummary(env, markdown)

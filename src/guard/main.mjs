@@ -11,6 +11,7 @@ import { DEFAULTS, effectiveConfigJson, loadConfig } from './config.mjs'
 import { newCommand, taskCommand } from './create.mjs'
 import { gatesCommand, verifyCommand } from './gates.mjs'
 import { handoffCommand } from './handoff.mjs'
+import { landCommand } from './land.mjs'
 import { activateHooks, commitMsg, hooksActive, preCommit, prePush } from './githooks.mjs'
 import { checkRange } from './range.mjs'
 import { fail, repositoryRoot } from './util.mjs'
@@ -53,24 +54,31 @@ Commands:
             (--index: the staged files; --rev <rev>: a commit;
             --range <from>..<to>: also that every commit names its task)
   ci [--base <rev> --head <rev> [--lane <branch>]] [--release <folder>]
-     [--only-base-pushes]
+     [--only-base-pushes] [--local]
             the CI check of a pull request or a push, read from the GitHub
             event; with --lane, a pull request from that lane, and without
             it, a push of the commits from --base to --head. It writes the
             job summary and comments on the pull request when it can.
             --release counts an unpacked resaledger package as released;
             --only-base-pushes checks only pushes to the base or a
-            protected branch
+            protected branch; --local is how land calls it: results kept
+            in the clone count
   config    print the effective configuration
-  gates     list the commit gates and the verify gates
+  gates     list the commit gates, the verify gates and the land gates
   handoff   the end-of-session check: records, hooks, a clean tree, the
             gates, current handoff notes and recorded, pushed commits; when
             the rest is in order it runs the gates with no result yet
+  land [<lane> ...]
+            put this lane, or the named ones, on the base branch where no
+            pull request does: merges them with the base in a worktree,
+            runs the base's rules and gates on the merged result, and
+            moves the base only when they pass; several lanes are tested
+            together, and one at a time when that fails
   hooks [--activate]
             say whether the git hooks are active; --activate turns them on
   verify [--force]
             run the gates that have not passed yet on what they read, on
-            the committed code; the worktrees of this clone share the
+            the committed code, and on the base branch the land gates too; the worktrees of this clone share the
             results (--force: run them all again)
   hook <agent> <event>
             called by an agent's own hooks with its JSON on stdin; agent is
@@ -199,6 +207,7 @@ export function main(argv) {
   else if (command === 'gates') gatesCommand()
   else if (command === 'verify') verifyCommand(argv.slice(1))
   else if (command === 'handoff') handoffCommand(argv.slice(1))
+  else if (command === 'land') landCommand(argv.slice(1))
   else if (command === 'hooks') hooksCommand(argv.slice(1))
   else if (command === 'pre-commit' || command === 'pre-merge-commit') preCommit(command)
   else if (command === 'commit-msg') {

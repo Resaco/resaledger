@@ -1,7 +1,7 @@
 // ci: real repositories and simulated GitHub event files, run through the bundled guard.
 // One event per rule, a pull request from a fork, pushes after a squash merge and after a merge
-// commit, the first pull request that adds ResaLedger, rules from the base, the stamp mode,
-// a shallow clone and the --base/--head/--lane flags.
+// commit, the first pull request that adds ResaLedger, rules from the base, the
+// merged result, the merge queue, pushes to the base with kept results, a shallow clone and the --base/--head/--lane flags.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -296,7 +296,7 @@ describe('ci on a pull request', () => {
     const marker = join(temporary(), 'gate-ran').replace(/\\/g, '/')
     const r = setup({ config: { gates: { commit: [`node -e "require('fs').appendFileSync(process.argv[1], 'x')" "${marker}"`] } } })
     r.git('checkout', '-q', '-b', 'lane-a')
-    commit(r, { 'notes.md': 'Notes.\n' }, 'docs: notes')
+    commit(r, { 'src/a.js': '1\n' }, 'feat: a', 'Task: maintenance')
     r.git('checkout', '-q', 'main')
     const result = ci(r, 'pull_request', pullRequest(r, 'lane-a'))
     failed(result, /✖ gates on [0-9a-f]{7}: not run \(the working tree is at [0-9a-f]{7}, not at the head [0-9a-f]{7}\)/)
@@ -594,7 +594,20 @@ describe('ci and changes to enforcement', () => {
     const r = change({ '.resaledger.json': json({ gates: { verify: [{ run: PASS, inputs: ['src/**'] }] } }) }, { '.resaledger.json': json({ gates: { verify: [{ run: PASS, inputs: ['src/**', 'lib/**'] }] } }) })
     const result = ci(r, 'pull_request', pullRequest(r, 'lane-a'))
     passed(result)
-    assert.match(result.out, /gates\.verify: "node -e .*" read "src\/\*\*", now "src\/\*\*", "lib\/\*\*"/)
+    assert.match(result.out, /gates\.verify: "node -e .*" now reads "src\/\*\*", "lib\/\*\*"/)
+  })
+
+  test('a gate that loses files to another gate weakens, and one that moves to another list does not', () => {
+    const [unit, docs] = [{ run: PASS, inputs: ['src/**'] }, { run: 'node -e "1"', inputs: ['tools/**'] }]
+    // Nobody declared tools/, so the first gate read it.
+    const taken = change({ '.resaledger.json': json({ gates: { verify: [unit] } }) }, { '.resaledger.json': json({ gates: { verify: [unit], land: [docs] } }) })
+    failed(ci(taken, 'pull_request', pullRequest(taken, 'lane-a')), /✖ gates\.verify: "node -e .*" now reads no code under "tools\/\*\*", which another gate declares now/)
+    const markdown = change({ '.resaledger.json': json({ gates: { verify: [{ run: PASS, inputs: ['docs/'] }] } }) }, { '.resaledger.json': json({ gates: { verify: [PASS] } }) })
+    failed(ci(markdown, 'pull_request', pullRequest(markdown, 'lane-a')), /✖ gates\.verify: "node -e .*" now reads no Markdown/)
+    const moved = change({ '.resaledger.json': json({ gates: { verify: [unit] } }) }, { '.resaledger.json': json({ gates: { land: [unit] } }) })
+    const result = ci(moved, 'pull_request', pullRequest(moved, 'lane-a'))
+    passed(result)
+    assert.match(result.out, /gates\.verify: "node -e .*" moved to gates\.land/)
   })
 
   test('removing a gate lists it with its command', () => {
@@ -869,7 +882,67 @@ describe('ci on a push', () => {
     assert.match(result.out, /push to refs\/heads\/main, [0-9a-f]{7}\.\.[0-9a-f]{7}/)
     assert.match(result.out, /✔ commits: 1 commit pushed, 1 exempt as GitHub's merge or squash commit by the committer address/)
     assert.match(result.out, /S1 Bake bread: todo → done/)
-    assert.doesNotMatch(result.out, /ownership|ids|gates/)
+    assert.doesNotMatch(result.out, /ownership|ids/)
+    assert.match(result.out, /✔ gates: none/)
+  })
+
+  /** A gate that appends to a file outside the repository, so that a test can count its runs. */
+  function counting() {
+    const file = join(temporary(), 'runs').replace(/\\/g, '/')
+    return { command: `node -e "require('fs').appendFileSync(process.argv[1], 'x')" "${file}"`, runs: () => (existsSync(file) ? readFileSync(file, 'utf8').length : 0) }
+  }
+
+  test('a push to the base runs every gate on what the base holds, and reuses only the results it is given', () => {
+    const [verify, land] = [counting(), counting()]
+    const r = setup({ config: { gates: { verify: [{ run: verify.command, inputs: ['src/**'] }], land: [land.command] } } })
+    const push = (extra) => {
+      const before = rev(r)
+      commit(r, extra.files, 'feat: work', 'Task: maintenance')
+      const result = ci(r, 'push', { before, after: rev(r), ref: extra.ref ?? 'refs/heads/main' }, [], extra.env)
+      passed(result)
+      return result.out
+    }
+    const env = { RESALEDGER_RESULTS: join(temporary(), 'results') }
+    push({ files: { 'src/a.js': '1\n' }, env })
+    assert.deepEqual([verify.runs(), land.runs()], [1, 1])
+    // The same content for the first gate, other content for the second.
+    assert.match(push({ files: { 'src/a.js': '1\n', 'notes.md': 'x\n' }, env }), /\(passed on the same content\)/)
+    assert.deepEqual([verify.runs(), land.runs()], [1, 1])
+    push({ files: { 'src/a.js': '2\n' } })
+    assert.deepEqual([verify.runs(), land.runs()], [2, 2], 'without a folder of results every gate runs')
+    push({ files: { 'src/a.js': '3\n' }, ref: 'refs/heads/lane-x' })
+    assert.deepEqual([verify.runs(), land.runs()], [2, 2], 'a push to a lane runs no gates')
+  })
+
+  test('a gate that fails on the base fails the push, though each pull request passed', () => {
+    const r = setup({ config: { gates: { land: ['node -e "process.exit(require(\'fs\').existsSync(\'broken\') ? 1 : 0)"'] } } })
+    const before = rev(r)
+    commit(r, { broken: 'yes\n' }, 'feat: broken', 'Task: maintenance')
+    failed(ci(r, 'push', { before, after: rev(r), ref: 'refs/heads/main' }), /the gate "node -e .*" failed with 1/)
+  })
+
+  test('a merge group is judged by its base and runs the gates on what the queue holds', () => {
+    const gate = counting()
+    const r = setup({ tasks: [['S1', 'Bake bread']], config: { gates: { land: [gate.command] } } })
+    const base = rev(r)
+    r.git('checkout', '-q', '-b', 'gh-readonly-queue/main/pr-1')
+    squash(r, { 'src/bread.js': '1\n', ...task('S1', 'Bake bread', { status: 'done', lane: 'lane-a' }) }, 'Bake bread (#1)')
+    const event = { merge_group: { base_sha: base, head_sha: rev(r), base_ref: 'refs/heads/main', head_ref: 'refs/heads/gh-readonly-queue/main/pr-1' } }
+    const result = ci(r, 'merge_group', event)
+    passed(result)
+    assert.match(result.out, /ResaLedger ci: merge group, [0-9a-f]{7}\.\.[0-9a-f]{7}/)
+    assert.match(result.out, /1 commit in the merge group/)
+    assert.equal(gate.runs(), 1)
+  })
+
+  test('a pull request does not run a gate again that reads the same on the base', () => {
+    const [docs, all] = [counting(), counting()]
+    const r = setup({ tasks: [['S1', 'Bake bread']], config: { gates: { verify: [{ run: docs.command, inputs: ['docs/**'] }], land: [{ run: all.command, inputs: ['src/**'] }] } } })
+    finishedLane(r)
+    const result = ci(r, 'pull_request', pullRequest(r, 'lane-a'))
+    passed(result)
+    assert.match(result.out, /reads the same as main at [0-9a-f]{7}, which its own check tests/)
+    assert.deepEqual([docs.runs(), all.runs()], [0, 1])
   })
 
   test("a code commit with GitHub's committer address but no squash subject fails, as a web edit on the base does", () => {

@@ -39,7 +39,7 @@ test('a minimal solo configuration gets every default', () => {
   assert.equal(config.commitStyle, 'free')
   assert.equal(config.aiAttribution, 'allow')
   assert.deepEqual(config.codePaths, [])
-  assert.deepEqual(config.gates, { commit: [], verify: [] })
+  assert.deepEqual(config.gates, { commit: [], verify: [], land: [] })
   assert.deepEqual(config.phases, [])
   assert.deepEqual(config.agent, { deny: [], pushNeedsHandoff: false })
 })
@@ -86,7 +86,7 @@ test('every key can be set', () => {
     commitStyle: 'conventional',
     aiAttribution: 'forbid',
     codePaths: ['scripts', 'tools'],
-    gates: { commit: ['npm run lint'], verify: ['npm test', 'npm run build'] },
+    gates: { commit: ['npm run lint'], verify: ['npm test', 'npm run build'], land: [{ run: 'npm run e2e', inputs: ['src/**'] }] },
     ci: { runGates: true },
     phases: ['S', 'API'],
     agent: { deny: [{ pattern: 'rm -rf /', reason: 'never' }, { pattern: 'deploy' }], pushNeedsHandoff: true }
@@ -102,7 +102,7 @@ test('every key can be set', () => {
   assert.equal(config.aiAttribution, 'forbid')
   assert.deepEqual(config.codePaths, ['scripts', 'tools'])
   const gate = (run) => ({ run, inputs: null })
-  assert.deepEqual(config.gates, { commit: [gate('npm run lint')], verify: [gate('npm test'), gate('npm run build')] })
+  assert.deepEqual(config.gates, { commit: [gate('npm run lint')], verify: [gate('npm test'), gate('npm run build')], land: [{ run: 'npm run e2e', inputs: ['src/**'] }] })
   assert.deepEqual(config.phases, ['S', 'API'])
   assert.equal(config.agent.deny.length, 2)
   assert.equal(config.agent.deny[1].reason, '')
@@ -332,7 +332,7 @@ test('the config command prints the effective JSON, and fails on an invalid file
   const json = JSON.parse(printed.out)
   assert.equal(json.preset, 'team')
   assert.deepEqual(json.protected, ['main'])
-  assert.deepEqual(json.gates, { commit: [], verify: ['npm test'] })
+  assert.deepEqual(json.gates, { commit: [], verify: ['npm test'], land: [] })
   assert.equal(json.wip, 3)
 
   r.write(CONFIG_FILE, '{\n  "version": 2,\n  "dir": "../outside"\n}\n')

@@ -95,6 +95,7 @@ Every key except `version` has a default. Keys marked † take their default fro
 | `codePaths` | `[]` | Folders inside the workspace whose files count as code. Each is written by the [folder-name rule](#folder-names), relative to the workspace. |
 | `gates.commit` | `[]` | Fast checks: commands that pre-commit runs on every commit that changes what they read. Each is a non-empty string, or `{ "run": "…", "inputs": ["…"] }`. See [gate results](#8-gate-results). |
 | `gates.verify` | `[]` | Slow checks. `verify` runs them after the commit gates, and so does CI. Written like `gates.commit`. |
+| `gates.land` | `[]` | The slowest checks, for what `base` will hold: CI and `land` run them on the merged result, and `verify` on the base branch. Written like `gates.commit`. |
 | `phases` | `[]` | An order of id prefixes for "Ready next", such as `["F", "S"]`. Each is one to four capital letters. |
 | `agent.deny` | `[]` | Extra commands that agent hooks refuse: `{ "pattern": "…", "reason": "…" }`. `pattern` is a non-empty regular expression that must compile; `reason` is an optional string. |
 | `agent.pushNeedsHandoff` | `false` | With `true`, agent hooks refuse an agent's `git push` while `handoff` fails in the worktree the push runs in, leaving out its check that the lane is pushed; a push after a change of the commits or the checkout in the same command, and a push from a lane without `.resaledger.json`, are refused too, and a dry run is not judged. `true` or `false`. See the [agents guide](guides/agents.md#push-only-what-is-handed-over). |
@@ -130,7 +131,8 @@ Further rules:
   "codePaths": [],
   "gates": {
     "commit": [],
-    "verify": []
+    "verify": [],
+    "land": []
   },
   "phases": [],
   "agent": {

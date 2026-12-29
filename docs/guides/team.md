@@ -135,12 +135,13 @@ git pull --ff-only
 
 ## Pin the actions by commit SHA
 
-The workflow names the actions it uses by their major version tag: `actions/checkout@v5` and `actions/setup-node@v5`. A tag can be moved to other code by whoever controls the action's repository, and the job runs that code with its token. A commit SHA cannot be moved. If your organisation requires pinned actions, look up the commit of the release you want and put it in place of the tag, with the tag as a comment:
+The workflow names the actions it uses by their major version tag: `actions/checkout@v5`, `actions/cache@v5` and `actions/setup-node@v5`. A tag can be moved to other code by whoever controls the action's repository, and the job runs that code with its token. A commit SHA cannot be moved. If your organisation requires pinned actions, look up the commit of the release you want and put it in place of the tag, with the tag as a comment:
 
 <!-- not run: needs GitHub -->
 
 ```bash
 git ls-remote --tags https://github.com/actions/checkout 'v5*'
+git ls-remote --tags https://github.com/actions/cache 'v5*'
 git ls-remote --tags https://github.com/actions/setup-node 'v5*'
 ```
 

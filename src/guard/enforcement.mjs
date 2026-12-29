@@ -1,7 +1,8 @@
 // Changes to enforcement (spec 10): what a pull request changes in the configuration, the guard,
 // the git hooks and the workflow; which of those changes weaken the rules; and the decisions the
 // pull request adds that let a weakening change through. The table of ids is in spec 10.
-import { CONFIG_FILE, loadConfig } from './config.mjs'
+import { CONFIG_FILE, DEFAULTS, loadConfig } from './config.mjs'
+import { allGates } from './inputs.mjs'
 import { compareVersions, contentHash, normalizeManaged, releasedTable } from './managed.mjs'
 import { parseDecision } from './records.mjs'
 import { treeReader } from './workspace.mjs'
@@ -47,20 +48,50 @@ function enforcementList(id, before, after) {
   return [enforcementChange(id, removed.length > 0, `${id}: ${parts.join('; ')}`)]
 }
 
+/** Whether a gate's pattern may match Markdown, which a gate without inputs does not read. */
+function enforcementMayBeMarkdown(pattern) {
+  const extension = /\.([A-Za-z0-9]+)$/.exec(pattern)
+  return extension === null || /^(md|markdown)$/i.test(extension[1])
+}
+
 /**
- * The changes to a list of gates: its commands as a list, then, for a command on both sides,
- * what it reads. Reading less weakens, because a change outside the inputs no longer runs it.
+ * Why a gate reads less than before, or null. A gate also reads the code no gate declares, so a
+ * pattern that another gate declares now takes files away from it (spec 5.7).
  */
-function enforcementGates(id, before, after) {
-  const changes = enforcementList(id, before.map(({ run }) => run), after.map(({ run }) => run))
-  const read = (inputs) => (inputs === null ? 'everything' : enforcementQuoted(inputs))
-  for (const { run, inputs } of before) {
-    const now = after.find((gate) => gate.run === run)
-    if (!now || JSON.stringify(now.inputs) === JSON.stringify(inputs)) continue
-    const less = now.inputs !== null && (inputs === null || inputs.some((pattern) => !now.inputs.includes(pattern)))
-    changes.push(enforcementChange(id, less, `${id}: ${JSON.stringify(run)} read ${read(inputs)}, now ${read(now.inputs)}`))
-  }
-  return changes
+function enforcementReadsLess(was, now, declared) {
+  if (now.inputs === null) return was.inputs !== null && was.inputs.some(enforcementMayBeMarkdown) ? 'no Markdown' : null
+  if (was.inputs === null) return `only ${enforcementQuoted(now.inputs)}`
+  const dropped = was.inputs.filter((pattern) => !now.inputs.includes(pattern))
+  if (dropped.length > 0) return `nothing for ${enforcementQuoted(dropped)}`
+  const taken = declared.after.filter((pattern) => !declared.before.includes(pattern) && !now.inputs.includes(pattern))
+  return taken.length > 0 ? `no code under ${enforcementQuoted([...new Set(taken)])}, which another gate declares now` : null
+}
+
+/**
+ * The changes to the gates, list by list. A removed command weakens, unless another list has it
+ * now: CI runs all three lists. Reading less weakens too, because a change outside what a gate
+ * reads no longer runs it.
+ */
+function enforcementGates(before, after) {
+  const patterns = (lists) => allGates({ gates: lists }).flatMap(({ inputs }) => inputs ?? [])
+  const declared = { before: patterns(before), after: patterns(after) }
+  const kept = allGates({ gates: after })
+  return Object.keys(DEFAULTS.gates).flatMap((list) => {
+    const id = `gates.${list}`
+    const commands = before[list].map(({ run }) => run)
+    const wanted = after[list].map(({ run }) => run)
+    const elsewhere = commands.filter((run) => !wanted.includes(run) && kept.some((gate) => gate.run === run))
+    const changes = enforcementList(id, commands.filter((run) => !elsewhere.includes(run)), wanted)
+    for (const run of elsewhere) changes.push(enforcementChange(id, false, `${id}: ${JSON.stringify(run)} moved to gates.${Object.keys(after).find((name) => after[name].some((gate) => gate.run === run))}`))
+    for (const was of before[list]) {
+      const now = after[list].find(({ run }) => run === was.run) ?? kept.find(({ run }) => run === was.run)
+      if (!now) continue
+      const less = enforcementReadsLess(was, now, declared)
+      if (less !== null) changes.push(enforcementChange(id, true, `${id}: ${JSON.stringify(was.run)} now reads ${less}`))
+      else if (JSON.stringify(now.inputs) !== JSON.stringify(was.inputs)) changes.push(enforcementChange(id, false, `${id}: ${JSON.stringify(was.run)} now reads ${now.inputs === null ? 'all code' : enforcementQuoted(now.inputs)}`))
+    }
+    return changes
+  })
 }
 
 /** The changes between two effective configurations, key by key (spec 5.2). */
@@ -99,8 +130,7 @@ function configChanges(before, after) {
       `aiAttribution changed from "${before.aiAttribution}" to "${after.aiAttribution}"`
     ),
     ...enforcementList('codePaths', before.codePaths, after.codePaths),
-    ...enforcementGates('gates.commit', before.gates.commit, after.gates.commit),
-    ...enforcementGates('gates.verify', before.gates.verify, after.gates.verify),
+    ...enforcementGates(before.gates, after.gates),
     ...enforcementValue('phases', before.phases.join(', '), after.phases.join(', '), false, `phases changed from [${before.phases.join(', ')}] to [${after.phases.join(', ')}]`)
   ]
   const denyChanges = enforcementList('agent.deny', deny(before), deny(after))
