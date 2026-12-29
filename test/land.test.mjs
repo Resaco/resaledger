@@ -238,6 +238,24 @@ describe('land', () => {
     assert.match(other.out, /main names "trunk" as its base branch, and this folder "main"/)
   })
 
+  test('refuses a base that does not exist, or whose configuration is not valid', () => {
+    const r = project('node --version')
+    const one = lane(r, 'one', { 'src/b.txt': 'def:b\n' })
+    const good = r.read('.resaledger.json')
+    r.write('.resaledger.json', '{ "version": 2, "gates": { "verify": "npm test" } }\n')
+    ok(r.git('add', '-A'))
+    ok(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'chore: break it'))
+    const invalid = land(one)
+    assert.equal(invalid.status, 1, invalid.out)
+    assert.match(invalid.out, /main has no valid \.resaledger\.json: .*gates\.verify/)
+    r.write('.resaledger.json', good)
+    ok(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-am', 'chore: mend it'))
+    ok(r.git('-c', 'core.hooksPath=/dev/null', 'branch', '-m', 'main', 'trunk'))
+    const missing = land(one)
+    assert.equal(missing.status, 1, missing.out)
+    assert.match(missing.out, /there is no local branch "main" to land on/)
+  })
+
   test('ci --local refuses to judge files that are not committed', () => {
     const gate = counter()
     const r = project(pricesGate(gate.file))
