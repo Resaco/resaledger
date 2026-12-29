@@ -128,7 +128,7 @@ test('pre-push refuses a commit whose configuration is not valid', () => {
 })
 
 describe('before the first commit', () => {
-  for (const [name, message] of [['changes', /this repository has no commits yet/], ['verify', /there is no commit to verify yet/], ['finish', /there is no commit yet/]]) {
+  for (const [name, message] of [['changes', /this repository has no commits yet/], ['verify', /there is no commit to verify yet/], ['finish', /there is no commit yet/], ['handoff', /there is no commit yet: commit your work first/]]) {
     test(name, () => {
       const r = repository()
       r.write('ledger/scripts/records.mjs', readFileSync(GUARD, 'utf8'))
