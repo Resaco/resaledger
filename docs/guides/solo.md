@@ -173,20 +173,19 @@ node ledger/scripts/records.mjs verify
 ✔ verified: all 2 gates passed on this code. There is nothing to commit.
 ```
 
-Mark the task done, with evidence that someone else can rerun or open:
+`finish` sets the task done and writes the results as its evidence: each command, the number of tests when the runner says it, and the commit. It runs the gates first if they have not passed:
 
 ```bash
-cat > ledger/tasks/T1-show-the-opening-hours.md <<'EOF'
-# T1 Show the opening hours
+node ledger/scripts/records.mjs finish T1
+```
 
-- Status: done
-- Lane: main
-- Evidence: `npm test`: passes
+```text
+✔ T1 is done, with its evidence in ledger/tasks/T1-show-the-opening-hours.md
+```
 
-## Plan
+This says that the checks passed. What they do not show, such as a page you looked at, goes under `Evidence` by hand, with a link or a command that someone else can open or rerun. Then commit:
 
-Show the opening hours on the front page. Done when `npm test` passes.
-EOF
+```bash
 git add ledger
 git commit -m "docs: finish T1" -m "Task: T1"
 ```
@@ -267,17 +266,7 @@ echo "export const prices = { rye: 4 }" > prices.js
 git add prices.js
 git commit -m "feat: add a price list" -m "Task: T2"
 node ledger/scripts/records.mjs verify
-cat > ledger/tasks/T2-add-a-price-list.md <<'EOF'
-# T2 Add a price list
-
-- Status: done
-- Lane: t2-add-a-price-list
-- Evidence: `npm test`: passes
-
-## Plan
-
-Done when `npm test` passes.
-EOF
+node ledger/scripts/records.mjs finish T2
 git add ledger
 git commit -m "docs: finish T2" -m "Task: T2"
 node ledger/scripts/records.mjs handoff
@@ -297,17 +286,7 @@ echo "export const confirm = (order) => order.id" > confirm.js
 git add confirm.js
 git commit -m "feat: send an order confirmation" -m "Task: T3"
 node ledger/scripts/records.mjs verify
-cat > ledger/tasks/T3-send-an-order-confirmation.md <<'EOF'
-# T3 Send an order confirmation
-
-- Status: done
-- Lane: t3-send-an-order-confirmation
-- Evidence: `npm test`: passes
-
-## Plan
-
-Done when `npm test` passes.
-EOF
+node ledger/scripts/records.mjs finish T3
 git add ledger
 git commit -m "docs: finish T3" -m "Task: T3"
 node ledger/scripts/records.mjs handoff

@@ -14,6 +14,7 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 - **`land`** puts lanes on the base branch where there are no pull requests. It tests them merged with the base, by the base's rules, and moves the base only when they pass. Several lanes are tested once, and one at a time when that fails.
 - **CI tests the merged result.** The workflow merges the base as it is at the run into the checkout, runs on merge queues, and runs the gates on every push to the base. The check says when it sees no rule that keeps a stale check from merging.
 - **One gate run at a time on a machine**, across repositories, so that several agents do not run heavy suites at once. `git config --global resaledger.gateRuns` changes the number, and `resaledger.gatePrefix` puts a command such as a memory limit in front.
+- **`finish <id>`** sets a task done and writes the gates' results as its evidence: the command, the number of tests and the commit. Evidence written by hand stays.
 - **A gate that ran no tests fails**, for the common test runners, and `verify` says when fewer tests ran than on the base.
 
 ### Changed
@@ -26,6 +27,7 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 - **The git hooks run the committed guard**, not the working tree's, so an edit to it loosens nothing before it is judged itself.
 - **Files with a code extension are code in every folder of the workspace**, also under `plan/`, `tasks/`, `decisions/` and `log/`.
 - **The agent hooks refuse changes to `resaledger.*` git settings**, and keep the last valid rules when the committed configuration is not valid.
+- **"Can't fake" is no longer promised.** A change brings its own test code, so no check proves what the tests are worth. What holds is that CI ran the command the base names, on this version, and it passed.
 - **`Task: maintenance` is limited to a small change in every project.** A larger one needs a task. Commits made with an earlier version are not judged.
 
 ### Removed

@@ -7,7 +7,7 @@ This repository keeps its task ledger in `{{dir}}/`. Git hooks and a CI check re
 2. Take a task with `node {{dir}}/scripts/records.mjs claim <id>`. Work you find on the way becomes its own task: `node {{dir}}/scripts/records.mjs new --under <id> "<title>"`.
 3. Commit each working step yourself, with `Task: <id>` as the last line of the message. Do not wait to be asked to commit, and never use `--no-verify`.
 4. When the code is committed, run `node {{dir}}/scripts/records.mjs verify`. It runs the project's checks that have not passed yet on what they read. There is nothing to commit afterwards.
-5. Before you stop, update the task file: its Status, its Evidence when it is done (a command and its result, or a link someone else can open), and its Handoff when it is not. Then run `node {{dir}}/scripts/records.mjs handoff`.
+5. When a task is done, run `node {{dir}}/scripts/records.mjs finish <id>`, which writes the checks' results as its Evidence, and add by hand what they do not show. When it is not done, update its Handoff before you stop. Then run `node {{dir}}/scripts/records.mjs handoff`.
 
 Decisions go into `{{dir}}/decisions/` on the day they are made: `node {{dir}}/scripts/records.mjs new decision "<title>"`.
 <!-- resaledger:end -->

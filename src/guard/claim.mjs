@@ -134,7 +134,7 @@ function claimMissingCommits(root, config, remote, tip) {
  * the block of the field `after` (or of the last field). Every other byte is kept, line breaks
  * included.
  */
-function claimSetField(text, name, value, after) {
+export function claimSetField(text, name, value, after) {
   const task = parseTask('task.md', text)
   const parts = text.split(CLAIM_LINE_BREAK)
   const line = `- ${name}: ${value}`

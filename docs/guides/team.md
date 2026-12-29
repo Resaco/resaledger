@@ -207,17 +207,7 @@ echo "export const prices = { rye: 4 }" > prices.js
 git add prices.js
 git commit -m "feat: add a price list" -m "Task: T1"
 node ledger/scripts/records.mjs verify
-cat > ledger/tasks/T1-add-a-price-list.md <<'EOF'
-# T1 Add a price list
-
-- Status: done
-- Lane: t1-add-a-price-list
-- Evidence: `npm test`: passes
-
-## Plan
-
-A page with every bread and its price. Done when `npm test` passes.
-EOF
+node ledger/scripts/records.mjs finish T1
 git add ledger
 git commit -m "docs: finish T1" -m "Task: T1"
 ```
@@ -253,7 +243,7 @@ node ledger/scripts/records.mjs ci --base origin/main --head HEAD --lane t1-add-
 ```text
 Rules from the base ….
 ✔ tasks moved: 1
-T1 Add a price list: new, done · Evidence: `npm test`: passes
+T1 Add a price list: new, done · Evidence: `npm test`: passed, at …
 ✔ enforcement: unchanged
 ```
 

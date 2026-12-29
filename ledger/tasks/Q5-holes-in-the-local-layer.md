@@ -12,3 +12,4 @@
 - `core.hooksPath` is relative, so a command run inside the `.git` folder runs no hook. `handoff`, `land` and CI see the commit.
 - A hook manager's setup has no `reference-transaction` hook and runs the guard of the working tree.
 - The hook does not run gates and does not check whose task a record change touches. `handoff` and CI do.
+- A new branch has no guard of its own yet, so HEAD's judges it. Someone who commits a changed guard on a detached HEAD gets past it on purpose, as with refs written by hand. CI and `land` judge by the base's rules.

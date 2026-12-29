@@ -9,6 +9,7 @@ import { ciCommand } from './ci.mjs'
 import { claimCommand } from './claim.mjs'
 import { DEFAULTS, effectiveConfigJson, loadConfig } from './config.mjs'
 import { newCommand, taskCommand } from './create.mjs'
+import { finishCommand } from './finish.mjs'
 import { gatesCommand, verifyCommand } from './gates.mjs'
 import { handoffCommand } from './handoff.mjs'
 import { landCommand } from './land.mjs'
@@ -81,8 +82,13 @@ Commands:
             say whether the git hooks are active; --activate turns them on
   verify [--force]
             run the gates that have not passed yet on what they read, on
-            the committed code, and on the base branch the land gates too; the worktrees of this clone share the
-            results (--force: run them all again)
+            the committed code, and on the base branch the land gates too;
+            the worktrees of this clone share the results (--force: run
+            them all again)
+  finish <id>
+            set this lane's task done and write the gates' results as its
+            evidence: the command, the number of tests and the commit; runs
+            the gates that have no result yet, and keeps what is there
   hook <agent> <event>
             called by an agent's own hooks with its JSON on stdin; agent is
             claude, codex, cursor, gemini or copilot, event is session-start,
@@ -209,6 +215,7 @@ export function main(argv) {
   else if (command === 'config') configCommand()
   else if (command === 'gates') gatesCommand()
   else if (command === 'verify') verifyCommand(argv.slice(1))
+  else if (command === 'finish') finishCommand(argv.slice(1))
   else if (command === 'handoff') handoffCommand(argv.slice(1))
   else if (command === 'land') landCommand(argv.slice(1))
   else if (command === 'hooks') hooksCommand(argv.slice(1))

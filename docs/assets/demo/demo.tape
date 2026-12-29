@@ -122,11 +122,6 @@ Type "npx resaledger verify"
 Enter
 Wait
 Sleep 3s
-Type `git add -A && git commit -qm "chore: stamp the merged code" -m "Task: maintenance"`
-Sleep 300ms
-Enter
-Wait
-Sleep 1s
 Type "npx resaledger handoff"
 Enter
 Wait

@@ -1,16 +1,16 @@
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand/cover-light.png">
-  <img alt="ResaLedger. Parallel lanes. One ledger. A task ledger inside your repository that coding agents can't skip, can't fake and can't collide on." src="docs/assets/brand/cover-dark.png">
+  <img alt="ResaLedger. Parallel lanes. One ledger. A task ledger inside your repository that coding agents can't skip and can't collide on." src="docs/assets/brand/cover-dark.png">
 </picture>
 
 # ResaLedger
 
-A task ledger inside your repository that coding agents can't skip, can't fake and can't collide on.
+A task ledger inside your repository that coding agents can't skip and can't collide on.
 
 Coding agents lose track of what they were doing, say the tests pass when nobody ran them, and trip over each other when several work at once. Rules in `AGENTS.md` ask them to behave, but nothing makes them. ResaLedger keeps the work in the repository as small Markdown files, one per task, and enforces them where an agent cannot talk its way past: in git hooks, in agent hooks and in CI.
 
-- **Can't skip.** A commit that changes code names a task its branch holds, or git refuses it. The agent hooks block `--no-verify`, and CI catches what got past a hook.
-- **Can't fake.** `verify` runs your project's own checks on the committed code and remembers the result for exactly what each check reads. A session doesn't end, and a pull request doesn't pass, on code whose checks never passed.
+- **Can't skip.** A commit that changes code names a task its branch holds, or it does not get onto the branch, not even with `--no-verify`. CI catches what gets past the hooks. A project can choose to let small changes through without a task.
+- **Checked, not claimed.** `verify` runs your project's own checks on the committed code and remembers each pass for what that check reads. CI runs the command that `main` names, on the version that would be merged, and a pull request does not pass without it. That proves the command ran and passed. What the tests are worth is still for a review.
 - **Can't collide.** A lane is a branch. Every task, decision and log entry is its own file, and only the lane that holds a task changes it, so three agents in three worktrees never edit the same file.
 
 No dependencies, Node 20 or newer. Works with Claude Code, Codex, Cursor, Gemini CLI and GitHub Copilot, and with people.
@@ -35,6 +35,7 @@ npx resaledger new "Store uploads on disk"            # creates task T1
 npx resaledger claim T1                               # T1 is yours now
 git add -A && git commit -m "feat: store uploads" -m "Task: T1"
 npx resaledger verify                                 # your checks, on the committed code
+npx resaledger finish T1                              # done, with their results as evidence
 npx resaledger handoff                                # may this session end?
 ```
 
@@ -48,10 +49,10 @@ The demo shows the commands an agent runs in its terminal during a session, type
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/how-it-works/how-it-works-light.svg">
-  <img alt="Three lanes, agent-a, agent-b and you, carry commits T14, T15 and T16 towards a gate. A commit with no task hits the gate and is refused. The others pass, turn together into main without crossing, and a stamp lands on the verified code." src="docs/assets/how-it-works/how-it-works-dark.svg">
+  <img alt="Three lanes, agent-a, agent-b and you, carry commits T14, T15 and T16 towards a gate. A commit with no task hits the gate and is refused. The others pass, turn together into main without crossing, and a mark lands on the code whose checks passed." src="docs/assets/how-it-works/how-it-works-dark.svg">
 </picture>
 
-Three lanes work at once. Each commit carries the task it belongs to. A commit with no task stops at the gate. The lanes run together into `main` without crossing, and a stamp lands on the exact code that passed its checks.
+Three lanes work at once. Each commit carries the task it belongs to. A commit with no task stops at the gate. The lanes run together into `main` without crossing, and a mark lands on the version whose checks passed.
 
 A task is a short Markdown file that people and agents read in pull requests:
 
@@ -118,7 +119,7 @@ Switching is one line in `.resaledger.json`. [Working in a team](docs/guides/tea
 | --- | --- | --- |
 | Where the work is recorded | wherever the agent chooses | one file per task, in the repository |
 | A commit with no task | goes in | refused by the hooks and by CI |
-| "The tests pass" | the agent's word | a result for the exact code, and a run in CI |
+| "The tests pass" | the agent's word | the command ran on this version and passed, and CI runs it again |
 | Two agents, one status file | a merge conflict | no shared file: each record has one owner |
 | `--no-verify` | skips every hook | the branch still refuses a commit with no task |
 | The next session | starts from scratch | reads the task's Handoff |
@@ -133,6 +134,7 @@ Switching is one line in `.resaledger.json`. [Working in a team](docs/guides/tea
 | `new "<title>"` | A task with an id nobody else uses; also `new decision` and `new log`. |
 | `claim <id>` | Takes a task; `--worktree` gives it its own branch and folder, `--take` takes one over from a lane that has gone quiet. |
 | `verify` | Runs your checks that have not passed yet on the committed code. |
+| `finish <id>` | Sets a task done, with the checks' results as its evidence. |
 | `land [<lane> …]` | Without pull requests: tests lanes merged with the base branch, and moves it only when they pass. |
 | `handoff` | The end-of-session check. |
 | `changes` | The tasks finished since the last tag, as a draft for the changelog. |
@@ -144,7 +146,7 @@ Switching is one line in `.resaledger.json`. [Working in a team](docs/guides/tea
 
 **Do I need agents to use it?** No. People get the same records and the same checks. It was built for the moment several agents work at once, which is when a shared file stops working.
 
-**Can an agent still cheat?** It can write anything into a record. It cannot commit code without a task, merge code whose checks never passed on that exact code, or change a task another lane holds, without a hook or CI refusing it. A person still reviews the pull request.
+**Can an agent still cheat?** Yes, if it sets out to. It can write anything into a record, write a test that checks nothing, or turn the hooks off in its own clone. What it cannot do, in a repository where the CI check is required, is merge code with no task, code on which the checks of `main` did not pass, or a weaker rule that no decision names. Without CI, the hooks guard against haste and forgetting, not against a lie. A person still reviews the change.
 
 **What does it cost a solo developer?** One command to set up, and a `Task:` line in code commits. Lanes, claims across machines and CI cost nothing until you use them.
 

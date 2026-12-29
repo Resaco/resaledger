@@ -239,7 +239,7 @@ describe('AGENTS.md and CLAUDE.md', () => {
       /Do not wait to be asked to commit/, // commit, whatever an agent's default prompt says
       /never use `--no-verify`/,
       /records\.mjs verify/,
-      /Status.*Evidence.*Handoff/,
+      /finish <id>.*Evidence.*Handoff/,
       /records\.mjs handoff/
     ]
     let at = 0

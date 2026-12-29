@@ -29,10 +29,10 @@ agent-ledger 0.3 solved the first two for one developer. The task ledger, status
 
 ## 2. Positioning
 
-**One sentence.** ResaLedger is a task ledger inside your repository that coding agents can't skip, can't fake and can't collide on.
+**One sentence.** ResaLedger is a task ledger inside your repository that coding agents can't skip and can't collide on.
 
 - **Can't skip.** Git hooks refuse a code commit that names no task, and the same check runs as a required status in CI, where hooks cannot be bypassed.
-- **Can't fake.** A finished task needs evidence someone else can open. The tool runs the quality gates itself and binds the pass to a hash of the exact code they saw; CI runs them again.
+- **Checked, not claimed.** A finished task needs evidence someone else can open. The tool runs the quality gates itself, and CI runs the command the base names on the version that would be merged. That proves the command ran and passed, not what it tests, because a change brings its own test code ([the decision](../decisions/2026-12-29-can-t-fake-is-no-longer-promised.md)).
 - **Can't collide.** One file per record, one owner per task and ids that do not clash. Three agents on three branches merge with zero conflicts in the records.
 
 **The gap.** Each piece exists somewhere. Nobody combines them.
@@ -378,6 +378,8 @@ Why not random ids, as beads and spec-kitty use: they never collide, but people 
 
 When the branch merges, its tasks are `done`, or still `doing` if the lane delivered part of the work; `work` then reports a stale claim for someone to take over. When the branch is deleted unmerged, its claims disappear with it and the tasks are free again.
 
+`finish <id>` ends a task. Only the lane that holds it may, and it refuses while code is uncommitted or a gate fails. It runs the gates that have no result yet, sets `Status: done` and writes one line of evidence for each gate: the command, the number of tests when it is known, and the commit. Evidence that is there already stays, since a check made by eye is still written by hand. Without gates it only sets the status, and wants that evidence first. It does not commit.
+
 ### 6.9 A coordinator, if you want one
 
 A person or agent who plans (writes plans and task files in planning pull requests), watches `work --all --fetch`, reviews pull requests with the CI comment that lists what each one moves, and merges. A coordinator needs no special files or permissions in ResaLedger. A team that wants one role to own merges and deploys sets that up in its host, with branch protection and CODEOWNERS.
@@ -419,6 +421,7 @@ The guard in the repository runs as `node ledger/scripts/records.mjs <command>`;
 | `new log "<title>"` | A log entry. |
 | `claim <id> [--take] [--branch <name>] [--worktree <path>] [--push]` | Take a task ([6.3](#63-claiming)). |
 | `verify [--force]` | Run the gates that have no result yet on the committed code; `--force` runs them all. |
+| `finish <id>` | Set the lane's task done, with the gates' results as evidence ([6.8](#68-when-a-lane-ends)). |
 | `handoff` | The end-of-session check. |
 | `land [<lane> …]` | Put lanes on the base branch without a pull request, tested as merged. |
 | `check [--range <from>..<to>]` | Validate the records, and the commits in a range. |
@@ -519,7 +522,7 @@ One implementation serves every column. A hook calls the same functions as `ci`.
 
 Three layers, from what every agent has to what only some have.
 
-**1. `AGENTS.md`, for every agent.** `init` adds a managed block to the root `AGENTS.md`, creating the file if needed. The block holds the protocol in a few lines: run `work` first; claim a task; commit each working step with its `Task:` trailer, and do commit, because some agents' default prompts say not to unless asked; never use `--no-verify`; run `verify`; write Status, Evidence or Handoff; run `handoff` before stopping. If `CLAUDE.md` exists, `init` adds an `@AGENTS.md` import to it, because Claude Code reads `AGENTS.md` only when there is no `CLAUDE.md`. When Gemini CLI is present, `.gemini/settings.json` points `context.fileName` at `AGENTS.md`.
+**1. `AGENTS.md`, for every agent.** `init` adds a managed block to the root `AGENTS.md`, creating the file if needed. The block holds the protocol in a few lines: run `work` first; claim a task; commit each working step with its `Task:` trailer, and do commit, because some agents' default prompts say not to unless asked; never use `--no-verify`; run `verify`; `finish` a task that is done, or write its Handoff; run `handoff` before stopping. If `CLAUDE.md` exists, `init` adds an `@AGENTS.md` import to it, because Claude Code reads `AGENTS.md` only when there is no `CLAUDE.md`. When Gemini CLI is present, `.gemini/settings.json` points `context.fileName` at `AGENTS.md`.
 
 **2. Git hooks and CI, for every agent and person.** These are the enforcement, so an agent without hooks is still covered. In a fresh clone, `work`, the first step in `AGENTS.md`, turns the git hooks on. The GitHub Copilot cloud agent does not run git through the shell itself, and whether its commits run git hooks is not confirmed ([open question 1](#20-open-questions)), so CI is its gate.
 
