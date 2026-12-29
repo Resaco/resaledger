@@ -99,10 +99,14 @@ const DEFAULTS = Object.freeze({
   commitStyle: 'free',
   aiAttribution: 'allow',
   codePaths: Object.freeze([]),
+  small: null,
   gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]), land: Object.freeze([]) }),
   phases: Object.freeze([]),
   agent: Object.freeze({ deny: Object.freeze([]), pushNeedsHandoff: false })
 })
+
+/** The largest change that may go without a task, unless `small` sets other numbers (spec 5.9). */
+const SMALL_LIMIT = Object.freeze({ lines: 40, files: 5 })
 
 /** The keys each preset decides. `protected` is a function of the base branch. */
 const PRESETS = Object.freeze({
@@ -124,13 +128,14 @@ const CONFIG_KEYS = [
   'commitStyle',
   'aiAttribution',
   'codePaths',
+  'small',
   'gates',
   'ci',
   'phases',
   'agent'
 ]
 const GATE_KEYS = ['run', 'inputs']
-const CONFIG_SECTION_KEYS = { gates: ['commit', 'verify', 'land'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
+const CONFIG_SECTION_KEYS = { small: ['lines', 'files', 'paths'], gates: ['commit', 'verify', 'land'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
 const DENY_RULE_KEYS = ['pattern', 'reason']
 const COMMIT_STYLES = ['free', 'conventional']
 const AI_ATTRIBUTIONS = ['allow', 'forbid']
@@ -343,6 +348,23 @@ function parseConfig(text) {
     return null
   })
 
+  // Present, even as {}, it lets a small change go without a task; absent, only the limit of maintenance holds.
+  let small = DEFAULTS.small
+  if ('small' in raw) {
+    const smallSection = section('small')
+    small = { ...SMALL_LIMIT, paths: [] }
+    for (const key of ['lines', 'files']) {
+      if (!(key in smallSection)) continue
+      if (!Number.isInteger(smallSection[key]) || smallSection[key] < 1) report(['small', key], `"small.${key}" must be a positive integer, such as ${SMALL_LIMIT[key]}, not ${JSON.stringify(smallSection[key])}`)
+      else small[key] = smallSection[key]
+    }
+    small.paths = strings(smallSection, 'paths', ['small', 'paths'], (item, path) => {
+      if (isGateInput(item)) return item
+      report(path, `"${configKeyName(path)}" must be a path or pattern from the repository root, such as "src/generated/**", without a leading "/", a backslash or ".."; not ${JSON.stringify(item)}`)
+      return null
+    })
+  }
+
   const gatesSection = section('gates')
   // A gate is a command, or { run, inputs } with the paths the command reads; inputs null means everything.
   const gateList = (key) => {
@@ -448,6 +470,7 @@ function parseConfig(text) {
     commitStyle,
     aiAttribution,
     codePaths,
+    small,
     gates,
     phases,
     agent: { deny, pushNeedsHandoff },
@@ -527,6 +550,200 @@ function adoptionCommit(root, to) {
 function adoptionStart(root, from, to) {
   if (from !== null && adoptionGit(root, ['cat-file', '-e', `${from}:${CONFIG_FILE}`]).ok) return from
   return adoptionOldest(root, from === null ? [to] : [`${from}..${to}`]) ?? from
+}
+
+// --- agentfiles.mjs ---
+// The agents' hook configurations (spec 11): the files, the entries in them that are ResaLedger's
+// and how those are merged into a project's own settings.
+
+function agentsIsObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+// The configurations that call the hook. The command lines never change between versions,
+// because Codex asks the user to trust a hook again when its command changes. Claude Code,
+// Codex and Gemini CLI group handlers under a matcher; Cursor and Copilot list the handlers
+// themselves (flat) and take a "version" next to "hooks".
+
+const AGENTS_TIMEOUTS = { 'session-start': 30, 'pre-tool': 20, stop: 60 }
+
+const AGENT_CONFIGS = {
+  claude: {
+    file: '.claude/settings.json',
+    handler: (dir, event) => ({ type: 'command', command: `node "$CLAUDE_PROJECT_DIR/${dir}/scripts/records.mjs" hook claude ${event}`, timeout: AGENTS_TIMEOUTS[event] }),
+    events: [
+      { name: 'SessionStart', event: 'session-start' },
+      { name: 'PreToolUse', event: 'pre-tool', matcher: 'Bash|Edit|Write|MultiEdit|NotebookEdit' },
+      { name: 'Stop', event: 'stop' }
+    ]
+  },
+  codex: {
+    file: '.codex/hooks.json',
+    // Codex runs hooks in the session's folder, so the command finds the repository's top first.
+    handler: (dir, event) => ({ type: 'command', command: `node "$(git rev-parse --show-toplevel)/${dir}/scripts/records.mjs" hook codex ${event}`, timeout: AGENTS_TIMEOUTS[event] }),
+    events: [
+      { name: 'SessionStart', event: 'session-start' },
+      { name: 'PreToolUse', event: 'pre-tool', matcher: 'Bash|apply_patch' },
+      { name: 'Stop', event: 'stop' }
+    ]
+  },
+  cursor: {
+    file: '.cursor/hooks.json',
+    flat: true,
+    version: 1,
+    // Cursor runs project hooks from the project's root. A hook that crashes or times out lets
+    // the tool run unless failClosed is set; loop_limit 1 lets the reminder continue the agent once.
+    handler: (dir, event) => ({ command: `node ${dir}/scripts/records.mjs hook cursor ${event}` }),
+    events: [
+      { name: 'sessionStart', event: 'session-start' },
+      { name: 'beforeShellExecution', event: 'pre-tool', extra: { failClosed: true } },
+      { name: 'preToolUse', event: 'pre-tool', extra: { failClosed: true } },
+      { name: 'stop', event: 'stop', extra: { loop_limit: 1 } }
+    ]
+  },
+  gemini: {
+    file: '.gemini/settings.json',
+    // Gemini CLI's timeouts are in milliseconds.
+    handler: (dir, event) => ({ name: `resaledger-${event}`, type: 'command', command: `node "$GEMINI_PROJECT_DIR/${dir}/scripts/records.mjs" hook gemini ${event}`, timeout: AGENTS_TIMEOUTS[event] * 1000 }),
+    events: [
+      { name: 'SessionStart', event: 'session-start' },
+      { name: 'BeforeTool', event: 'pre-tool', matcher: 'run_shell_command|write_file|replace' },
+      { name: 'AfterAgent', event: 'stop' }
+    ]
+  },
+  copilot: {
+    file: '.github/hooks/resaledger.json',
+    flat: true,
+    version: 1,
+    // The cloud agent runs only "bash"; the CLI may run hooks in a subfolder.
+    handler: (dir, event) => ({ type: 'command', bash: `node "$(git rev-parse --show-toplevel)/${dir}/scripts/records.mjs" hook copilot ${event}`, timeoutSec: AGENTS_TIMEOUTS[event] }),
+    events: [
+      { name: 'sessionStart', event: 'session-start' },
+      { name: 'preToolUse', event: 'pre-tool' },
+      { name: 'agentStop', event: 'stop' }
+    ]
+  }
+}
+
+/** The configuration file an agent's hooks live in, relative to the repository root. */
+function agentConfigFile(agent) {
+  return AGENT_CONFIGS[agent].file
+}
+
+/** True when a hook command is ResaLedger's: it runs records.mjs hook, in 1.0's form or 0.3's. */
+function isLedgerHookCommand(command) {
+  return typeof command === 'string' && /scripts\/records\.mjs\\?"?\s+hook\b/.test(command)
+}
+
+/** True when a handler, grouped or flat, runs ResaLedger's hook command. */
+function agentsOwnHandler(handler) {
+  return agentsIsObject(handler) && (isLedgerHookCommand(handler.command) || isLedgerHookCommand(handler.bash))
+}
+
+/** ResaLedger's entries for an agent: { EventName: matcher group }, or { EventName: handler } for a flat one. */
+function agentHookEntries(agent, dir) {
+  const { handler, events, flat } = AGENT_CONFIGS[agent]
+  const entries = {}
+  for (const { name, event, matcher, extra } of events) {
+    entries[name] = flat ? { ...handler(dir, event), ...extra } : { ...(matcher ? { matcher } : {}), hooks: [handler(dir, event)] }
+  }
+  return entries
+}
+
+// Gemini CLI reads GEMINI.md unless context.fileName names other files, so the list keeps
+// GEMINI.md and adds AGENTS.md.
+const GEMINI_CONTEXT_FILES = ['AGENTS.md', 'GEMINI.md']
+
+/** The JSON to add by hand, for a file the merge cannot read. */
+function agentConfigSnippet(agent, dir) {
+  const { version } = AGENT_CONFIGS[agent]
+  const entries = agentHookEntries(agent, dir)
+  const context = agent === 'gemini' ? { context: { fileName: GEMINI_CONTEXT_FILES } } : {}
+  return JSON.stringify({ ...(version ? { version } : {}), ...context, hooks: Object.fromEntries(Object.entries(entries).map(([name, entry]) => [name, [entry]])) }, null, 2)
+}
+
+/**
+ * Makes Gemini CLI's context.fileName include AGENTS.md, keeping the other keys and the file
+ * names already listed. Changes settings in place; returns an error text, or null.
+ */
+function geminiWithAgentsFile(settings) {
+  if ('context' in settings && !agentsIsObject(settings.context)) return 'has a "context" value that is not an object'
+  const context = settings.context ?? {}
+  const names = context.fileName
+  if (names === undefined) context.fileName = [...GEMINI_CONTEXT_FILES]
+  else if (typeof names === 'string') context.fileName = names === 'AGENTS.md' ? names : [names, 'AGENTS.md']
+  else if (Array.isArray(names) && names.every((name) => typeof name === 'string')) {
+    if (!names.includes('AGENTS.md')) names.push('AGENTS.md')
+  } else return 'has a "context.fileName" value that is neither a file name nor a list of them'
+  settings.context = context
+  return null
+}
+
+/** An entry under an event without ResaLedger's handlers: { own, rest }, rest null when nothing is left. */
+function agentsWithoutOwn(entry, flat) {
+  if (flat) return agentsOwnHandler(entry) ? { own: true, rest: null } : { own: false, rest: entry }
+  const handlers = agentsIsObject(entry) && Array.isArray(entry.hooks) ? entry.hooks : []
+  const others = handlers.filter((handler) => !agentsOwnHandler(handler))
+  if (others.length === handlers.length) return { own: false, rest: entry }
+  return { own: true, rest: others.length > 0 ? { ...entry, hooks: others } : null }
+}
+
+/**
+ * Merges ResaLedger's entries into an agent's configuration text (null when the file is
+ * missing). Only handlers whose command is ResaLedger's are added, replaced or removed;
+ * everything else keeps its meaning and its order. Gemini CLI's context.fileName also gets
+ * AGENTS.md. Returns { text, changed } or { error }.
+ */
+function mergeAgentConfig(agent, text, dir) {
+  const { flat, version } = AGENT_CONFIGS[agent]
+  let settings = {}
+  if (text !== null && text !== undefined && text.trim() !== '') {
+    try {
+      settings = JSON.parse(text)
+    } catch (error) {
+      return { error: `is not valid JSON (${error.message})` }
+    }
+  }
+  if (!agentsIsObject(settings)) return { error: 'is not a JSON object' }
+  const before = JSON.stringify(settings, null, 2)
+  if ('hooks' in settings && !agentsIsObject(settings.hooks)) return { error: 'has a "hooks" value that is not an object' }
+  if (agent === 'gemini') {
+    const problem = geminiWithAgentsFile(settings)
+    if (problem) return { error: problem }
+  }
+  const hooks = settings.hooks ?? {}
+  const entries = agentHookEntries(agent, dir)
+  for (const name of Object.keys(entries)) {
+    if (name in hooks && !Array.isArray(hooks[name])) return { error: `has a "hooks.${name}" value that is not an array` }
+  }
+  const positions = {}
+  for (const name of Object.keys(hooks)) {
+    if (!Array.isArray(hooks[name])) continue
+    const kept = []
+    let removed = false
+    for (const entry of hooks[name]) {
+      const { own, rest } = agentsWithoutOwn(entry, flat)
+      if (!own) {
+        kept.push(entry)
+        continue
+      }
+      removed = true
+      positions[name] ??= kept.length
+      if (rest !== null) kept.push(rest)
+    }
+    if (removed && kept.length === 0 && !(name in entries)) delete hooks[name]
+    else hooks[name] = kept
+  }
+  for (const [name, entry] of Object.entries(entries)) {
+    const list = hooks[name] ?? []
+    list.splice(positions[name] ?? list.length, 0, entry)
+    hooks[name] = list
+  }
+  // A new file starts with the format's version; an existing one keeps its own.
+  if (version && !('version' in settings)) settings = { version, ...settings }
+  settings.hooks = hooks
+  const after = JSON.stringify(settings, null, 2)
+  return { text: `${after}\n`, changed: after !== before || text === null || text === undefined }
 }
 
 // --- markdown.mjs ---
@@ -2972,6 +3189,653 @@ function doubleClaimProblems(held, copies, lane, config) {
   return problems
 }
 
+// --- managed.mjs ---
+// The files ResaLedger manages, as hashes: the guard, the git hooks, the workflow and the AGENTS.md block.
+// `resaledger update` uses these to tell a released file from one changed by hand, and so does
+// the CI check (spec 10) when it judges a change to the guard or a hook.
+
+/** The parts of a semantic version: { core: [major, minor, patch], pre: [...] }. */
+function managedVersionParts(version) {
+  const plain = String(version).split('+')[0]
+  const dash = plain.indexOf('-')
+  const core = (dash === -1 ? plain : plain.slice(0, dash)).split('.').map((part) => Number(part) || 0)
+  return { core, pre: dash === -1 ? [] : plain.slice(dash + 1).split('.') }
+}
+
+/** Compares two semantic versions: negative when a is older, 0 when equal, positive when newer. */
+function compareVersions(a, b) {
+  const x = managedVersionParts(a)
+  const y = managedVersionParts(b)
+  for (let index = 0; index < 3; index++) {
+    const diff = (x.core[index] ?? 0) - (y.core[index] ?? 0)
+    if (diff !== 0) return diff
+  }
+  if (x.pre.length === 0 || y.pre.length === 0) return y.pre.length - x.pre.length
+  for (let index = 0; index < Math.max(x.pre.length, y.pre.length); index++) {
+    const p = x.pre[index]
+    const q = y.pre[index]
+    if (p === undefined) return -1
+    if (q === undefined) return 1
+    const numeric = /^\d+$/.test(p) && /^\d+$/.test(q)
+    if (numeric && Number(p) !== Number(q)) return Number(p) - Number(q)
+    if (!numeric && p !== q) {
+      if (/^\d+$/.test(p)) return -1
+      if (/^\d+$/.test(q)) return 1
+      return p < q ? -1 : 1
+    }
+  }
+  return 0
+}
+
+/**
+ * A managed file's text as it is hashed: LF line ends, no trailing whitespace, and, when dir
+ * is given, the workspace folder put back as {{dir}}, so that one hash serves every dir.
+ */
+function normalizeManaged(text, dir = null) {
+  const plain = text.replace(/\r\n?/g, '\n').trimEnd()
+  if (!dir) return plain
+  const literal = dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return plain.replace(new RegExp(`(?<![\\w./-])${literal}/`, 'g'), '{{dir}}/')
+}
+
+/** The SHA-256 of a normalized text, in hex. */
+function contentHash(text) {
+  return createHash('sha256').update(text).digest('hex')
+}
+
+/**
+ * The released hashes this guard knows, { key: { version: hash } }: the table the bundler
+ * embeds as RELEASED (earlier releases, and this version's hooks), plus this guard's own hash,
+ * which it cannot embed in itself. Unbundled, the table is empty.
+ */
+function releasedTable() {
+  // RELEASED and VERSION exist only in the bundle, where scripts/bundle.mjs defines them.
+  if (typeof RELEASED === 'undefined') return {}
+  const table = Object.fromEntries(Object.entries(RELEASED).map(([key, versions]) => [key, { ...versions }]))
+  try {
+    const own = readFileSync(fileURLToPath(import.meta.url), 'utf8')
+    table.guard = { ...(table.guard ?? {}), [VERSION]: contentHash(normalizeManaged(own)) }
+  } catch {
+    // A guard that cannot read itself knows only the earlier releases.
+  }
+  return table
+}
+
+/** Two released tables merged: { key: { version: hash } }, the second one's hashes added to the first's. */
+function mergeReleased(first, second) {
+  const table = Object.fromEntries(Object.entries(first).map(([key, versions]) => [key, { ...versions }]))
+  for (const [key, versions] of Object.entries(second)) table[key] = { ...(table[key] ?? {}), ...versions }
+  return table
+}
+
+/** The text of a file in a folder, or null. */
+function managedRead(folder, ...parts) {
+  try {
+    return readFileSync(join(folder, ...parts), 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The released hashes of an unpacked resaledger package (ci --release): { version, table }. The
+ * table holds the package's guard, hooks and workflow under its own version, and the earlier
+ * releases its templates/released.json records. Throws with the reason when the folder is not
+ * such a package.
+ */
+function packageReleased(folder) {
+  let manifest = null
+  try {
+    manifest = JSON.parse(managedRead(folder, 'package.json') ?? 'null')
+  } catch {
+    // Reported below.
+  }
+  if (manifest?.name !== 'resaledger' || typeof manifest.version !== 'string') throw new Error(`${folder} is not a resaledger package: its package.json does not name resaledger and a version`)
+  const guard = managedRead(folder, 'dist', 'records.mjs')
+  if (guard === null) throw new Error(`${folder} is not a built resaledger package: dist/records.mjs is missing`)
+  const { version } = manifest
+  let recorded = {}
+  try {
+    recorded = JSON.parse(managedRead(folder, 'templates', 'released.json') ?? '{}')
+  } catch {
+    // A package without a readable table still names its own files.
+  }
+  const own = { guard: { [version]: contentHash(normalizeManaged(guard)) } }
+  const hooks = join(folder, 'templates', 'hooks')
+  for (const name of existsSync(hooks) ? readdirSync(hooks).sort() : []) {
+    const text = managedRead(hooks, name)
+    if (text !== null) own[`hooks/${name}`] = { [version]: contentHash(normalizeManaged(text)) }
+  }
+  const workflow = managedRead(folder, 'templates', 'workflow.yml')
+  if (workflow !== null) own.workflow = { [version]: contentHash(normalizeManaged(workflow)) }
+  const earlier = Object.fromEntries(
+    Object.entries(recorded ?? {})
+      .filter(([key, versions]) => /^(guard|hooks\/[\w-]+|workflow)$/.test(key) && versions && typeof versions === 'object')
+      .map(([key, versions]) => [key, Object.fromEntries(Object.entries(versions).filter(([, hash]) => typeof hash === 'string'))])
+  )
+  return { version, table: mergeReleased(earlier, own) }
+}
+
+// --- enforcement.mjs ---
+// Changes to enforcement (spec 10): what a pull request changes in the configuration, the guard,
+// the git hooks and the workflow; which of those changes weaken the rules; and the decisions the
+// pull request adds that let a weakening change through. The table of ids is in spec 10.
+
+const ENFORCEMENT_HOOKS = '.githooks/'
+// The file whose line keeps the hooks LF on Windows (spec 13); a change to it is listed.
+const ENFORCEMENT_ATTRIBUTES = '.gitattributes'
+const ENFORCEMENT_EXECUTABLE = '100755'
+const ENFORCEMENT_WORKFLOW = '.github/workflows/resaledger.yml'
+// The decision field that names the weakening changes a decision allows (spec 10).
+const ENFORCEMENT_FIELD = 'Weakens'
+
+/** One change: { id, kind: 'listed' | 'weakening', file, what }. */
+function enforcementChange(id, weakening, what, file = CONFIG_FILE) {
+  return { id, kind: weakening ? 'weakening' : 'listed', file, what }
+}
+
+/** A list of values for a message: "a", "b". */
+function enforcementQuoted(values) {
+  return values.map((value) => JSON.stringify(value)).join(', ')
+}
+
+/** A single value that changed, or nothing. */
+function enforcementValue(id, before, after, weakening, what) {
+  return before === after ? [] : [enforcementChange(id, weakening, what)]
+}
+
+/** A switch: turning it off weakens, turning it on tightens. */
+function enforcementSwitch(id, before, after) {
+  return enforcementValue(id, before, after, before && !after, `${id} turned ${after ? 'on' : 'off'}`)
+}
+
+/** A list where a removed item weakens and an added one tightens; a new order is listed. */
+function enforcementList(id, before, after) {
+  const removed = before.filter((item) => !after.includes(item))
+  const added = after.filter((item) => !before.includes(item))
+  if (removed.length === 0 && added.length === 0) {
+    return before.join('\0') === after.join('\0') ? [] : [enforcementChange(id, false, `${id} reordered`)]
+  }
+  const parts = []
+  if (removed.length > 0) parts.push(`removed ${enforcementQuoted(removed)}`)
+  if (added.length > 0) parts.push(`added ${enforcementQuoted(added)}`)
+  return [enforcementChange(id, removed.length > 0, `${id}: ${parts.join('; ')}`)]
+}
+
+/** Whether a gate's pattern may match Markdown, which a gate without inputs does not read. */
+function enforcementMayBeMarkdown(pattern) {
+  const extension = /\.([A-Za-z0-9]+)$/.exec(pattern)
+  return extension === null || /^(md|markdown)$/i.test(extension[1])
+}
+
+/**
+ * Why a gate reads less than before, or null. A gate also reads the code no gate declares, so a
+ * pattern that another gate declares now takes files away from it (spec 5.7).
+ */
+function enforcementReadsLess(was, now, declared) {
+  if (now.inputs === null) return was.inputs !== null && was.inputs.some(enforcementMayBeMarkdown) ? 'no Markdown' : null
+  if (was.inputs === null) return `only ${enforcementQuoted(now.inputs)}`
+  const dropped = was.inputs.filter((pattern) => !now.inputs.includes(pattern))
+  if (dropped.length > 0) return `nothing for ${enforcementQuoted(dropped)}`
+  const taken = declared.after.filter((pattern) => !declared.before.includes(pattern) && !now.inputs.includes(pattern))
+  return taken.length > 0 ? `no code under ${enforcementQuoted([...new Set(taken)])}, which another gate declares now` : null
+}
+
+/**
+ * The changes to the gates, list by list. A removed command weakens, unless another list has it
+ * now: CI runs all three lists. Reading less weakens too, because a change outside what a gate
+ * reads no longer runs it.
+ */
+function enforcementGates(before, after) {
+  const patterns = (lists) => allGates({ gates: lists }).flatMap(({ inputs }) => inputs ?? [])
+  const declared = { before: patterns(before), after: patterns(after) }
+  const kept = allGates({ gates: after })
+  return Object.keys(DEFAULTS.gates).flatMap((list) => {
+    const id = `gates.${list}`
+    const commands = before[list].map(({ run }) => run)
+    const wanted = after[list].map(({ run }) => run)
+    const elsewhere = commands.filter((run) => !wanted.includes(run) && kept.some((gate) => gate.run === run))
+    const changes = enforcementList(id, commands.filter((run) => !elsewhere.includes(run)), wanted)
+    for (const run of elsewhere) changes.push(enforcementChange(id, false, `${id}: ${JSON.stringify(run)} moved to gates.${Object.keys(after).find((name) => after[name].some((gate) => gate.run === run))}`))
+    for (const was of before[list]) {
+      const now = after[list].find(({ run }) => run === was.run) ?? kept.find(({ run }) => run === was.run)
+      if (!now) continue
+      const less = enforcementReadsLess(was, now, declared)
+      if (less !== null) changes.push(enforcementChange(id, true, `${id}: ${JSON.stringify(was.run)} now reads ${less}`))
+      else if (JSON.stringify(now.inputs) !== JSON.stringify(was.inputs)) changes.push(enforcementChange(id, false, `${id}: ${JSON.stringify(was.run)} now reads ${now.inputs === null ? 'all code' : enforcementQuoted(now.inputs)}`))
+    }
+    return changes
+  })
+}
+
+/** The change to what may go without a task: allowing it, a higher limit and a path that no longer counts weaken. */
+function enforcementSmall(before, after) {
+  if (JSON.stringify(before) === JSON.stringify(after)) return []
+  if (after === null) return [enforcementChange('small', false, 'small removed: every code change needs a Task: line')]
+  const was = before ?? { ...SMALL_LIMIT, paths: [] }
+  const more = after.lines > was.lines || after.files > was.files || after.paths.some((path) => !was.paths.includes(path))
+  const limits = `${after.lines} lines in ${after.files} files${after.paths.length > 0 ? `, not counting ${enforcementQuoted(after.paths)}` : ''}`
+  return [enforcementChange('small', before === null || more, before === null ? `small added: a change of up to ${limits} needs no task` : `small changed to ${limits}`)]
+}
+
+/** The changes between two effective configurations, key by key (spec 5.2). */
+function configChanges(before, after) {
+  const pattern = (value) => (value === '' ? 'none' : JSON.stringify(value))
+  const deny = (config) => config.agent.deny.map(({ pattern: rule }) => rule)
+  const reasons = (config) => JSON.stringify(config.agent.deny.map(({ pattern: rule, reason }) => [rule, reason]))
+  const changes = [
+    ...enforcementValue('dir', before.dir, after.dir, true, `dir moved from "${before.dir}" to "${after.dir}"`),
+    ...enforcementValue('preset', before.preset, after.preset, false, `preset changed from "${before.preset}" to "${after.preset}"`),
+    ...enforcementValue('base', before.base, after.base, true, `base changed from "${before.base}" to "${after.base}"`),
+    ...enforcementList('protected', before.protected, after.protected),
+    ...enforcementSwitch('requirePushed', before.requirePushed, after.requirePushed),
+    ...enforcementSwitch('claimPush', before.claimPush, after.claimPush),
+    ...enforcementValue(
+      'branchPattern',
+      before.branchPattern,
+      after.branchPattern,
+      before.branchPattern !== '',
+      `branchPattern changed from ${pattern(before.branchPattern)} to ${pattern(after.branchPattern)}`
+    ),
+    ...enforcementValue('branchPrefix', before.branchPrefix, after.branchPrefix, false, `branchPrefix changed from ${pattern(before.branchPrefix)} to ${pattern(after.branchPrefix)}`),
+    ...enforcementValue('wip', before.wip, after.wip, after.wip > before.wip, `wip ${after.wip > before.wip ? 'raised' : 'lowered'} from ${before.wip} to ${after.wip}`),
+    ...enforcementValue(
+      'commitStyle',
+      before.commitStyle,
+      after.commitStyle,
+      before.commitStyle === 'conventional',
+      `commitStyle changed from "${before.commitStyle}" to "${after.commitStyle}"`
+    ),
+    ...enforcementValue(
+      'aiAttribution',
+      before.aiAttribution,
+      after.aiAttribution,
+      before.aiAttribution === 'forbid',
+      `aiAttribution changed from "${before.aiAttribution}" to "${after.aiAttribution}"`
+    ),
+    ...enforcementList('codePaths', before.codePaths, after.codePaths),
+    ...enforcementSmall(before.small, after.small),
+    ...enforcementGates(before.gates, after.gates),
+    ...enforcementValue('phases', before.phases.join(', '), after.phases.join(', '), false, `phases changed from [${before.phases.join(', ')}] to [${after.phases.join(', ')}]`)
+  ]
+  const denyChanges = enforcementList('agent.deny', deny(before), deny(after))
+  if (denyChanges.length === 0 && reasons(before) !== reasons(after)) denyChanges.push(enforcementChange('agent.deny', false, 'agent.deny: a reason changed'))
+  const pushChanges = enforcementSwitch('agent.pushNeedsHandoff', before.agent.pushNeedsHandoff, after.agent.pushNeedsHandoff)
+  return [...changes, ...denyChanges, ...pushChanges, ...unknownKeyChanges(before.unknown ?? {}, after.unknown ?? {})]
+}
+
+/**
+ * Keys the guard that judges does not know, such as one a later release added: listed, never
+ * judged, because their meaning is unknown here; a reviewer sees them.
+ */
+function unknownKeyChanges(before, after) {
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()
+  return keys.flatMap((key) => {
+    const was = JSON.stringify(before[key])
+    const now = JSON.stringify(after[key])
+    if (was === now) return []
+    const what = was === undefined ? `${key}: added ${now}, a key this guard does not know` : now === undefined ? `${key}: removed, a key this guard does not know` : `${key}: changed from ${was} to ${now}, a key this guard does not know`
+    return [enforcementChange(key, false, what)]
+  })
+}
+
+/** The newest released version whose text of a managed file is this one, or null. */
+function releasedVersionOf(text, key, dir, released) {
+  if (text === null) return null
+  const hash = contentHash(normalizeManaged(text, dir))
+  const versions = Object.entries(released[key] ?? {})
+    .filter(([, known]) => known === hash)
+    .map(([version]) => version)
+    .sort(compareVersions)
+  return versions.at(-1) ?? null
+}
+
+/**
+ * The change to one managed file: listed when the head's text is a released version of it
+ * (key in the released table), else weakening. A removed file always weakens, and so does a
+ * move back to an older release, which may bring back what a later one fixed.
+ */
+function managedChange(change, released) {
+  const { id, key, path, before, after, dir } = change
+  if (before === after) return []
+  if (after === null) return [enforcementChange(id, true, `${path} removed`, path)]
+  const version = releasedVersionOf(after, key, dir, released)
+  const how = before === null ? 'added' : 'changed'
+  if (version === null) return [enforcementChange(id, true, `${path} ${how}, and the new text is no released version of ResaLedger's`, path)]
+  const previous = releasedVersionOf(before, key, dir, released)
+  if (previous !== null && compareVersions(version, previous) < 0) {
+    return [enforcementChange(id, true, `${path} moved back from ResaLedger ${previous} to ${version}, an older release`, path)]
+  }
+  return [enforcementChange(id, false, `${path} ${how}: ResaLedger ${version}, a released version`, path)]
+}
+
+/** The mode of a hook as words, for a message. */
+function hookModeName(mode) {
+  if (mode === ENFORCEMENT_EXECUTABLE) return 'executable'
+  if (mode === '120000') return 'a symlink'
+  return `not executable (mode ${mode})`
+}
+
+/**
+ * The change to a hook's mode, folded into the change to its text: a hook that was executable
+ * and is no longer (or became a symlink) does not run for anyone who clones, so it weakens.
+ */
+function hookModeChange(changes, id, path, before, after) {
+  if (before === null || after === null || before === after) return changes
+  const weakening = before === ENFORCEMENT_EXECUTABLE
+  const what = `${path} is now ${hookModeName(after)}, was ${hookModeName(before)}`
+  if (changes.length === 0) return [enforcementChange(id, weakening, what, path)]
+  const [change] = changes
+  return [{ ...change, kind: weakening || change.kind === 'weakening' ? 'weakening' : 'listed', what: `${change.what}; ${what}` }]
+}
+
+/** The change to .gitattributes, listed: it holds the line that keeps the hooks LF on Windows. */
+function attributesChange(beforeReader, afterReader) {
+  const before = beforeReader.read(ENFORCEMENT_ATTRIBUTES)
+  const after = afterReader.read(ENFORCEMENT_ATTRIBUTES)
+  if (before === after) return []
+  const how = before === null ? 'added' : after === null ? 'removed' : 'changed'
+  return [enforcementChange('gitattributes', false, `${ENFORCEMENT_ATTRIBUTES} ${how}`, ENFORCEMENT_ATTRIBUTES)]
+}
+
+/** The changes to the guard, the git hooks, the workflow and .gitattributes between two trees. */
+function fileChanges(beforeReader, afterReader, beforeDir, afterDir, released) {
+  const files = [
+    {
+      id: 'guard',
+      key: 'guard',
+      path: `${afterDir}/scripts/records.mjs`,
+      before: beforeReader.read(`${beforeDir}/scripts/records.mjs`),
+      after: afterReader.read(`${afterDir}/scripts/records.mjs`),
+      dir: null
+    }
+  ]
+  const hooks = [...new Set([...beforeReader.list(ENFORCEMENT_HOOKS), ...afterReader.list(ENFORCEMENT_HOOKS)])].sort()
+  for (const path of hooks) {
+    const name = path.slice(ENFORCEMENT_HOOKS.length)
+    files.push({ id: `hooks/${name}`, key: `hooks/${name}`, path, before: beforeReader.read(path), after: afterReader.read(path), dir: afterDir, modes: [beforeReader.mode(path), afterReader.mode(path)] })
+  }
+  // The workflow reads the folder from the configuration, so its text holds no folder name.
+  files.push({ id: 'workflow', key: 'workflow', path: ENFORCEMENT_WORKFLOW, before: beforeReader.read(ENFORCEMENT_WORKFLOW), after: afterReader.read(ENFORCEMENT_WORKFLOW), dir: null })
+  const changes = files.flatMap((file) => (file.modes ? hookModeChange(managedChange(file, released), file.id, file.path, ...file.modes) : managedChange(file, released)))
+  return [...changes, ...attributesChange(beforeReader, afterReader)]
+}
+
+/**
+ * The decisions a pull request adds (in the head, not at the merge base), with the ids each
+ * names on its "- Weakens:" line: [{ file, by, ids }]. Each tree is read in its own folder
+ * (mergeBaseDir, dir), so a decision that moves along with the workspace is not added.
+ */
+function addedDecisions(mergeBaseReader, headReader, mergeBaseDir, dir) {
+  // Directly in decisions/, as the records check reads them; a deeper file is no decision.
+  const direct = (reader, root) => {
+    const folder = `${root}/decisions`
+    return reader.list(folder).filter((file) => /\.md$/i.test(file) && !file.slice(folder.length + 1).includes('/'))
+  }
+  // A decision the merge base has under any name, renamed or copied, is not added by this change.
+  const text = (reader, file) => (reader.read(file) ?? '').replace(/\r\n?/g, '\n').trim()
+  const known = new Set(direct(mergeBaseReader, mergeBaseDir).map((file) => text(mergeBaseReader, file)))
+  const decisions = []
+  for (const file of direct(headReader, dir)) {
+    if (mergeBaseReader.read(file) !== null || known.has(text(headReader, file))) continue
+    const decision = parseDecision(file, headReader.read(file) ?? '')
+    const field = (name) => decision.fields.find((item) => item.name === name)
+    const weakens = field(ENFORCEMENT_FIELD)
+    if (!weakens) continue
+    const ids = [weakens.value, ...weakens.items].join(' ').replace(/`/g, '').split(/[\s,]+/).filter((id) => id !== '')
+    decisions.push({ file, by: field('Decided by')?.value || null, ids: new Set(ids) })
+  }
+  return decisions
+}
+
+/**
+ * The enforcement check of a pull request: the changes from `from` (the merge base, or the base
+ * when the merge base has no configuration) to the head, each weakening one matched with a
+ * decision the pull request adds. `adds` is true when the base has no configuration: then there
+ * is nothing to compare against. Returns { check, changes } with changes as
+ * [{ id, kind, file, what, decidedBy: { file, by } | null }].
+ */
+function enforcementCheck(root, { from, mergeBase, head, adds, released = releasedTable() }) {
+  const check = { name: 'enforcement', ok: true, problems: [], counts: { changes: 0, weakening: 0 }, note: null }
+  if (adds) return { check: { ...check, skipped: true, note: 'the base has no configuration, so there is nothing to compare against' }, changes: [] }
+
+  const beforeReader = treeReader({ kind: 'commit', rev: from, root })
+  const headReader = treeReader({ kind: 'commit', rev: head, root })
+  const mergeBaseReader = mergeBase === from ? beforeReader : treeReader({ kind: 'commit', rev: mergeBase, root })
+  const before = loadConfig(beforeReader).config
+  const after = loadConfig(headReader)
+  const found = []
+  if (after.config) found.push(...configChanges(before, after.config))
+  else if (headReader.read(CONFIG_FILE) === null) found.push(enforcementChange('config', true, `${CONFIG_FILE} removed`))
+  else found.push(enforcementChange('config', true, `${CONFIG_FILE} is not a valid configuration in the head`))
+  const dir = after.config?.dir ?? before.dir
+  found.push(...fileChanges(beforeReader, headReader, before.dir, dir, released))
+
+  const mergeBaseDir = (mergeBaseReader === beforeReader ? before : loadConfig(mergeBaseReader).config)?.dir ?? before.dir
+  const decisions = addedDecisions(mergeBaseReader, headReader, mergeBaseDir, dir)
+  const changes = found.map((change) => {
+    const decision = change.kind === 'weakening' ? decisions.find(({ ids }) => ids.has(change.id)) : undefined
+    return { ...change, decidedBy: decision ? { file: decision.file, by: decision.by } : null }
+  })
+  for (const change of changes) {
+    if (change.kind !== 'weakening' || change.decidedBy) continue
+    check.problems.push({
+      id: change.id,
+      file: change.file,
+      line: 0,
+      message: `${change.what}: this weakens enforcement, and no decision this pull request adds names it. Add one in ${dir}/decisions/ with the line "- Weakens: ${change.id}"`
+    })
+  }
+  check.ok = check.problems.length === 0
+  check.counts = { changes: changes.length, weakening: changes.filter(({ kind }) => kind === 'weakening').length }
+  return { check, changes }
+}
+
+// --- small.mjs ---
+// Small changes (spec 5.9): how large a commit is, and why it may not go without a task. One
+// rule for the commit hooks, handoff, land and CI. It limits "Task: maintenance" everywhere, and
+// where the configuration has "small" it lets a change with no Task: line pass.
+
+const SMALL_LOCKFILE =
+  /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|deno\.lock|uv\.lock|poetry\.lock|Pipfile\.lock|Cargo\.lock|go\.sum|Gemfile\.lock|composer\.lock)$/
+// A guard whose text holds this name knows the limit; the commits of an older one are not judged by it.
+const SMALL_MARK = 'SMALL_LIMIT'
+const SMALL_SHOWN = 3
+const SMALL_RUNNERS = /^(npm|pnpm|yarn|bun)$/
+const SMALL_MAKERS = /^(make|gmake|just)$/
+const SMALL_HOOK_MANAGERS = /^(\.husky\/[^/]+|\.?lefthook\.ya?ml|\.pre-commit-config\.yaml)$/
+
+/** Runs git in a folder and returns stdout; throws when it fails, so that a change nobody could measure never passes. */
+function smallGit(root, args) {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.trim()}`)
+  return result.stdout
+}
+
+/** The added and removed lines of each path from a commit to another, or to the index with `to` null. */
+function smallLines(root, from, to) {
+  const diff = (options, ...paths) =>
+    smallGit(root, ['--literal-pathspecs', 'diff', '--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=none', ...options, ...(to === null ? ['--cached', from] : [from, to]), '--', ...paths])
+  const lines = new Map()
+  for (const record of diff(['--numstat', '-z']).split('\0')) {
+    const match = /^(\d+|-)\t(\d+|-)\t([^]+)$/.exec(record)
+    if (!match) continue
+    const [, added, removed, path] = match
+    // "-" is a binary file, or one an attribute calls binary, which must not hide its lines.
+    const counted = added === '-' ? diff(['--text', '-U0'], path).split(/\n(?=@@ )/).slice(1).join('\n').split('\n').filter((line) => /^[+-]/.test(line)).length : Number(added) + Number(removed)
+    lines.set(path, counted)
+  }
+  return lines
+}
+
+/** The scripts of a package.json, or {} when it has none that can be read. */
+function smallScripts(text) {
+  try {
+    return JSON.parse(text)?.scripts ?? {}
+  } catch {
+    return {}
+  }
+}
+
+/** The words of every command the gates run, with the root package.json's scripts they call written out. */
+function smallGateWords(config, packageText) {
+  const scripts = smallScripts(packageText)
+  const words = new Set()
+  const seen = new Set()
+  const read = (command) => {
+    const parts = String(command).split(/[\s;&|()<>"'`=]+/).filter((part) => part !== '')
+    parts.forEach((part, index) => {
+      words.add(part.replace(/^\.\//, ''))
+      if (!SMALL_RUNNERS.test(part)) return
+      const name = parts.slice(index + 1).find((next) => !next.startsWith('-') && next !== 'run' && next !== 'run-script')
+      for (const script of [`pre${name}`, name, `post${name}`]) {
+        if (seen.has(script) || typeof scripts[script] !== 'string') continue
+        seen.add(script)
+        read(scripts[script])
+      }
+    })
+  }
+  for (const { run } of allGates(config)) read(run)
+  return words
+}
+
+/** Why a changed path decides what a gate runs, or null. */
+function smallGateReason(path, words, before, after) {
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  if (name === 'package.json') {
+    const [was, now] = [before.read(path), after.read(path)].map((text) => JSON.stringify([smallScripts(text), text === null]))
+    return was !== now && [...words].some((word) => SMALL_RUNNERS.test(word)) ? 'whose scripts the gates run' : null
+  }
+  if (/^(GNUm|M|m)akefile$|^\.?justfile$/.test(name)) return [...words].some((word) => SMALL_MAKERS.test(word)) ? 'which the gates run' : null
+  for (const word of words) {
+    if (/[/.]/.test(word) && !word.startsWith('.') && /[\w-]\.\w+$|\//.test(word) && (path === word || path.endsWith(`/${word}`))) return 'which a gate runs'
+  }
+  return null
+}
+
+/** The lines of a hook manager's file that call the guard. */
+function smallGuardCalls(text) {
+  return (text ?? '').split(/\r?\n/).filter((line) => line.includes('scripts/records.mjs')).join('\n')
+}
+
+/**
+ * How large a change is: { lines, files, fixed }, or null when the limit does not judge it,
+ * because the change adds ResaLedger or was made with a guard from before the limit. fixed holds
+ * the paths that always need a task, as [{ path, why }]: what sets or enforces the rules, unless
+ * it is a released text, and what decides what a gate runs. Those, lockfiles and the paths of
+ * config.small.paths are not counted.
+ *
+ * config is the rules' configuration; from the commit before the change; to a commit, or null
+ * for the index; paths the paths to judge, and parents the parents of a merge.
+ */
+function smallSize(root, config, { from, to, paths, parents = [from], released = releasedTable() }) {
+  if (from === null) return null
+  const before = treeReader({ kind: 'commit', rev: from, root })
+  const after = treeReader(to === null ? { kind: 'index', root } : { kind: 'commit', rev: to, root })
+  const was = loadConfig(before).config
+  if (was === null) return null
+  const now = loadConfig(after).config
+  const [oldGuard, newGuard] = [`${was.dir}/scripts/records.mjs`, `${now?.dir ?? was.dir}/scripts/records.mjs`]
+  const older = (text) => text !== null && !text.includes(SMALL_MARK)
+  if (older(after.read(newGuard)) && older(before.read(oldGuard))) return null
+
+  const settled = new Set()
+  const fixed = new Map()
+  const moved = now !== null && now.dir !== was.dir
+  if (now === null || configChanges(was, now).some(({ id }) => id !== 'dir')) fixed.set(CONFIG_FILE, 'which sets the rules')
+  for (const { kind, file } of fileChanges(before, after, was.dir, newGuard.slice(0, -'/scripts/records.mjs'.length), released)) {
+    if (file === ENFORCEMENT_ATTRIBUTES) continue
+    if (kind === 'weakening') fixed.set(file, 'which enforces the rules and is no released version')
+    else settled.add(file)
+  }
+  if (moved) {
+    settled.add(oldGuard)
+    if (!fixed.has(newGuard)) settled.add(newGuard)
+  }
+  for (const [agent, { file }] of Object.entries(AGENT_CONFIGS)) {
+    if (!paths.includes(file)) continue
+    const merged = mergeAgentConfig(agent, before.read(file), now?.dir ?? was.dir)
+    let same = false
+    try {
+      same = JSON.stringify(JSON.parse(after.read(file))) === JSON.stringify(JSON.parse(merged.text))
+    } catch {
+      // Removed, or not JSON: no text ResaLedger would write.
+    }
+    if (same) settled.add(file)
+    else fixed.set(file, "which holds the agent's hooks")
+  }
+
+  const words = smallGateWords(config, before.read('package.json'))
+  const counted = paths.filter((path) => isCode(path, config) && !settled.has(path))
+  const sizes = parents.map((parent) => smallLines(root, parent, to))
+  const files = []
+  let lines = 0
+  for (const path of counted) {
+    if (path === CONFIG_FILE && fixed.has(path)) continue
+    if (SMALL_HOOK_MANAGERS.test(path) && smallGuardCalls(before.read(path)) !== smallGuardCalls(after.read(path))) fixed.set(path, 'which calls the guard')
+    const why = fixed.has(path) ? null : smallGateReason(path, words, before, after)
+    if (why !== null) fixed.set(path, why)
+    if (fixed.has(path) || SMALL_LOCKFILE.test(path) || matchesInputs(path, config.small?.paths ?? [])) continue
+    // A file that moved along with the workspace changes nothing.
+    if (moved && path.startsWith(`${was.dir}/`) && after.read(`${now.dir}/${path.slice(was.dir.length + 1)}`) === before.read(path)) continue
+    if (moved && path.startsWith(`${now.dir}/`) && before.read(`${was.dir}/${path.slice(now.dir.length + 1)}`) === after.read(path)) continue
+    files.push(path)
+    lines += Math.max(...sizes.map((size) => size.get(path) ?? 0))
+  }
+  return { lines, files, fixed: [...fixed].filter(([path]) => paths.includes(path)).map(([path, why]) => ({ path, why })) }
+}
+
+/** The limit in words: "40 lines in 5 files". */
+function smallAmount({ lines, files }) {
+  return `${plural(lines, 'line')} in ${plural(files, 'file')}`
+}
+
+/** Why a change is too large to go without a task, as a clause, or null when it is small. */
+function smallReason(size, config) {
+  if (size.fixed.length > 0) {
+    const [{ path, why }] = size.fixed
+    return `it changes ${path}, ${why}${size.fixed.length > 1 ? `, and ${size.fixed.length - 1} more such ${size.fixed.length === 2 ? 'file' : 'files'}` : ''}`
+  }
+  const limit = config.small ?? SMALL_LIMIT
+  if (size.lines <= limit.lines && size.files.length <= limit.files) return null
+  return `it changes ${smallAmount({ lines: size.lines, files: size.files.length })}, and the limit is ${smallAmount(limit)}`
+}
+
+/** What a lane's commits without a task change together: { commits, lines, files }, from [{ short, subject, kind, size }]. */
+function smallTotal(commits) {
+  const files = new Set(commits.flatMap(({ size }) => size.files))
+  return { commits: commits.length, lines: commits.reduce((sum, { size }) => sum + size.lines, 0), files: files.size }
+}
+
+/** The problem of a lane whose commits without a task are too large together, as a message, or null. */
+function smallLaneProblem(commits, config) {
+  const limit = config.small ?? SMALL_LIMIT
+  const total = smallTotal(commits)
+  if (commits.length < 2 || (total.lines <= limit.lines && total.files <= limit.files)) return null
+  const shown = commits.slice(-SMALL_SHOWN).map(({ short, subject }) => (short === '' ? 'this one' : `${short} "${subject}"`)).join(', ')
+  return `the ${commits.length} commits of this lane that name no task change ${smallAmount(total)} together, and the limit is ${smallAmount(limit)} for a lane (${commits.length > SMALL_SHOWN ? 'the last ones: ' : ''}${shown}). Work of this size needs a task: add one, claim it and name it in the commits from here on`
+}
+
+/** One commit without a task as a line for ci and work. */
+function smallCommitLine({ short, subject, kind, size }) {
+  return `${short} "${subject}": ${kind}, ${size === null ? 'made before the limit' : smallAmount({ lines: size.lines, files: size.files.length })}`
+}
+
+/**
+ * Where a lane's own commits start: the newest of its merge bases with the local and the fetched
+ * base branch, moved up to the commit that added ResaLedger. null on the base branch itself, in
+ * a detached HEAD, and when there is no base to compare with.
+ */
+function smallLaneStart(root, config, lane, to) {
+  if (lane === null || lane === config.base) return null
+  const refs = smallGit(root, ['for-each-ref', '--format=%(objectname)', `refs/heads/${config.base}`, `refs/remotes/*/${config.base}`]).split('\n').filter((line) => line !== '')
+  const run = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+  const starts = refs.map((ref) => run('merge-base', ref, to)).filter(({ status }) => status === 0).map(({ stdout }) => stdout.trim())
+  const newest = starts.reduce((best, start) => (best === null || run('merge-base', '--is-ancestor', best, start).status === 0 ? start : best), null)
+  return newest === null ? null : adoptionStart(root, newest, to)
+}
+
 // --- range.mjs ---
 // The commit range check, spec 5.9: every commit in a range that changes code names a task that is
 // doing or done in that commit's own tree and held by the lane. Pre-push, handoff and CI all use it.
@@ -3395,8 +4259,9 @@ function taskFileFor(names, id) {
  * The trailer problems of one commit, spec 5.9, as { file: commit.short, line: 0, message }.
  * checkRange calls it for each commit of a range, and commit-msg for the commit being made.
  *
- * commit is { short, parents, committer, subject, message, paths, exemption }: for a merge,
- * paths are the code paths it changes of its own (mergeOwnPaths). context is { config, lane,
+ * commit is { short, parents, committer, subject, message, paths, exemption, size }: for a merge,
+ * paths are the code paths it changes of its own (mergeOwnPaths); size() is what smallSize says of
+ * a commit that names no task, null when the limit does not judge it. context is { config, lane,
  * skipGitHubMerges, task, startLane, onLane }: task(id) is the parsed task in the commit's own
  * tree, or null when it has no file there; startLane(id) is the task's Lane where the range
  * starts (null when the task is not there, has no Lane, or there is no start); the optional
@@ -3424,10 +4289,16 @@ function checkCommit(commit, context) {
     )
     return problems
   }
-  if (ids.length === 0 && !maintenance) {
-    problem(
-      'changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change'
-    )
+  if (ids.length === 0) {
+    const size = commit.size?.() ?? null
+    const large = size === null ? null : smallReason(size, config)
+    if (maintenance) {
+      if (large !== null) problem(`is "Task: maintenance", but ${large}. Give it a task: add one, claim it and name it in a "Task: <id>" line`)
+    } else if (!config.small || size === null) {
+      problem(
+        'changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change'
+      )
+    } else if (large !== null) problem(`names no task and is not small: ${large}. Add a trailer line "Task: <id>" to the message body for the task it belongs to`)
     return problems
   }
   const valid = []
@@ -3511,11 +4382,14 @@ function rangeOnLane(root, from, lane, naming, taskOf) {
  * Checks every commit in from..to, oldest first, and returns problems as
  * { file: <short hash>, line: 0, message }. Without `from`, every ancestor of `to` is checked.
  *
- * context is { config, lane, skipGitHubMerges, root, exempt }: the effective configuration; the
- * lane (branch) that must hold each named task, or null to skip that rule; whether commits that
- * GitHub made when merging a pull request are skipped (the CI push check); the repository, by
- * default the one of the current folder; and an optional Map that counts the code commits
- * exempted, by reason ('merge', 'revert' or 'github').
+ * context is { config, lane, skipGitHubMerges, root, exempt, laneStart, released, unnamed }: the
+ * effective configuration; the lane (branch) that must hold each named task, or null to skip that
+ * rule; whether commits that GitHub made when merging a pull request are skipped (the CI push
+ * check); the repository, by default the one of the current folder; an optional Map that counts the
+ * code commits exempted, by reason ('merge', 'revert' or 'github'); the commit where the lane's own
+ * commits start, when those that name no task are also judged together; the released texts of the
+ * managed files, when they are not this guard's own table; and an optional array that gets the
+ * commits of the range that name no task (unnamedCommits).
  *
  * Each commit is judged by checkCommit, with its own tree and the tasks at `from`: a merge
  * that changes no code of its own and a real revert are skipped (rangeCommits). A commit that
@@ -3529,12 +4403,7 @@ function checkRange(from, to, context) {
   const { config } = context
   const root = context.root ?? repositoryRoot()
   const tasksFolder = `${config.dir}/tasks`
-  const commits = rangeCommits(root, config, from, to).filter((commit) => {
-    if (!commit.paths.some((path) => isCode(path, config))) return false
-    const reason = commitExemption(commit, context)
-    if (reason !== null && context.exempt) context.exempt.set(reason, (context.exempt.get(reason) ?? 0) + 1)
-    return reason === null
-  })
+  const commits = rangeJudged(root, from, to, context)
   if (commits.length === 0) return []
   const hashBytes = commits[0].hash.length / 2
 
@@ -3584,7 +4453,7 @@ function checkRange(from, to, context) {
   }
 
   const onLane = rangeOnLane(root, from, context.lane ?? null, naming, (commit, id) => taskIn(entriesOf.get(commit.hash), id))
-  return commits.flatMap((commit) =>
+  const problems = commits.flatMap((commit) =>
     checkCommit(commit, {
       ...context,
       config,
@@ -3593,6 +4462,44 @@ function checkRange(from, to, context) {
       onLane: (holder) => onLane(commit.hash, holder)
     })
   )
+  const unnamed = rangeUnnamed(commits)
+  context.unnamed?.push(...unnamed)
+  if (!context.laneStart) return problems
+  const inLane = context.laneStart === from ? unnamed : unnamedCommits(root, context.laneStart, to, context)
+  const together = smallLaneProblem(inLane.filter(({ size }) => size !== null), config)
+  return together === null ? problems : [...problems, { file: '', line: 0, message: together }]
+}
+
+/** The code commits of a list that name no task: [{ hash, short, subject, kind, size }], kind "maintenance" or "small". */
+function rangeUnnamed(commits) {
+  return commits
+    .map((commit) => ({ commit, ...taskTrailers(commit.message) }))
+    .filter(({ ids }) => ids.length === 0)
+    .map(({ commit, maintenance }) => ({ hash: commit.hash, short: commit.short, subject: commit.subject, kind: maintenance ? 'maintenance' : 'small', size: commit.size() }))
+}
+
+/** The commits of a range that must name a task or be small: they change code, and nothing exempts them. */
+function rangeJudged(root, from, to, context) {
+  const { config } = context
+  const commits = rangeCommits(root, config, from, to).filter((commit) => {
+    if (!commit.paths.some((path) => isCode(path, config))) return false
+    const reason = commitExemption(commit, context)
+    if (reason !== null && context.exempt) context.exempt.set(reason, (context.exempt.get(reason) ?? 0) + 1)
+    return reason === null
+  })
+  for (const commit of commits) {
+    let size
+    commit.size = () => {
+      if (size === undefined) size = smallSize(root, config, { from: commit.parents[0] ?? null, to: commit.hash, paths: commit.paths, parents: commit.parents, released: context.released })
+      return size
+    }
+  }
+  return commits
+}
+
+/** The code commits in from..to that name no task, oldest first, as rangeUnnamed gives them. */
+function unnamedCommits(root, from, to, context) {
+  return rangeUnnamed(rangeJudged(root, from, to, { ...context, exempt: null }))
 }
 
 // --- githooks.mjs ---
@@ -3830,8 +4737,8 @@ function githooksCommittedConfig(root, rev) {
  */
 function githooksWithRules(config, rules) {
   if (!rules) return config
-  const { base, branchPattern, branchRegex, gates } = rules
-  return { ...config, base, protected: rules.protected, branchPattern, branchRegex, gates }
+  const { base, branchPattern, branchRegex, gates, small } = rules
+  return { ...config, base, protected: rules.protected, branchPattern, branchRegex, gates, small }
 }
 
 /**
@@ -4057,14 +4964,15 @@ function githooksConcludedMergeHeads(root) {
  * paths are the code paths the merge changes of its own, and none exempts it. Otherwise paths
  * are the staged ones against HEAD; when nothing is staged and HEAD is not a merge (as in
  * `commit --amend` with only a new message), HEAD's own paths against its parent are judged too,
- * so dropping the trailer from a code commit is refused. A real revert is exempt.
+ * so dropping the trailer from a code commit is refused. A real revert is exempt. from and to are
+ * the commits the change lies between, to null for the index; replaced is the commit an amend replaces.
  */
 function githooksJudged(root, config, head, message) {
   const mergeHeads = head === null ? [] : githooksConcludedMergeHeads(root)
   if (mergeHeads.length > 0) {
     const parents = [head, ...mergeHeads]
     const paths = mergeOwnPaths(root, config, parents, null)
-    return { parents, paths, exemption: paths.length === 0 ? 'merge' : null }
+    return { parents, paths, from: head, to: null, exemption: paths.length === 0 ? 'merge' : null }
   }
   let paths = githooksStagedPaths()
   let parent = head
@@ -4079,7 +4987,7 @@ function githooksJudged(root, config, head, message) {
     }
   }
   const revert = paths.some((path) => isCode(path, config)) && isRevert(root, message, parent, target)
-  return { parents: [], paths, exemption: revert ? 'revert' : null }
+  return { parents: [], paths, from: parent, to: target, exemption: revert ? 'revert' : null }
 }
 
 /**
@@ -4125,9 +5033,16 @@ function commitMsg(file) {
     })
   }
   const headReader = head === null ? null : treeReader({ kind: 'commit', rev: head, root })
+  // What may go without a task is HEAD's rule, so a commit cannot loosen what judges it.
+  const rules = githooksWithRules(config, githooksCommittedConfig(root, head)?.config ?? null)
+  try {
+    problems.push(...githooksSmallProblems(root, rules, commit, head))
+  } catch (error) {
+    fail(`${error.message}; the commit is refused`)
+  }
   problems.push(
     ...checkCommit(commit, {
-      config,
+      config: { ...config, small: rules.small },
       lane: currentLane(),
       skipGitHubMerges: false,
       task: (id) => githooksTaskIn(reader, config.dir, id),
@@ -4135,6 +5050,24 @@ function commitMsg(file) {
     })
   )
   if (problems.length > 0) githooksRefuse(problems)
+}
+
+/**
+ * Measures a commit being made that names no task, for checkCommit (commit.size), and returns the
+ * problem of its lane when its commits without a task are too large together with this one.
+ */
+function githooksSmallProblems(root, rules, commit, head) {
+  if (commit.exemption !== null || taskTrailers(commit.message).ids.length > 0) return []
+  if (!commit.paths.some((path) => isCode(path, rules))) return []
+  const size = smallSize(root, rules, { from: commit.from, to: commit.to, paths: commit.paths, parents: commit.parents.length > 0 ? commit.parents : [commit.from] })
+  commit.size = () => size
+  if (size === null || smallReason(size, rules) !== null) return []
+  const lane = currentLane()
+  const start = smallLaneStart(root, rules, lane, head)
+  if (start === null) return []
+  const earlier = unnamedCommits(root, start, head, { config: rules, skipGitHubMerges: false }).filter((each) => each.size !== null && each.hash !== commit.to)
+  const together = smallLaneProblem([...earlier, { short: '', subject: commit.subject, size }], rules)
+  return together === null ? [] : [{ file: '', line: 0, message: together }]
 }
 
 /** The merge base of two revisions, or null when they have none. */
@@ -4232,7 +5165,7 @@ function prePush(input, args = []) {
     if (deletion) continue
     const lane = localRef.startsWith('refs/heads/') ? localRef.slice('refs/heads/'.length) : branch
     const from = adoptionStart(root, githooksPushStart(localOid, remoteOid, remote, branch, config), localOid)
-    for (const { file, line, message } of checkRange(from, localOid, { config, lane, skipGitHubMerges: false, root })) {
+    for (const { file, line, message } of checkRange(from, localOid, { config, lane, skipGitHubMerges: false, root, laneStart: smallLaneStart(root, config, lane, localOid) })) {
       refuse(`${file}${line ? `:${line}` : ''}: ${message}`)
     }
   }
@@ -4500,7 +5433,7 @@ function handoffProblems(context) {
   if (lane !== null) problems.push(...handoffNoteProblems(root, config, lane, workspace.tasks, dirty))
 
   const range = handoffUnpushedRange(root, config, lane)
-  problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root }))
+  problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root, laneStart: smallLaneStart(root, config, lane, 'HEAD') }))
 
   if (config.requirePushed && lane !== null) problems.push(...handoffPushProblems(root, lane))
   const gates = handoffGates(config, lane)
@@ -4606,10 +5539,6 @@ const AGENTS_WORK_TIMEOUT = 15 * 1000
 //   { kind: 'edit', paths }      file edits, paths absolute or relative to the session's folder
 // session(input), when an adapter has one, returns { id, cwd }; the default reads session_id
 // and cwd, which Claude Code and Codex both send with every event.
-
-function agentsIsObject(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /** The paths an apply_patch envelope adds, updates, deletes or moves to. */
 function patchPaths(patch) {
@@ -5729,192 +6658,6 @@ function hookCommand(agent, event, text = '') {
   if (refusal) agentsRefuse(refusal, adapter.deny ? adapter.deny(`ResaLedger: ${refusal}`) : null)
 }
 
-// The configurations that call the hook. The command lines never change between versions,
-// because Codex asks the user to trust a hook again when its command changes. Claude Code,
-// Codex and Gemini CLI group handlers under a matcher; Cursor and Copilot list the handlers
-// themselves (flat) and take a "version" next to "hooks".
-
-const AGENTS_TIMEOUTS = { 'session-start': 30, 'pre-tool': 20, stop: 60 }
-
-const AGENT_CONFIGS = {
-  claude: {
-    file: '.claude/settings.json',
-    handler: (dir, event) => ({ type: 'command', command: `node "$CLAUDE_PROJECT_DIR/${dir}/scripts/records.mjs" hook claude ${event}`, timeout: AGENTS_TIMEOUTS[event] }),
-    events: [
-      { name: 'SessionStart', event: 'session-start' },
-      { name: 'PreToolUse', event: 'pre-tool', matcher: 'Bash|Edit|Write|MultiEdit|NotebookEdit' },
-      { name: 'Stop', event: 'stop' }
-    ]
-  },
-  codex: {
-    file: '.codex/hooks.json',
-    // Codex runs hooks in the session's folder, so the command finds the repository's top first.
-    handler: (dir, event) => ({ type: 'command', command: `node "$(git rev-parse --show-toplevel)/${dir}/scripts/records.mjs" hook codex ${event}`, timeout: AGENTS_TIMEOUTS[event] }),
-    events: [
-      { name: 'SessionStart', event: 'session-start' },
-      { name: 'PreToolUse', event: 'pre-tool', matcher: 'Bash|apply_patch' },
-      { name: 'Stop', event: 'stop' }
-    ]
-  },
-  cursor: {
-    file: '.cursor/hooks.json',
-    flat: true,
-    version: 1,
-    // Cursor runs project hooks from the project's root. A hook that crashes or times out lets
-    // the tool run unless failClosed is set; loop_limit 1 lets the reminder continue the agent once.
-    handler: (dir, event) => ({ command: `node ${dir}/scripts/records.mjs hook cursor ${event}` }),
-    events: [
-      { name: 'sessionStart', event: 'session-start' },
-      { name: 'beforeShellExecution', event: 'pre-tool', extra: { failClosed: true } },
-      { name: 'preToolUse', event: 'pre-tool', extra: { failClosed: true } },
-      { name: 'stop', event: 'stop', extra: { loop_limit: 1 } }
-    ]
-  },
-  gemini: {
-    file: '.gemini/settings.json',
-    // Gemini CLI's timeouts are in milliseconds.
-    handler: (dir, event) => ({ name: `resaledger-${event}`, type: 'command', command: `node "$GEMINI_PROJECT_DIR/${dir}/scripts/records.mjs" hook gemini ${event}`, timeout: AGENTS_TIMEOUTS[event] * 1000 }),
-    events: [
-      { name: 'SessionStart', event: 'session-start' },
-      { name: 'BeforeTool', event: 'pre-tool', matcher: 'run_shell_command|write_file|replace' },
-      { name: 'AfterAgent', event: 'stop' }
-    ]
-  },
-  copilot: {
-    file: '.github/hooks/resaledger.json',
-    flat: true,
-    version: 1,
-    // The cloud agent runs only "bash"; the CLI may run hooks in a subfolder.
-    handler: (dir, event) => ({ type: 'command', bash: `node "$(git rev-parse --show-toplevel)/${dir}/scripts/records.mjs" hook copilot ${event}`, timeoutSec: AGENTS_TIMEOUTS[event] }),
-    events: [
-      { name: 'sessionStart', event: 'session-start' },
-      { name: 'preToolUse', event: 'pre-tool' },
-      { name: 'agentStop', event: 'stop' }
-    ]
-  }
-}
-
-/** The configuration file an agent's hooks live in, relative to the repository root. */
-function agentConfigFile(agent) {
-  return AGENT_CONFIGS[agent].file
-}
-
-/** True when a hook command is ResaLedger's: it runs records.mjs hook, in 1.0's form or 0.3's. */
-function isLedgerHookCommand(command) {
-  return typeof command === 'string' && /scripts\/records\.mjs\\?"?\s+hook\b/.test(command)
-}
-
-/** True when a handler, grouped or flat, runs ResaLedger's hook command. */
-function agentsOwnHandler(handler) {
-  return agentsIsObject(handler) && (isLedgerHookCommand(handler.command) || isLedgerHookCommand(handler.bash))
-}
-
-/** ResaLedger's entries for an agent: { EventName: matcher group }, or { EventName: handler } for a flat one. */
-function agentHookEntries(agent, dir) {
-  const { handler, events, flat } = AGENT_CONFIGS[agent]
-  const entries = {}
-  for (const { name, event, matcher, extra } of events) {
-    entries[name] = flat ? { ...handler(dir, event), ...extra } : { ...(matcher ? { matcher } : {}), hooks: [handler(dir, event)] }
-  }
-  return entries
-}
-
-// Gemini CLI reads GEMINI.md unless context.fileName names other files, so the list keeps
-// GEMINI.md and adds AGENTS.md.
-const GEMINI_CONTEXT_FILES = ['AGENTS.md', 'GEMINI.md']
-
-/** The JSON to add by hand, for a file the merge cannot read. */
-function agentConfigSnippet(agent, dir) {
-  const { version } = AGENT_CONFIGS[agent]
-  const entries = agentHookEntries(agent, dir)
-  const context = agent === 'gemini' ? { context: { fileName: GEMINI_CONTEXT_FILES } } : {}
-  return JSON.stringify({ ...(version ? { version } : {}), ...context, hooks: Object.fromEntries(Object.entries(entries).map(([name, entry]) => [name, [entry]])) }, null, 2)
-}
-
-/**
- * Makes Gemini CLI's context.fileName include AGENTS.md, keeping the other keys and the file
- * names already listed. Changes settings in place; returns an error text, or null.
- */
-function geminiWithAgentsFile(settings) {
-  if ('context' in settings && !agentsIsObject(settings.context)) return 'has a "context" value that is not an object'
-  const context = settings.context ?? {}
-  const names = context.fileName
-  if (names === undefined) context.fileName = [...GEMINI_CONTEXT_FILES]
-  else if (typeof names === 'string') context.fileName = names === 'AGENTS.md' ? names : [names, 'AGENTS.md']
-  else if (Array.isArray(names) && names.every((name) => typeof name === 'string')) {
-    if (!names.includes('AGENTS.md')) names.push('AGENTS.md')
-  } else return 'has a "context.fileName" value that is neither a file name nor a list of them'
-  settings.context = context
-  return null
-}
-
-/** An entry under an event without ResaLedger's handlers: { own, rest }, rest null when nothing is left. */
-function agentsWithoutOwn(entry, flat) {
-  if (flat) return agentsOwnHandler(entry) ? { own: true, rest: null } : { own: false, rest: entry }
-  const handlers = agentsIsObject(entry) && Array.isArray(entry.hooks) ? entry.hooks : []
-  const others = handlers.filter((handler) => !agentsOwnHandler(handler))
-  if (others.length === handlers.length) return { own: false, rest: entry }
-  return { own: true, rest: others.length > 0 ? { ...entry, hooks: others } : null }
-}
-
-/**
- * Merges ResaLedger's entries into an agent's configuration text (null when the file is
- * missing). Only handlers whose command is ResaLedger's are added, replaced or removed;
- * everything else keeps its meaning and its order. Gemini CLI's context.fileName also gets
- * AGENTS.md. Returns { text, changed } or { error }.
- */
-function mergeAgentConfig(agent, text, dir) {
-  const { flat, version } = AGENT_CONFIGS[agent]
-  let settings = {}
-  if (text !== null && text !== undefined && text.trim() !== '') {
-    try {
-      settings = JSON.parse(text)
-    } catch (error) {
-      return { error: `is not valid JSON (${error.message})` }
-    }
-  }
-  if (!agentsIsObject(settings)) return { error: 'is not a JSON object' }
-  const before = JSON.stringify(settings, null, 2)
-  if ('hooks' in settings && !agentsIsObject(settings.hooks)) return { error: 'has a "hooks" value that is not an object' }
-  if (agent === 'gemini') {
-    const problem = geminiWithAgentsFile(settings)
-    if (problem) return { error: problem }
-  }
-  const hooks = settings.hooks ?? {}
-  const entries = agentHookEntries(agent, dir)
-  for (const name of Object.keys(entries)) {
-    if (name in hooks && !Array.isArray(hooks[name])) return { error: `has a "hooks.${name}" value that is not an array` }
-  }
-  const positions = {}
-  for (const name of Object.keys(hooks)) {
-    if (!Array.isArray(hooks[name])) continue
-    const kept = []
-    let removed = false
-    for (const entry of hooks[name]) {
-      const { own, rest } = agentsWithoutOwn(entry, flat)
-      if (!own) {
-        kept.push(entry)
-        continue
-      }
-      removed = true
-      positions[name] ??= kept.length
-      if (rest !== null) kept.push(rest)
-    }
-    if (removed && kept.length === 0 && !(name in entries)) delete hooks[name]
-    else hooks[name] = kept
-  }
-  for (const [name, entry] of Object.entries(entries)) {
-    const list = hooks[name] ?? []
-    list.splice(positions[name] ?? list.length, 0, entry)
-    hooks[name] = list
-  }
-  // A new file starts with the format's version; an existing one keeps its own.
-  if (version && !('version' in settings)) settings = { version, ...settings }
-  settings.hooks = hooks
-  const after = JSON.stringify(settings, null, 2)
-  return { text: `${after}\n`, changed: after !== before || text === null || text === undefined }
-}
-
 /** True when an agent's configuration file holds ResaLedger's hook command, even as invalid JSON. */
 function agentConfigured(root, agent) {
   try {
@@ -6088,6 +6831,16 @@ function workVerification(config, root, lane) {
   }
 }
 
+/** This lane's code commits that name no task, or [] on the base branch and when they cannot be read. */
+function workUnnamed(root, config, lane) {
+  try {
+    const start = smallLaneStart(root, config, lane, 'HEAD')
+    return start === null ? [] : unnamedCommits(root, start, 'HEAD', { config, skipGitHubMerges: false })
+  } catch {
+    return []
+  }
+}
+
 /** Computes everything work shows, as one plain object (the --json output). */
 function workState(options) {
   const { config, workspace, problems, lane, hooks, others, branches, root, verification } = options
@@ -6149,6 +6902,7 @@ function workState(options) {
       total: progress.reduce((sum, entry) => sum + entry.total, 0),
       byPrefix: progress
     },
+    unnamed: (options.unnamed ?? []).map(({ short, subject, kind, size }) => ({ short, subject, kind, size: size === null ? null : { lines: size.lines, files: size.files } })),
     verification,
     warnings: {
       doubleClaims: workDoubleClaims(lanes),
@@ -6179,6 +6933,7 @@ function workText(state) {
 
   const progressLines = state.inProgress.flatMap((task) => [line(task), ...task.handoff.map((text) => `      ${text}`)])
   section('In progress in this lane', progressLines.length > 0 ? progressLines : ['  none'])
+  section('Commits of this lane without a task', state.unnamed.map((commit) => `  ${smallCommitLine(commit)}`))
   section('Waiting for the owner', state.waitingForOwner.map((task) => line(task, task.waitingFor)))
   section('Blocked', state.blocked.map((task) => line(task, `waiting for ${task.waitingFor}`)))
   section('Ready next', state.ready.map((task) => line(task)))
@@ -6300,7 +7055,7 @@ function workCommand(args) {
   const verification = workVerification(config, root, lane)
   const others = localLanes(config, branches)
   const remote = all ? remoteLanes({ root, config, local: new Set([lane, ...others.map((other) => other.branch)].filter((name) => name !== null)) }) : null
-  const state = workState({ config, workspace, problems, lane, hooks, others, branches, root, verification, remote, fetched })
+  const state = workState({ config, workspace, problems, lane, hooks, others, branches, root, verification, unnamed: workUnnamed(root, config, lane), remote, fetched })
 
   if (json) {
     // The fetch note goes to stderr, so that stdout stays one JSON object.
@@ -6498,437 +7253,6 @@ function changesCommand(args) {
   else process.stdout.write(changesMarkdown(data))
 }
 
-// --- managed.mjs ---
-// The files ResaLedger manages, as hashes: the guard, the git hooks, the workflow and the AGENTS.md block.
-// `resaledger update` uses these to tell a released file from one changed by hand, and so does
-// the CI check (spec 10) when it judges a change to the guard or a hook.
-
-/** The parts of a semantic version: { core: [major, minor, patch], pre: [...] }. */
-function managedVersionParts(version) {
-  const plain = String(version).split('+')[0]
-  const dash = plain.indexOf('-')
-  const core = (dash === -1 ? plain : plain.slice(0, dash)).split('.').map((part) => Number(part) || 0)
-  return { core, pre: dash === -1 ? [] : plain.slice(dash + 1).split('.') }
-}
-
-/** Compares two semantic versions: negative when a is older, 0 when equal, positive when newer. */
-function compareVersions(a, b) {
-  const x = managedVersionParts(a)
-  const y = managedVersionParts(b)
-  for (let index = 0; index < 3; index++) {
-    const diff = (x.core[index] ?? 0) - (y.core[index] ?? 0)
-    if (diff !== 0) return diff
-  }
-  if (x.pre.length === 0 || y.pre.length === 0) return y.pre.length - x.pre.length
-  for (let index = 0; index < Math.max(x.pre.length, y.pre.length); index++) {
-    const p = x.pre[index]
-    const q = y.pre[index]
-    if (p === undefined) return -1
-    if (q === undefined) return 1
-    const numeric = /^\d+$/.test(p) && /^\d+$/.test(q)
-    if (numeric && Number(p) !== Number(q)) return Number(p) - Number(q)
-    if (!numeric && p !== q) {
-      if (/^\d+$/.test(p)) return -1
-      if (/^\d+$/.test(q)) return 1
-      return p < q ? -1 : 1
-    }
-  }
-  return 0
-}
-
-/**
- * A managed file's text as it is hashed: LF line ends, no trailing whitespace, and, when dir
- * is given, the workspace folder put back as {{dir}}, so that one hash serves every dir.
- */
-function normalizeManaged(text, dir = null) {
-  const plain = text.replace(/\r\n?/g, '\n').trimEnd()
-  if (!dir) return plain
-  const literal = dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return plain.replace(new RegExp(`(?<![\\w./-])${literal}/`, 'g'), '{{dir}}/')
-}
-
-/** The SHA-256 of a normalized text, in hex. */
-function contentHash(text) {
-  return createHash('sha256').update(text).digest('hex')
-}
-
-/**
- * The released hashes this guard knows, { key: { version: hash } }: the table the bundler
- * embeds as RELEASED (earlier releases, and this version's hooks), plus this guard's own hash,
- * which it cannot embed in itself. Unbundled, the table is empty.
- */
-function releasedTable() {
-  // RELEASED and VERSION exist only in the bundle, where scripts/bundle.mjs defines them.
-  if (typeof RELEASED === 'undefined') return {}
-  const table = Object.fromEntries(Object.entries(RELEASED).map(([key, versions]) => [key, { ...versions }]))
-  try {
-    const own = readFileSync(fileURLToPath(import.meta.url), 'utf8')
-    table.guard = { ...(table.guard ?? {}), [VERSION]: contentHash(normalizeManaged(own)) }
-  } catch {
-    // A guard that cannot read itself knows only the earlier releases.
-  }
-  return table
-}
-
-/** Two released tables merged: { key: { version: hash } }, the second one's hashes added to the first's. */
-function mergeReleased(first, second) {
-  const table = Object.fromEntries(Object.entries(first).map(([key, versions]) => [key, { ...versions }]))
-  for (const [key, versions] of Object.entries(second)) table[key] = { ...(table[key] ?? {}), ...versions }
-  return table
-}
-
-/** The text of a file in a folder, or null. */
-function managedRead(folder, ...parts) {
-  try {
-    return readFileSync(join(folder, ...parts), 'utf8')
-  } catch {
-    return null
-  }
-}
-
-/**
- * The released hashes of an unpacked resaledger package (ci --release): { version, table }. The
- * table holds the package's guard, hooks and workflow under its own version, and the earlier
- * releases its templates/released.json records. Throws with the reason when the folder is not
- * such a package.
- */
-function packageReleased(folder) {
-  let manifest = null
-  try {
-    manifest = JSON.parse(managedRead(folder, 'package.json') ?? 'null')
-  } catch {
-    // Reported below.
-  }
-  if (manifest?.name !== 'resaledger' || typeof manifest.version !== 'string') throw new Error(`${folder} is not a resaledger package: its package.json does not name resaledger and a version`)
-  const guard = managedRead(folder, 'dist', 'records.mjs')
-  if (guard === null) throw new Error(`${folder} is not a built resaledger package: dist/records.mjs is missing`)
-  const { version } = manifest
-  let recorded = {}
-  try {
-    recorded = JSON.parse(managedRead(folder, 'templates', 'released.json') ?? '{}')
-  } catch {
-    // A package without a readable table still names its own files.
-  }
-  const own = { guard: { [version]: contentHash(normalizeManaged(guard)) } }
-  const hooks = join(folder, 'templates', 'hooks')
-  for (const name of existsSync(hooks) ? readdirSync(hooks).sort() : []) {
-    const text = managedRead(hooks, name)
-    if (text !== null) own[`hooks/${name}`] = { [version]: contentHash(normalizeManaged(text)) }
-  }
-  const workflow = managedRead(folder, 'templates', 'workflow.yml')
-  if (workflow !== null) own.workflow = { [version]: contentHash(normalizeManaged(workflow)) }
-  const earlier = Object.fromEntries(
-    Object.entries(recorded ?? {})
-      .filter(([key, versions]) => /^(guard|hooks\/[\w-]+|workflow)$/.test(key) && versions && typeof versions === 'object')
-      .map(([key, versions]) => [key, Object.fromEntries(Object.entries(versions).filter(([, hash]) => typeof hash === 'string'))])
-  )
-  return { version, table: mergeReleased(earlier, own) }
-}
-
-// --- enforcement.mjs ---
-// Changes to enforcement (spec 10): what a pull request changes in the configuration, the guard,
-// the git hooks and the workflow; which of those changes weaken the rules; and the decisions the
-// pull request adds that let a weakening change through. The table of ids is in spec 10.
-
-const ENFORCEMENT_HOOKS = '.githooks/'
-// The file whose line keeps the hooks LF on Windows (spec 13); a change to it is listed.
-const ENFORCEMENT_ATTRIBUTES = '.gitattributes'
-const ENFORCEMENT_EXECUTABLE = '100755'
-const ENFORCEMENT_WORKFLOW = '.github/workflows/resaledger.yml'
-// The decision field that names the weakening changes a decision allows (spec 10).
-const ENFORCEMENT_FIELD = 'Weakens'
-
-/** One change: { id, kind: 'listed' | 'weakening', file, what }. */
-function enforcementChange(id, weakening, what, file = CONFIG_FILE) {
-  return { id, kind: weakening ? 'weakening' : 'listed', file, what }
-}
-
-/** A list of values for a message: "a", "b". */
-function enforcementQuoted(values) {
-  return values.map((value) => JSON.stringify(value)).join(', ')
-}
-
-/** A single value that changed, or nothing. */
-function enforcementValue(id, before, after, weakening, what) {
-  return before === after ? [] : [enforcementChange(id, weakening, what)]
-}
-
-/** A switch: turning it off weakens, turning it on tightens. */
-function enforcementSwitch(id, before, after) {
-  return enforcementValue(id, before, after, before && !after, `${id} turned ${after ? 'on' : 'off'}`)
-}
-
-/** A list where a removed item weakens and an added one tightens; a new order is listed. */
-function enforcementList(id, before, after) {
-  const removed = before.filter((item) => !after.includes(item))
-  const added = after.filter((item) => !before.includes(item))
-  if (removed.length === 0 && added.length === 0) {
-    return before.join('\0') === after.join('\0') ? [] : [enforcementChange(id, false, `${id} reordered`)]
-  }
-  const parts = []
-  if (removed.length > 0) parts.push(`removed ${enforcementQuoted(removed)}`)
-  if (added.length > 0) parts.push(`added ${enforcementQuoted(added)}`)
-  return [enforcementChange(id, removed.length > 0, `${id}: ${parts.join('; ')}`)]
-}
-
-/** Whether a gate's pattern may match Markdown, which a gate without inputs does not read. */
-function enforcementMayBeMarkdown(pattern) {
-  const extension = /\.([A-Za-z0-9]+)$/.exec(pattern)
-  return extension === null || /^(md|markdown)$/i.test(extension[1])
-}
-
-/**
- * Why a gate reads less than before, or null. A gate also reads the code no gate declares, so a
- * pattern that another gate declares now takes files away from it (spec 5.7).
- */
-function enforcementReadsLess(was, now, declared) {
-  if (now.inputs === null) return was.inputs !== null && was.inputs.some(enforcementMayBeMarkdown) ? 'no Markdown' : null
-  if (was.inputs === null) return `only ${enforcementQuoted(now.inputs)}`
-  const dropped = was.inputs.filter((pattern) => !now.inputs.includes(pattern))
-  if (dropped.length > 0) return `nothing for ${enforcementQuoted(dropped)}`
-  const taken = declared.after.filter((pattern) => !declared.before.includes(pattern) && !now.inputs.includes(pattern))
-  return taken.length > 0 ? `no code under ${enforcementQuoted([...new Set(taken)])}, which another gate declares now` : null
-}
-
-/**
- * The changes to the gates, list by list. A removed command weakens, unless another list has it
- * now: CI runs all three lists. Reading less weakens too, because a change outside what a gate
- * reads no longer runs it.
- */
-function enforcementGates(before, after) {
-  const patterns = (lists) => allGates({ gates: lists }).flatMap(({ inputs }) => inputs ?? [])
-  const declared = { before: patterns(before), after: patterns(after) }
-  const kept = allGates({ gates: after })
-  return Object.keys(DEFAULTS.gates).flatMap((list) => {
-    const id = `gates.${list}`
-    const commands = before[list].map(({ run }) => run)
-    const wanted = after[list].map(({ run }) => run)
-    const elsewhere = commands.filter((run) => !wanted.includes(run) && kept.some((gate) => gate.run === run))
-    const changes = enforcementList(id, commands.filter((run) => !elsewhere.includes(run)), wanted)
-    for (const run of elsewhere) changes.push(enforcementChange(id, false, `${id}: ${JSON.stringify(run)} moved to gates.${Object.keys(after).find((name) => after[name].some((gate) => gate.run === run))}`))
-    for (const was of before[list]) {
-      const now = after[list].find(({ run }) => run === was.run) ?? kept.find(({ run }) => run === was.run)
-      if (!now) continue
-      const less = enforcementReadsLess(was, now, declared)
-      if (less !== null) changes.push(enforcementChange(id, true, `${id}: ${JSON.stringify(was.run)} now reads ${less}`))
-      else if (JSON.stringify(now.inputs) !== JSON.stringify(was.inputs)) changes.push(enforcementChange(id, false, `${id}: ${JSON.stringify(was.run)} now reads ${now.inputs === null ? 'all code' : enforcementQuoted(now.inputs)}`))
-    }
-    return changes
-  })
-}
-
-/** The changes between two effective configurations, key by key (spec 5.2). */
-function configChanges(before, after) {
-  const pattern = (value) => (value === '' ? 'none' : JSON.stringify(value))
-  const deny = (config) => config.agent.deny.map(({ pattern: rule }) => rule)
-  const reasons = (config) => JSON.stringify(config.agent.deny.map(({ pattern: rule, reason }) => [rule, reason]))
-  const changes = [
-    ...enforcementValue('dir', before.dir, after.dir, true, `dir moved from "${before.dir}" to "${after.dir}"`),
-    ...enforcementValue('preset', before.preset, after.preset, false, `preset changed from "${before.preset}" to "${after.preset}"`),
-    ...enforcementValue('base', before.base, after.base, true, `base changed from "${before.base}" to "${after.base}"`),
-    ...enforcementList('protected', before.protected, after.protected),
-    ...enforcementSwitch('requirePushed', before.requirePushed, after.requirePushed),
-    ...enforcementSwitch('claimPush', before.claimPush, after.claimPush),
-    ...enforcementValue(
-      'branchPattern',
-      before.branchPattern,
-      after.branchPattern,
-      before.branchPattern !== '',
-      `branchPattern changed from ${pattern(before.branchPattern)} to ${pattern(after.branchPattern)}`
-    ),
-    ...enforcementValue('branchPrefix', before.branchPrefix, after.branchPrefix, false, `branchPrefix changed from ${pattern(before.branchPrefix)} to ${pattern(after.branchPrefix)}`),
-    ...enforcementValue('wip', before.wip, after.wip, after.wip > before.wip, `wip ${after.wip > before.wip ? 'raised' : 'lowered'} from ${before.wip} to ${after.wip}`),
-    ...enforcementValue(
-      'commitStyle',
-      before.commitStyle,
-      after.commitStyle,
-      before.commitStyle === 'conventional',
-      `commitStyle changed from "${before.commitStyle}" to "${after.commitStyle}"`
-    ),
-    ...enforcementValue(
-      'aiAttribution',
-      before.aiAttribution,
-      after.aiAttribution,
-      before.aiAttribution === 'forbid',
-      `aiAttribution changed from "${before.aiAttribution}" to "${after.aiAttribution}"`
-    ),
-    ...enforcementList('codePaths', before.codePaths, after.codePaths),
-    ...enforcementGates(before.gates, after.gates),
-    ...enforcementValue('phases', before.phases.join(', '), after.phases.join(', '), false, `phases changed from [${before.phases.join(', ')}] to [${after.phases.join(', ')}]`)
-  ]
-  const denyChanges = enforcementList('agent.deny', deny(before), deny(after))
-  if (denyChanges.length === 0 && reasons(before) !== reasons(after)) denyChanges.push(enforcementChange('agent.deny', false, 'agent.deny: a reason changed'))
-  const pushChanges = enforcementSwitch('agent.pushNeedsHandoff', before.agent.pushNeedsHandoff, after.agent.pushNeedsHandoff)
-  return [...changes, ...denyChanges, ...pushChanges, ...unknownKeyChanges(before.unknown ?? {}, after.unknown ?? {})]
-}
-
-/**
- * Keys the guard that judges does not know, such as one a later release added: listed, never
- * judged, because their meaning is unknown here; a reviewer sees them.
- */
-function unknownKeyChanges(before, after) {
-  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()
-  return keys.flatMap((key) => {
-    const was = JSON.stringify(before[key])
-    const now = JSON.stringify(after[key])
-    if (was === now) return []
-    const what = was === undefined ? `${key}: added ${now}, a key this guard does not know` : now === undefined ? `${key}: removed, a key this guard does not know` : `${key}: changed from ${was} to ${now}, a key this guard does not know`
-    return [enforcementChange(key, false, what)]
-  })
-}
-
-/** The newest released version whose text of a managed file is this one, or null. */
-function releasedVersionOf(text, key, dir, released) {
-  if (text === null) return null
-  const hash = contentHash(normalizeManaged(text, dir))
-  const versions = Object.entries(released[key] ?? {})
-    .filter(([, known]) => known === hash)
-    .map(([version]) => version)
-    .sort(compareVersions)
-  return versions.at(-1) ?? null
-}
-
-/**
- * The change to one managed file: listed when the head's text is a released version of it
- * (key in the released table), else weakening. A removed file always weakens, and so does a
- * move back to an older release, which may bring back what a later one fixed.
- */
-function managedChange(change, released) {
-  const { id, key, path, before, after, dir } = change
-  if (before === after) return []
-  if (after === null) return [enforcementChange(id, true, `${path} removed`, path)]
-  const version = releasedVersionOf(after, key, dir, released)
-  const how = before === null ? 'added' : 'changed'
-  if (version === null) return [enforcementChange(id, true, `${path} ${how}, and the new text is no released version of ResaLedger's`, path)]
-  const previous = releasedVersionOf(before, key, dir, released)
-  if (previous !== null && compareVersions(version, previous) < 0) {
-    return [enforcementChange(id, true, `${path} moved back from ResaLedger ${previous} to ${version}, an older release`, path)]
-  }
-  return [enforcementChange(id, false, `${path} ${how}: ResaLedger ${version}, a released version`, path)]
-}
-
-/** The mode of a hook as words, for a message. */
-function hookModeName(mode) {
-  if (mode === ENFORCEMENT_EXECUTABLE) return 'executable'
-  if (mode === '120000') return 'a symlink'
-  return `not executable (mode ${mode})`
-}
-
-/**
- * The change to a hook's mode, folded into the change to its text: a hook that was executable
- * and is no longer (or became a symlink) does not run for anyone who clones, so it weakens.
- */
-function hookModeChange(changes, id, path, before, after) {
-  if (before === null || after === null || before === after) return changes
-  const weakening = before === ENFORCEMENT_EXECUTABLE
-  const what = `${path} is now ${hookModeName(after)}, was ${hookModeName(before)}`
-  if (changes.length === 0) return [enforcementChange(id, weakening, what, path)]
-  const [change] = changes
-  return [{ ...change, kind: weakening || change.kind === 'weakening' ? 'weakening' : 'listed', what: `${change.what}; ${what}` }]
-}
-
-/** The change to .gitattributes, listed: it holds the line that keeps the hooks LF on Windows. */
-function attributesChange(beforeReader, afterReader) {
-  const before = beforeReader.read(ENFORCEMENT_ATTRIBUTES)
-  const after = afterReader.read(ENFORCEMENT_ATTRIBUTES)
-  if (before === after) return []
-  const how = before === null ? 'added' : after === null ? 'removed' : 'changed'
-  return [enforcementChange('gitattributes', false, `${ENFORCEMENT_ATTRIBUTES} ${how}`, ENFORCEMENT_ATTRIBUTES)]
-}
-
-/** The changes to the guard, the git hooks, the workflow and .gitattributes between two trees. */
-function fileChanges(beforeReader, afterReader, beforeDir, afterDir, released) {
-  const files = [
-    {
-      id: 'guard',
-      key: 'guard',
-      path: `${afterDir}/scripts/records.mjs`,
-      before: beforeReader.read(`${beforeDir}/scripts/records.mjs`),
-      after: afterReader.read(`${afterDir}/scripts/records.mjs`),
-      dir: null
-    }
-  ]
-  const hooks = [...new Set([...beforeReader.list(ENFORCEMENT_HOOKS), ...afterReader.list(ENFORCEMENT_HOOKS)])].sort()
-  for (const path of hooks) {
-    const name = path.slice(ENFORCEMENT_HOOKS.length)
-    files.push({ id: `hooks/${name}`, key: `hooks/${name}`, path, before: beforeReader.read(path), after: afterReader.read(path), dir: afterDir, modes: [beforeReader.mode(path), afterReader.mode(path)] })
-  }
-  // The workflow reads the folder from the configuration, so its text holds no folder name.
-  files.push({ id: 'workflow', key: 'workflow', path: ENFORCEMENT_WORKFLOW, before: beforeReader.read(ENFORCEMENT_WORKFLOW), after: afterReader.read(ENFORCEMENT_WORKFLOW), dir: null })
-  const changes = files.flatMap((file) => (file.modes ? hookModeChange(managedChange(file, released), file.id, file.path, ...file.modes) : managedChange(file, released)))
-  return [...changes, ...attributesChange(beforeReader, afterReader)]
-}
-
-/**
- * The decisions a pull request adds (in the head, not at the merge base), with the ids each
- * names on its "- Weakens:" line: [{ file, by, ids }]. Each tree is read in its own folder
- * (mergeBaseDir, dir), so a decision that moves along with the workspace is not added.
- */
-function addedDecisions(mergeBaseReader, headReader, mergeBaseDir, dir) {
-  // Directly in decisions/, as the records check reads them; a deeper file is no decision.
-  const direct = (reader, root) => {
-    const folder = `${root}/decisions`
-    return reader.list(folder).filter((file) => /\.md$/i.test(file) && !file.slice(folder.length + 1).includes('/'))
-  }
-  // A decision the merge base has under any name, renamed or copied, is not added by this change.
-  const text = (reader, file) => (reader.read(file) ?? '').replace(/\r\n?/g, '\n').trim()
-  const known = new Set(direct(mergeBaseReader, mergeBaseDir).map((file) => text(mergeBaseReader, file)))
-  const decisions = []
-  for (const file of direct(headReader, dir)) {
-    if (mergeBaseReader.read(file) !== null || known.has(text(headReader, file))) continue
-    const decision = parseDecision(file, headReader.read(file) ?? '')
-    const field = (name) => decision.fields.find((item) => item.name === name)
-    const weakens = field(ENFORCEMENT_FIELD)
-    if (!weakens) continue
-    const ids = [weakens.value, ...weakens.items].join(' ').replace(/`/g, '').split(/[\s,]+/).filter((id) => id !== '')
-    decisions.push({ file, by: field('Decided by')?.value || null, ids: new Set(ids) })
-  }
-  return decisions
-}
-
-/**
- * The enforcement check of a pull request: the changes from `from` (the merge base, or the base
- * when the merge base has no configuration) to the head, each weakening one matched with a
- * decision the pull request adds. `adds` is true when the base has no configuration: then there
- * is nothing to compare against. Returns { check, changes } with changes as
- * [{ id, kind, file, what, decidedBy: { file, by } | null }].
- */
-function enforcementCheck(root, { from, mergeBase, head, adds, released = releasedTable() }) {
-  const check = { name: 'enforcement', ok: true, problems: [], counts: { changes: 0, weakening: 0 }, note: null }
-  if (adds) return { check: { ...check, skipped: true, note: 'the base has no configuration, so there is nothing to compare against' }, changes: [] }
-
-  const beforeReader = treeReader({ kind: 'commit', rev: from, root })
-  const headReader = treeReader({ kind: 'commit', rev: head, root })
-  const mergeBaseReader = mergeBase === from ? beforeReader : treeReader({ kind: 'commit', rev: mergeBase, root })
-  const before = loadConfig(beforeReader).config
-  const after = loadConfig(headReader)
-  const found = []
-  if (after.config) found.push(...configChanges(before, after.config))
-  else if (headReader.read(CONFIG_FILE) === null) found.push(enforcementChange('config', true, `${CONFIG_FILE} removed`))
-  else found.push(enforcementChange('config', true, `${CONFIG_FILE} is not a valid configuration in the head`))
-  const dir = after.config?.dir ?? before.dir
-  found.push(...fileChanges(beforeReader, headReader, before.dir, dir, released))
-
-  const mergeBaseDir = (mergeBaseReader === beforeReader ? before : loadConfig(mergeBaseReader).config)?.dir ?? before.dir
-  const decisions = addedDecisions(mergeBaseReader, headReader, mergeBaseDir, dir)
-  const changes = found.map((change) => {
-    const decision = change.kind === 'weakening' ? decisions.find(({ ids }) => ids.has(change.id)) : undefined
-    return { ...change, decidedBy: decision ? { file: decision.file, by: decision.by } : null }
-  })
-  for (const change of changes) {
-    if (change.kind !== 'weakening' || change.decidedBy) continue
-    check.problems.push({
-      id: change.id,
-      file: change.file,
-      line: 0,
-      message: `${change.what}: this weakens enforcement, and no decision this pull request adds names it. Add one in ${dir}/decisions/ with the line "- Weakens: ${change.id}"`
-    })
-  }
-  check.ok = check.problems.length === 0
-  check.counts = { changes: changes.length, weakening: changes.filter(({ kind }) => kind === 'weakening').length }
-  return { check, changes }
-}
-
 // --- report.mjs ---
 // The output of the CI check (spec 10): plain text for the log, Markdown for the job summary and
 // the pull request comment, and the comment itself, posted once and then updated in place.
@@ -7042,6 +7366,7 @@ function ciText(result) {
       continue
     }
     for (const problem of check.problems) out.push(`  ${ciProblemLine(problem)}`)
+    for (const commit of check.unnamed ?? []) out.push(`  no task: ${smallCommitLine(commit)}`)
     if (check.name === 'moved') {
       for (const task of result.moved) out.push(`  ${task.id} ${task.title}: ${ciMove(task)}${task.evidence ? ` · Evidence: ${task.evidence}` : ''}`)
     }
@@ -7174,6 +7499,8 @@ function ciMarkdown(result) {
   }
   lines.push('')
   for (const line of [ciCommitsSummary(result), ciGatesSummary(result)]) if (line) lines.push(line, '')
+  const unnamed = result.checks.find(({ name }) => name === 'commits')?.unnamed ?? []
+  if (unnamed.length > 0) lines.push('**Commits without a task:**', ...unnamed.map((commit) => `- ${ciMarkdownText(smallCommitLine(commit))}`), '')
   const enforcement = ciEnforcementSummary(result)
   if (enforcement.length > 0) lines.push(...enforcement, '')
   const host = ciHostLine(result)
@@ -7417,14 +7744,16 @@ function ciRecordsCheck(root, commit, config) {
  * start older than the commit that added .resaledger.json moves up to it, as in handoff and
  * pre-push, so commits made before the project adopted ResaLedger are not judged.
  */
-function ciCommitsCheck(root, from, to, config, lane, skipGitHubMerges, note) {
+function ciCommitsCheck(root, from, to, config, lane, { skipGitHubMerges, released, note }) {
   if (from === null) return { name: 'commits', ok: true, skipped: true, problems: [], counts: { commits: 0 }, note }
   const start = adoptionStart(root, from, to)
   const commits = Number(ciGit(root, ['rev-list', '--count', `${start}..${to}`]))
   const exempt = new Map()
-  const problems = checkRange(start, to, { config, lane, skipGitHubMerges, root, exempt })
+  const unnamed = []
+  // A pull request's commits are its lane's, so those without a task are also judged together.
+  const problems = checkRange(start, to, { config, lane, skipGitHubMerges, root, exempt, released, unnamed, laneStart: skipGitHubMerges ? null : start })
   // Trusted by the committer address alone, so the output says how many (spec 10).
-  return { name: 'commits', ok: problems.length === 0, problems, counts: { commits, github: exempt.get('github') ?? 0 }, note }
+  return { name: 'commits', ok: problems.length === 0, problems, counts: { commits, github: exempt.get('github') ?? 0 }, note, unnamed }
 }
 
 /**
@@ -7667,7 +7996,7 @@ function ciPullRequest(root, options) {
     checks[0].problems.push(...more)
     checks[0].ok = checks[0].problems.length === 0
   }
-  checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, false, null))
+  checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, { skipGitHubMerges: false, released: options.released, note: null }))
 
   // A release pull request: the head is the base branch itself (develop → main). Every task change in it came
   // through a lane's own pull request into the base and was judged there, so the lanes that hold those tasks
@@ -7707,8 +8036,9 @@ function ciPullRequest(root, options) {
   const moved = ciMovedTasks(mergeBaseTasks, headTasks)
   checks.push({ name: 'moved', ok: true, problems: [], counts: { moved: moved.length }, note: null })
 
-  // On GitHub, the push to the base runs the gates there, so a gate this change does not touch rests.
-  const same = options.source === 'github' && !rules.adds ? { commit: base, name: options.baseRef ?? config.base } : null
+  // On GitHub, the push to the base runs the gates there, so a gate this change does not touch
+  // rests. No push runs them on any other branch, so a pull request into one runs them all.
+  const same = options.source === 'github' && !rules.adds && options.baseRef === config.base ? { commit: base, name: config.base } : null
   const { check, gates } = ciGatesCheck(root, configAt(head), { checkout, same, local: options.local })
   checks.push(check)
 
@@ -7751,7 +8081,7 @@ function ciPush(root, options) {
   if (skipped) return { from: null, rules, checks: [], moved: [], gates: null, enforcement: null, skipped }
   const checks = [ciRecordsCheck(root, after, ciTreeConfig(root, after, config))]
   const note = newBranch ? 'a new branch: its commits are checked in their pull request' : null
-  checks.push(ciCommitsCheck(root, from, after, config, null, true, note))
+  checks.push(ciCommitsCheck(root, from, after, config, null, { skipGitHubMerges: true, released: options.released, note }))
   const tasksAt = (commit) => taskRecordsById(treeReader({ kind: 'commit', rev: commit, root }), ciTreeConfig(root, commit, config).dir)
   const moved = from === null ? [] : ciMovedTasks(tasksAt(from), tasksAt(after))
   checks.push({ name: 'moved', ok: true, problems: [], counts: { moved: moved.length }, note: null })
@@ -7815,7 +8145,7 @@ function ciResult(options) {
   }
   const pullRequest = options.event === 'pull_request'
   const release = options.release ? ciRelease(options.release) : null
-  const outcome = pullRequest ? ciPullRequest(root, { ...options, released: release?.table }) : ciPush(root, options)
+  const outcome = pullRequest ? ciPullRequest(root, { ...options, released: release?.table }) : ciPush(root, { ...options, released: release?.table })
   return {
     event: options.event,
     source: options.source ?? 'flags',
@@ -8626,6 +8956,7 @@ function landBaseProblem(root, config) {
   if (upstream.ok && !landGit(root, 'merge-base', '--is-ancestor', upstream.out, `refs/heads/${base}`).ok) {
     return `${base} does not have every commit of its upstream: pull it first, so that the lane is tested with them`
   }
+  if (landJudge(root, config) === null) return `the guard on ${base} is missing or older than land, and nothing else may judge a landing. Update it on ${base} first: npx resaledger update`
   return null
 }
 
@@ -8640,16 +8971,10 @@ function landMerge(worktree, lane, base) {
   return `${lane} conflicts with what ${base} would hold, in ${shown}. Merge ${base} into the lane, resolve it, commit and land again`
 }
 
-/** The guard that judges a landing: the base's own, or this one while the base's is older than land. */
-function landJudge(root, config, folder) {
+/** The text of the base's own guard, which judges a landing, or null when it is missing or older than land. */
+function landJudge(root, config) {
   const text = treeReader({ kind: 'commit', rev: `refs/heads/${config.base}`, root }).read(`${config.dir}/scripts/records.mjs`)
-  if (text === null || !text.includes("'--local'")) {
-    console.log(`! The guard on ${config.base} is older than land, so the guard of this command judges the landing.`)
-    return process.argv[1]
-  }
-  const file = join(folder, 'records.mjs')
-  writeFileSync(file, text)
-  return file
+  return text !== null && text.includes("'--local'") ? text : null
 }
 
 /** Moves the base to a tested commit; null, or why it did not move. */
@@ -8683,13 +9008,16 @@ function landTogether(root, config, lanes) {
       const problem = landMerge(worktree, lane, base)
       if (problem !== null) return problem
     }
-    const judge = landJudge(root, config, folder)
+    const tested = landCommit(worktree, 'HEAD')
+    const judge = join(folder, 'records.mjs')
+    writeFileSync(judge, landJudge(root, config))
     for (const lane of lanes) {
       const args = ['ci', '--local', '--base', before, '--head', landCommit(root, `refs/heads/${lane}`), '--lane', lane]
       const result = spawnSync(process.execPath, [judge, ...args], { cwd: worktree, stdio: ['ignore', 'inherit', 'inherit'] })
       if (result.status !== 0) return `${lane} did not pass on the merged result. Merge ${base} into the lane to see it there, fix it, commit and land again`
     }
-    return landMove(root, base, before, landCommit(worktree, 'HEAD'))
+    if (landCommit(worktree, 'HEAD') !== tested) return `something committed in ${worktree} while the gates ran, so ${base} was not moved. Run land again`
+    return landMove(root, base, before, tested)
   } finally {
     rmSync(folder, { recursive: true, force: true })
     const back = landGit(worktree, 'checkout', '-q', last)
@@ -8716,6 +9044,7 @@ function landCommand(args = []) {
   // The rules are the base's, so a lane cannot loosen what judges it.
   const { config, problems } = loadConfig(treeReader({ kind: 'commit', rev: `refs/heads/${here.config.base}`, root }))
   if (!config) fail(`${here.config.base} has no valid .resaledger.json${problems.length > 0 ? `: ${problems[0].message}` : ''}`)
+  if (config.base !== here.config.base) fail(`${here.config.base} names "${config.base}" as its base branch, and this folder "${here.config.base}": run land where the two agree, since the branch that sets the rules is the one that moves`)
   const lane = currentLane()
   if (args.length === 0 && lane === null) fail('the HEAD is detached, so there is no lane here: name the lane to land')
   const lanes = [...new Set(args.length > 0 ? args : [lane])]
