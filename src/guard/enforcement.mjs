@@ -1,7 +1,7 @@
 // Changes to enforcement (spec 10): what a pull request changes in the configuration, the guard,
 // the git hooks and the workflow; which of those changes weaken the rules; and the decisions the
 // pull request adds that let a weakening change through. The table of ids is in spec 10.
-import { CONFIG_FILE, DEFAULTS, loadConfig, SMALL_LIMIT } from './config.mjs'
+import { CONFIG_FILE, DEFAULTS, loadConfig, MODES, modeSmall, SMALL_LIMIT } from './config.mjs'
 import { allGates } from './inputs.mjs'
 import { compareVersions, contentHash, normalizeManaged, releasedTable } from './managed.mjs'
 import { parseDecision } from './records.mjs'
@@ -69,13 +69,15 @@ function enforcementReadsLess(was, now, declared) {
 
 /**
  * The changes to the gates, list by list. A removed command weakens, unless another list has it
- * now: CI runs all three lists. Reading less weakens too, because a change outside what a gate
+ * now that CI runs: gates.max only counts in the mode max. Reading less weakens too, because a change outside what a gate
  * reads no longer runs it.
  */
-function enforcementGates(before, after) {
-  const patterns = (lists) => allGates({ gates: lists }).flatMap(({ inputs }) => inputs ?? [])
-  const declared = { before: patterns(before), after: patterns(after) }
-  const kept = allGates({ gates: after })
+function enforcementGates(was, now) {
+  const patterns = (config) => allGates(config).flatMap(({ inputs }) => inputs ?? [])
+  const declared = { before: patterns(was), after: patterns(now) }
+  const kept = allGates(now)
+  const { gates: before } = was
+  const { gates: after } = now
   return Object.keys(DEFAULTS.gates).flatMap((list) => {
     const id = `gates.${list}`
     const commands = before[list].map(({ run }) => run)
@@ -94,14 +96,27 @@ function enforcementGates(before, after) {
   })
 }
 
+/** The change of the mode: one that records or tests less weakens. */
+function enforcementMode(before, after) {
+  const [was, now] = [before, after].map((mode) => MODES.findIndex((each) => each.mode === mode))
+  const name = (mode) => (mode === null ? 'none' : `"${mode}"`)
+  return enforcementValue('mode', before, after, now < was, `mode ${now < was ? 'lowered' : 'raised'} from ${name(before)} to ${name(after)}`)
+}
+
 /** The change to what may go without a task: allowing it, a higher limit and a path that no longer counts weaken. */
 function enforcementSmall(before, after) {
   if (JSON.stringify(before) === JSON.stringify(after)) return []
   if (after === null) return [enforcementChange('small', false, 'small removed: every code change needs a Task: line')]
   const was = before ?? { ...SMALL_LIMIT, paths: [] }
-  const more = after.lines > was.lines || after.files > was.files || after.paths.some((path) => !was.paths.includes(path))
-  const limits = `${after.lines} lines in ${after.files} files${after.paths.length > 0 ? `, not counting ${enforcementQuoted(after.paths)}` : ''}`
+  const higher = (now, then) => then !== null && (now === null || now > then)
+  const more = higher(after.lines, was.lines) || higher(after.files, was.files) || after.paths.some((path) => !was.paths.includes(path))
+  const limits = after.lines === null ? 'any size' : `${after.lines} lines in ${after.files} files${after.paths.length > 0 ? `, not counting ${enforcementQuoted(after.paths)}` : ''}`
   return [enforcementChange('small', before === null || more, before === null ? `small added: a change of up to ${limits} needs no task` : `small changed to ${limits}`)]
+}
+
+/** Whether what may go without a task is what the mode says, and no key of its own. */
+function enforcementFromMode({ mode, small }) {
+  return JSON.stringify(small) === JSON.stringify(modeSmall(mode))
 }
 
 /** The changes between two effective configurations, key by key (spec 5.2). */
@@ -141,8 +156,10 @@ export function configChanges(before, after) {
       `aiAttribution changed from "${before.aiAttribution}" to "${after.aiAttribution}"`
     ),
     ...enforcementList('codePaths', before.codePaths, after.codePaths),
-    ...enforcementSmall(before.small, after.small),
-    ...enforcementGates(before.gates, after.gates),
+    ...enforcementMode(before.mode, after.mode),
+    // What only follows from the mode is said by the mode.
+    ...(before.mode !== after.mode && enforcementFromMode(before) && enforcementFromMode(after) ? [] : enforcementSmall(before.small, after.small)),
+    ...enforcementGates(before, after),
     ...enforcementValue('phases', before.phases.join(', '), after.phases.join(', '), false, `phases changed from [${before.phases.join(', ')}] to [${after.phases.join(', ')}]`)
   ]
   const denyChanges = enforcementList('agent.deny', deny(before), deny(after))
@@ -279,10 +296,11 @@ function addedDecisions(mergeBaseReader, headReader, mergeBaseDir, dir) {
  * The enforcement check of a pull request: the changes from `from` (the merge base, or the base
  * when the merge base has no configuration) to the head, each weakening one matched with a
  * decision the pull request adds. `adds` is true when the base has no configuration: then there
- * is nothing to compare against. Returns { check, changes } with changes as
+ * is nothing to compare against. more are weakening changes found elsewhere, as [{ id, what }],
+ * such as fewer tests in the mode max. Returns { check, changes } with changes as
  * [{ id, kind, file, what, decidedBy: { file, by } | null }].
  */
-export function enforcementCheck(root, { from, mergeBase, head, adds, released = releasedTable() }) {
+export function enforcementCheck(root, { from, mergeBase, head, adds, more = [], released = releasedTable() }) {
   const check = { name: 'enforcement', ok: true, problems: [], counts: { changes: 0, weakening: 0 }, note: null }
   if (adds) return { check: { ...check, skipped: true, note: 'the base has no configuration, so there is nothing to compare against' }, changes: [] }
 
@@ -297,6 +315,7 @@ export function enforcementCheck(root, { from, mergeBase, head, adds, released =
   else found.push(enforcementChange('config', true, `${CONFIG_FILE} is not a valid configuration in the head`))
   const dir = after.config?.dir ?? before.dir
   found.push(...fileChanges(beforeReader, headReader, before.dir, dir, released))
+  for (const { id, what } of more) found.push(enforcementChange(id, true, what, ''))
 
   const mergeBaseDir = (mergeBaseReader === beforeReader ? before : loadConfig(mergeBaseReader).config)?.dir ?? before.dir
   const decisions = addedDecisions(mergeBaseReader, headReader, mergeBaseDir, dir)

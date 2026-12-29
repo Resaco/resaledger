@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process'
 import { adoptionStart } from './adoption.mjs'
 import { AGENT_CONFIGS, mergeAgentConfig } from './agentfiles.mjs'
-import { CONFIG_FILE, loadConfig, SMALL_LIMIT } from './config.mjs'
+import { CONFIG_FILE, loadConfig, smallLimit } from './config.mjs'
 import { configChanges, ENFORCEMENT_ATTRIBUTES, fileChanges } from './enforcement.mjs'
 import { allGates, matchesInputs } from './inputs.mjs'
 import { cloneReleasedTable } from './managed.mjs'
@@ -167,7 +167,8 @@ export function smallSize(root, config, { from, to, paths, parents = [from], rel
     else fixed.set(file, "which holds the agent's hooks")
   }
 
-  const words = smallGateWords(config, before.read('package.json'))
+  // Without a limit there is nothing to measure for what the gates run: only the rules themselves need a task.
+  const words = smallLimit(config).lines === null ? new Set() : smallGateWords(config, before.read('package.json'))
   const counted = paths.filter((path) => isCode(path, config) && !settled.has(path))
   const sizes = (parents.some((parent) => parent !== null) ? parents : [start]).map((parent) => smallLines(root, parent, to))
   const files = []
@@ -192,14 +193,20 @@ function smallAmount({ lines, files }) {
   return `${plural(lines, 'line')} in ${plural(files, 'file')}`
 }
 
+/** Whether a number of lines and files is within a limit, whose numbers are null for none. */
+function smallWithin(limit, lines, files) {
+  return (limit.lines === null || lines <= limit.lines) && (limit.files === null || files <= limit.files)
+}
+
 /** Why a change is too large to go without a task, as a clause, or null when it is small. */
 export function smallReason(size, config) {
   if (size.fixed.length > 0) {
     const [{ path, why }] = size.fixed
     return `it changes ${path}, ${why}${size.fixed.length > 1 ? `, and ${size.fixed.length - 1} more such ${size.fixed.length === 2 ? 'file' : 'files'}` : ''}`
   }
-  const limit = config.small ?? SMALL_LIMIT
-  if (size.lines <= limit.lines && size.files.length <= limit.files) return null
+  const limit = smallLimit(config)
+  if (smallWithin(limit, size.lines, size.files.length)) return null
+  if (limit.lines === 0) return `it changes ${smallAmount({ lines: size.lines, files: size.files.length })}, and in the mode "${config.mode}" every code change needs a task`
   return `it changes ${smallAmount({ lines: size.lines, files: size.files.length })}, and the limit is ${smallAmount(limit)}`
 }
 
@@ -211,9 +218,9 @@ export function smallTotal(commits) {
 
 /** The problem of a lane whose commits without a task are too large together, as a message, or null. */
 export function smallLaneProblem(commits, config) {
-  const limit = config.small ?? SMALL_LIMIT
+  const limit = smallLimit(config)
   const total = smallTotal(commits)
-  if (commits.length < 2 || (total.lines <= limit.lines && total.files <= limit.files)) return null
+  if (commits.length < 2 || smallWithin(limit, total.lines, total.files)) return null
   const shown = commits.slice(-SMALL_SHOWN).map(({ short, subject }) => (short === '' ? 'this one' : `${short} "${subject}"`)).join(', ')
   return `the ${commits.length} commits of this lane that name no task change ${smallAmount(total)} together, and the limit is ${smallAmount(limit)} for a lane (${commits.length > SMALL_SHOWN ? 'the last ones: ' : ''}${shown}). Work of this size needs a task: add one, claim it and name it in the commits from here on`
 }

@@ -1,5 +1,5 @@
 // The configuration, .resaledger.json: read, validated and completed with its defaults.
-// The table of keys is spec 5.2; the presets are spec 7.
+// The table of keys is spec 5.2; the presets and the modes are spec 7.
 import { likelyTypo } from './util.mjs'
 
 export const CONFIG_FILE = '.resaledger.json'
@@ -11,6 +11,7 @@ const LEGACY_CONFIG_FILE = '.agent-ledger.json'
 export const DEFAULTS = Object.freeze({
   dir: 'ledger',
   preset: 'solo',
+  mode: null,
   base: 'main',
   branchPattern: '',
   branchPrefix: '',
@@ -19,14 +20,35 @@ export const DEFAULTS = Object.freeze({
   commitStyle: 'free',
   aiAttribution: 'allow',
   codePaths: Object.freeze([]),
-  small: null,
-  gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]), land: Object.freeze([]) }),
+  gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]), land: Object.freeze([]), max: Object.freeze([]) }),
   phases: Object.freeze([]),
   agent: Object.freeze({ deny: Object.freeze([]), pushNeedsHandoff: false })
 })
 
 /** The largest change that may go without a task, unless `small` sets other numbers (spec 5.9). */
 export const SMALL_LIMIT = Object.freeze({ lines: 40, files: 5 })
+
+/**
+ * The modes, from the least recorded and tested to the most; null is a project that names none. small is the default
+ * of the key "small": null for no change without a task, and lines and files null for no limit.
+ */
+export const MODES = Object.freeze([
+  Object.freeze({ mode: 'light', small: () => ({ lines: null, files: null, paths: [] }) }),
+  Object.freeze({ mode: 'medium', small: () => ({ ...SMALL_LIMIT, paths: [] }) }),
+  Object.freeze({ mode: null, small: () => null }),
+  Object.freeze({ mode: 'max', small: () => null })
+])
+
+/** The default of "small" in a mode. */
+export function modeSmall(mode) {
+  return MODES.find((each) => each.mode === (mode ?? null)).small()
+}
+
+/** The largest change that may go without a task, as { lines, files }; null is no limit. With "Task: maintenance" it holds in every project. */
+export function smallLimit(config) {
+  if (config.small) return config.small
+  return config.mode === 'max' ? { lines: 0, files: 0 } : SMALL_LIMIT
+}
 
 /** The keys each preset decides. `protected` is a function of the base branch. */
 export const PRESETS = Object.freeze({
@@ -38,6 +60,7 @@ const CONFIG_KEYS = [
   'version',
   'dir',
   'preset',
+  'mode',
   'base',
   'protected',
   'requirePushed',
@@ -56,7 +79,7 @@ const CONFIG_KEYS = [
   'agent'
 ]
 const GATE_KEYS = ['run', 'inputs']
-const CONFIG_SECTION_KEYS = { small: ['lines', 'files', 'paths'], gates: ['commit', 'verify', 'land'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
+const CONFIG_SECTION_KEYS = { small: ['lines', 'files', 'paths'], gates: ['commit', 'verify', 'land', 'max'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
 const DENY_RULE_KEYS = ['pattern', 'reason']
 const COMMIT_STYLES = ['free', 'conventional']
 const AI_ATTRIBUTIONS = ['allow', 'forbid']
@@ -236,6 +259,7 @@ export function parseConfig(text) {
   }
 
   const preset = oneOf('preset', Object.keys(PRESETS), DEFAULTS.preset)
+  const mode = oneOf('mode', MODES.map((each) => each.mode).filter((name) => name !== null), DEFAULTS.mode)
   const base = string('base', DEFAULTS.base, { nonEmpty: true })
   const fromPreset = PRESETS[preset]
 
@@ -274,8 +298,8 @@ export function parseConfig(text) {
     return null
   })
 
-  // Present, even as {}, it lets a small change go without a task; absent, only the limit of maintenance holds.
-  let small = DEFAULTS.small
+  // Present, even as {}, it lets a small change go without a task; absent, the mode decides, and without a mode only the limit of maintenance holds.
+  let small = modeSmall(mode)
   if ('small' in raw) {
     const smallSection = section('small')
     small = { ...SMALL_LIMIT, paths: [] }
@@ -329,7 +353,7 @@ export function parseConfig(text) {
     })
     return list
   }
-  const gates = { commit: gateList('commit'), verify: gateList('verify'), land: gateList('land') }
+  const gates = { commit: gateList('commit'), verify: gateList('verify'), land: gateList('land'), max: gateList('max') }
 
   // ci.runGates was a choice until 1.0.0-rc.4. true is what always happens now, so it is read past.
   const ciSection = section('ci')
@@ -385,6 +409,7 @@ export function parseConfig(text) {
     version: CONFIG_VERSION,
     dir,
     preset,
+    mode,
     base,
     protected: protectedBranches,
     requirePushed,
@@ -435,6 +460,6 @@ export function loadConfig(read) {
 export function effectiveConfigJson(config) {
   const { branchRegex, agent, gates, phases, unknown, ...rest } = config
   const written = (list) => list.map(({ run, inputs }) => (inputs === null ? run : { run, inputs }))
-  const plain = { ...rest, gates: { commit: written(gates.commit), verify: written(gates.verify), land: written(gates.land) }, phases, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
+  const plain = { ...rest, gates: { commit: written(gates.commit), verify: written(gates.verify), land: written(gates.land), max: written(gates.max) }, phases, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
   return JSON.stringify(plain, null, 2)
 }

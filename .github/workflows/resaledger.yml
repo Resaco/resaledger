@@ -58,6 +58,15 @@ jobs:
           key: resaledger-results-${{ github.sha }}
           restore-keys: resaledger-results-
 
+      # A pull request only compares its numbers of tests with them, in the mode max. No gate rests on them here.
+      - name: Read the numbers of tests of the base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/resaledger-results
+          key: resaledger-results-${{ github.event.pull_request.base.sha }}
+          restore-keys: resaledger-results-
+
       - name: Set up Node
         uses: actions/setup-node@v5
         with:
@@ -69,7 +78,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BEFORE_SHA: ${{ github.event.before || github.event.merge_group.base_sha }}
-          RESALEDGER_RESULTS: ${{ github.event_name == 'push' && format('{0}/resaledger-results', runner.temp) || '' }}
+          RESALEDGER_RESULTS: ${{ github.event_name != 'merge_group' && format('{0}/resaledger-results', runner.temp) || '' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -eu

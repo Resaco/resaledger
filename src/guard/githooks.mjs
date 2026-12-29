@@ -248,12 +248,12 @@ export function githooksCommittedConfig(root, rev) {
 /**
  * The configuration a change is judged by: its own (for dir, the records and the rest), with
  * the rules taken from a committed configuration it cannot change (spec 12): the base, the
- * protected branches, branchPattern and the gates. Without rules, its own hold.
+ * protected branches, branchPattern, the mode, small and the gates. Without rules, its own hold.
  */
 export function githooksWithRules(config, rules) {
   if (!rules) return config
-  const { base, branchPattern, branchRegex, gates, small } = rules
-  return { ...config, base, protected: rules.protected, branchPattern, branchRegex, gates, small }
+  const { base, branchPattern, branchRegex, gates, mode, small } = rules
+  return { ...config, base, protected: rules.protected, branchPattern, branchRegex, gates, mode, small }
 }
 
 /**
@@ -557,7 +557,7 @@ export function commitMsg(file) {
   }
   problems.push(
     ...checkCommit(commit, {
-      config: { ...config, small: rules.small },
+      config: { ...config, mode: rules.mode, small: rules.small },
       lane: currentLane(),
       skipGitHubMerges: false,
       task: (id) => githooksTaskIn(reader, config.dir, id),

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { adoptionStart } from './adoption.mjs'
 import { CONFIG_FILE, loadConfig } from './config.mjs'
 import { enforcementCheck } from './enforcement.mjs'
-import { runGates, verifyGates } from './gates.mjs'
+import { gatesFewerTests, runGates, verifyGates } from './gates.mjs'
 import { branchTaskFiles, idCollisions } from './ids.mjs'
 import { allGates, gateKeys } from './inputs.mjs'
 import { mergeReleased, packageReleased, releasedTable } from './managed.mjs'
@@ -16,6 +16,7 @@ import { checkRange, laneBranches, rangeObjects } from './range.mjs'
 import { ciComment, ciErrorMarkdown, ciHost, ciMarkdown, ciShort, ciText, writeSummary } from './report.mjs'
 import { keepResult, readResult } from './results.mjs'
 import { parseTask } from './tasks.mjs'
+import { testChangeProblem } from './testchange.mjs'
 import { fail, repositoryRoot } from './util.mjs'
 import { compareTaskIds } from './work.mjs'
 import { checkWorkspace, loadWorkspace, treeReader } from './workspace.mjs'
@@ -302,12 +303,15 @@ function ciSameGates(root, config, one, other) {
  * - same: { commit, name }, a commit whose own check runs the gates: a gate that reads the same
  *   there does not run again, because this change cannot be what breaks it;
  * - results: a folder of results that only checks of the base branch write;
- * - local: this is a landing in a clone, whose kept results and turns count (verifyGates).
+ * - local: this is a landing in a clone, whose kept results and turns count (verifyGates);
+ * - fresh: with local, no kept result counts, as for the first lane of a landing in the mode max;
+ * - before: { commit, results }, the base and its folder of results, to compare the numbers of tests with.
+ * In the mode max no earlier result counts, so every gate runs. gates.fewer are the gates that ran fewer tests than on the base.
  */
-function ciGatesCheck(root, config, { checkout, same = null, results = null, local = false }) {
+function ciGatesCheck(root, config, { checkout, same = null, results = null, local = false, fresh = false, before = null }) {
   const all = allGates(config)
   const result = { name: 'gates', ok: true, problems: [], counts: { gates: all.length }, note: checkout.note ?? null }
-  const gates = { mode: 'none', ranOn: null, passed: [], kept: [], failure: null }
+  const gates = { mode: 'none', ranOn: null, passed: [], kept: [], failure: null, fewer: [] }
   if (all.length === 0) return { check: { ...result, skipped: true, note: 'no gates are configured' }, gates }
   const refuse = (message) => {
     result.ok = false
@@ -321,18 +325,26 @@ function ciGatesCheck(root, config, { checkout, same = null, results = null, loc
     refuse(`the gates did not run: ${checkout.problem}, so they would judge other code. Check out the head before running ci`)
     return { check: result, gates }
   }
+  // Read before the gates run the change's own code, and only the numbers: they can fail a change, never let one through.
+  const numbers = new Map()
+  if (before?.results) {
+    const keys = gateKeys(root, { kind: 'commit', rev: before.commit }, all, ciTreeConfig(root, before.commit, config))
+    for (const { gate, key } of keys) numbers.set(gate.run, readResult(before.results, key)?.tests ?? null)
+  }
   let outcome
   if (local) {
-    outcome = verifyGates(root, config, all, { env: ciGatesEnv(process.env) })
+    outcome = verifyGates(root, config, all, { env: ciGatesEnv(process.env), force: fresh })
+    if (outcome.ok) gates.fewer = gatesFewerTests(root, config, all)
     if (outcome.problem !== null) refuse(`the gates did not run: ${outcome.problem}`)
     gates.kept = outcome.kept.map(({ run }) => ({ command: run, why: 'passed on the same content' }))
   } else {
     const keep = (gate, why) => gates.kept.push({ command: gate.run, why })
-    const unchanged = same === null ? [] : ciSameGates(root, config, same.commit, gates.ranOn)
+    const max = config.mode === 'max'
+    const unchanged = same === null || max ? [] : ciSameGates(root, config, same.commit, gates.ranOn)
     const keys = results === null ? new Map() : new Map(gateKeys(root, { kind: 'commit', rev: gates.ranOn }, all, config).map(({ gate, key }) => [gate, key]))
     const todo = all.filter((gate) => {
       if (unchanged.includes(gate)) keep(gate, `reads the same as ${same.name} at ${ciShort(same.commit)}, which its own check tests`)
-      else if (keys.has(gate) && readResult(results, keys.get(gate)) !== null) keep(gate, 'passed on the same content')
+      else if (!max && keys.has(gate) && readResult(results, keys.get(gate)) !== null) keep(gate, 'passed on the same content')
       else return true
       return false
     })
@@ -346,6 +358,10 @@ function ciGatesCheck(root, config, { checkout, same = null, results = null, loc
     })
   }
   gates.passed = outcome.passed
+  for (const { command, tests } of local ? [] : gates.passed) {
+    const was = numbers.get(command) ?? null
+    if (tests !== null && was !== null && tests.passed < was.passed) gates.fewer.push({ command, tests: tests.passed, before: was.passed })
+  }
   if (outcome.failure) {
     const { command, status } = outcome.failure
     gates.failure = { command, status }
@@ -430,14 +446,22 @@ function ciPullRequest(root, options) {
   // On GitHub, the push to the base runs the gates there, so a gate this change does not touch
   // rests. No push runs them on any other branch, so a pull request into one runs them all.
   const same = options.source === 'github' && !rules.adds && options.baseRef === config.base ? { commit: base, name: config.base } : null
-  const { check, gates } = ciGatesCheck(root, configAt(head), { checkout, same, local: options.local })
+  const { check, gates } = ciGatesCheck(root, configAt(head), { checkout, same, local: options.local, fresh: options.fresh, before: { commit: base, results: options.results ?? null } })
   checks.push(check)
+
+  // The mode max also asks for tests: a changed test file, and no fewer tests than on the base.
+  const max = config.mode === 'max' && !rules.adds && !release
+  if (max) {
+    const problem = testChangeProblem(root, configAt(head), { from: mergeBase, to: head, tasks: [...headTasks.values()].map(({ task }) => task), released: options.released ?? releasedTable() })
+    checks.push({ name: 'tests', ok: problem === null, problems: problem === null ? [] : [problem], counts: {}, note: null })
+  }
+  const more = max ? gates.fewer.map(({ command, tests, before }) => ({ id: 'tests', what: `${JSON.stringify(command)} ran ${tests} tests, and ${config.base} has ${before}` })) : []
 
   // The pull request's own changes start at the merge base; a merge base from before the base
   // added ResaLedger has no configuration, so the base stands in for it.
   const mergeBaseConfig = loadConfig(treeReader({ kind: 'commit', rev: mergeBase, root })).config
   const from = mergeBaseConfig ? mergeBase : base
-  const enforcement = enforcementCheck(root, { from, mergeBase, head, adds: rules.adds, released: options.released ?? releasedTable() })
+  const enforcement = enforcementCheck(root, { from, mergeBase, head, adds: rules.adds, more, released: options.released ?? releasedTable() })
   checks.push(enforcement.check)
   return { base, mergeBase, rules, checks, moved, gates, enforcement: enforcement.changes }
 }
@@ -561,11 +585,11 @@ export function ciResult(options) {
   }
 }
 
-const CI_USAGE = 'use --base <rev> --head <rev> [--lane <branch>], --release <folder>, --only-base-pushes and --local'
+const CI_USAGE = 'use --base <rev> --head <rev> [--lane <branch>], --release <folder>, --only-base-pushes, --local and --fresh'
 
 /** The flags of ci: { base, head, lane, release, onlyBasePushes }; throws on an unknown one. */
 function ciFlags(args) {
-  const flags = { onlyBasePushes: false, local: false }
+  const flags = { onlyBasePushes: false, local: false, fresh: false }
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     if (arg === '--only-base-pushes') {
@@ -574,6 +598,10 @@ function ciFlags(args) {
     }
     if (arg === '--local') {
       flags.local = true
+      continue
+    }
+    if (arg === '--fresh') {
+      flags.fresh = true
       continue
     }
     if (!['--base', '--head', '--lane', '--release'].includes(arg)) throw new CiError(`unknown option "${arg}" for ci; ${CI_USAGE}`)
@@ -591,13 +619,14 @@ function ciFlags(args) {
  * check a push of the commits from --base to --head. --release and --only-base-pushes apply to both.
  */
 export function ciOptions(args, env = process.env) {
-  const { base, head, lane, release = null, onlyBasePushes, local } = ciFlags(args)
+  const { base, head, lane, release = null, onlyBasePushes, local, fresh } = ciFlags(args)
   // The folder with the results of the base branch's own checks, which the workflow brings back.
   const extra = { release, onlyBasePushes, results: env.RESALEDGER_RESULTS || null }
   if (local && !(base && head && lane)) throw new CiError('--local is for the check of a landing: it needs --base, --head and --lane')
+  if (fresh && !local) throw new CiError('--fresh is for the check of a landing: it needs --local')
   if (base || head || lane) {
     if (!base || !head) throw new CiError('ci needs both --base <rev> and --head <rev>, and --lane <branch> for a pull request')
-    if (lane) return { event: 'pull_request', source: 'flags', base, head, lane, fork: false, number: null, local, ...extra }
+    if (lane) return { event: 'pull_request', source: 'flags', base, head, lane, fork: false, number: null, local, fresh, ...extra }
     return { event: 'push', source: 'flags', before: base, after: head, ref: null, ...extra }
   }
 
@@ -636,7 +665,7 @@ export function ciOptions(args, env = process.env) {
 }
 
 /**
- * ci [--base <rev> --head <rev> [--lane <branch>]] [--release <folder>] [--only-base-pushes] [--local]:
+ * ci [--base <rev> --head <rev> [--lane <branch>]] [--release <folder>] [--only-base-pushes] [--local [--fresh]]:
  * runs the CI check and prints it; writes the job summary when GITHUB_STEP_SUMMARY is set, also
  * when the check fails or cannot run; comments on the pull request when it can; exits 1 when a
  * check fails.

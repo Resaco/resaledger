@@ -87,9 +87,15 @@ export function runGates(gates, options = {}) {
   return { passed, failure: null }
 }
 
-/** The gates a branch must pass: the commit and verify gates, and on the base branch the land gates too. */
+/** The gates verify runs on a branch: the commit and verify gates, on the base branch and in the mode max the land gates too, and on the base branch in the mode max the max gates. */
 export function gatesFor(config, branch) {
-  return branch === config.base ? allGates(config) : [...config.gates.commit, ...config.gates.verify]
+  if (branch === config.base) return allGates(config)
+  return [...config.gates.commit, ...config.gates.verify, ...(config.mode === 'max' ? config.gates.land : [])]
+}
+
+/** The gates that must have passed on a branch for finish and handoff: none on a lane in the mode light, where they run when it lands. */
+export function requiredGates(config, branch) {
+  return config.mode === 'light' && branch !== config.base ? [] : gatesFor(config, branch)
 }
 
 /** The branch the working tree is on, or null. */
@@ -204,6 +210,17 @@ function gatesBaseTests(root, config, gates) {
 }
 
 /**
+ * The gates that ran fewer tests on what HEAD holds than on the base, as [{ command, tests, before }],
+ * from the results in this clone. A gate without a number on either says nothing.
+ */
+export function gatesFewerTests(root, config, gates) {
+  const base = gatesBaseTests(root, config, gates)
+  return gateResults(root, 'HEAD', config, gates)
+    .filter(({ gate, result }) => result?.tests && base.has(gate.run) && result.tests.passed < base.get(gate.run).passed)
+    .map(({ gate, result }) => ({ command: gate.run, tests: result.tests.passed, before: base.get(gate.run).passed }))
+}
+
+/**
  * Runs those of the given gates that have no result yet for what HEAD holds, or all of them with
  * force, and keeps each pass; a gate that fails loses its earlier result. A pass counts only when
  * the files the gates read are the committed ones both before and after it. With staged, the gates
@@ -262,12 +279,21 @@ export function verifyGates(root, config, gates, { force = false, env, staged = 
   }
 }
 
-/** verify [--force]: runs the gates that have no result yet on the committed code; --force runs them all. */
+/**
+ * verify [--force] [--mode max]: runs the gates that have no result yet on the committed code; --force
+ * runs them all, and --mode max every gate the project has, gates.max too, as the mode max does before the base.
+ */
 export function verifyCommand(args = []) {
   let force = false
-  for (const arg of args) {
-    if (arg === '--force') force = true
-    else fail(`unknown option "${arg}" for verify; use --force`)
+  let max = false
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === '--force') force = true
+    else if (args[index] === '--mode') {
+      if (args[index + 1] !== 'max') fail('--mode takes "max", which runs every gate; the project\'s own mode is the key "mode" in .resaledger.json')
+      max = true
+      force = true
+      index += 1
+    } else fail(`unknown option "${args[index]}" for verify; use --force or --mode max`)
   }
   let root
   try {
@@ -275,8 +301,9 @@ export function verifyCommand(args = []) {
   } catch {
     fail('not inside a git repository')
   }
-  const config = gatesLoadConfig(root)
-  const gates = gatesFor(config, gatesBranch(root))
+  const own = gatesLoadConfig(root)
+  const config = max ? { ...own, mode: 'max' } : own
+  const gates = max ? allGates(config) : gatesFor(config, gatesBranch(root))
   if (gates.length === 0) {
     const land = config.gates.land.length > 0 ? ` on this branch; the land gates run when it lands on ${config.base}` : ''
     console.log(land === '' ? 'No gates are configured in .resaledger.json, so there is nothing to verify.' : `There is nothing to verify${land}.`)
@@ -320,4 +347,6 @@ export function gatesCommand() {
   print('Commit gates (pre-commit runs them on every commit that changes what they read):', config.gates.commit)
   print('Verify gates ("verify" runs them after the commit gates):', config.gates.verify)
   print(`Land gates (CI and "land" run them on the merged result, and "verify" on ${config.base}):`, config.gates.land)
+  if (config.gates.max.length > 0) print(config.mode === 'max' ? `Max gates (CI, "land" and "verify" on ${config.base} run them last):` : 'Max gates (only "verify --mode max" runs them in this project):', config.gates.max)
+  if (config.mode === 'light') console.log(`\nThe mode is light: on a lane, "verify" runs gates only when you ask, and all of them run before ${config.base}.`)
 }

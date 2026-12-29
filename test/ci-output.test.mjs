@@ -540,13 +540,16 @@ describe('the workflow template', () => {
       'cancel-in-progress': "${{ github.event_name == 'pull_request' }}"
     })
     const uses = job.steps.filter((step) => step.uses).map((step) => step.uses)
-    assert.deepEqual(uses, ['actions/checkout@v5', 'actions/cache@v5', 'actions/setup-node@v5'])
+    assert.deepEqual(uses, ['actions/checkout@v5', 'actions/cache@v5', 'actions/cache/restore@v5', 'actions/setup-node@v5'])
   })
 
-  test('keeps the results of the base branch out of reach of a pull request', () => {
-    const cache = job.steps.find((step) => String(step.uses).startsWith('actions/cache@'))
-    assert.equal(cache.if, "github.event_name == 'push'")
-    assert.match(job.steps.find((item) => item.run === script).env.RESALEDGER_RESULTS, /^\$\{\{ github\.event_name == 'push' && /)
+  test('lets only a push write the results of the base branch, and a pull request read them', () => {
+    const cache = job.steps.filter((step) => String(step.uses).startsWith('actions/cache@'))
+    assert.deepEqual(cache.map((step) => step.if), ["github.event_name == 'push'"])
+    const restore = job.steps.filter((step) => String(step.uses).startsWith('actions/cache/'))
+    assert.deepEqual(restore.map((step) => [step.uses, step.if]), [['actions/cache/restore@v5', "github.event_name == 'pull_request'"]])
+    // What ci does with them on a pull request is tested in modes.test.mjs: the numbers of tests, and no gate rests.
+    assert.match(job.steps.find((item) => item.run === script).env.RESALEDGER_RESULTS, /^\$\{\{ github\.event_name != 'merge_group' && /)
   })
 
   test('holds no workspace folder name, so one hash serves every repository', () => {

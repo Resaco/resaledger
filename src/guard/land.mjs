@@ -114,9 +114,12 @@ function landTogether(root, config, lanes) {
     }
     const tested = landCommit(worktree, 'HEAD')
     const judge = join(folder, 'records.mjs')
-    writeFileSync(judge, landJudge(root, config))
+    const text = landJudge(root, config)
+    writeFileSync(judge, text)
+    // In the mode max every landing runs every gate from scratch, once for all its lanes.
+    const fresh = config.mode === 'max' && text.includes("'--fresh'")
     for (const lane of lanes) {
-      const args = ['ci', '--local', '--base', before, '--head', landCommit(root, `refs/heads/${lane}`), '--lane', lane]
+      const args = ['ci', '--local', '--base', before, '--head', landCommit(root, `refs/heads/${lane}`), '--lane', lane, ...(fresh && lane === lanes[0] ? ['--fresh'] : [])]
       const result = spawnSync(process.execPath, [judge, ...args], { cwd: worktree, stdio: ['ignore', 'inherit', 'inherit'] })
       // Ended by a signal: an interrupt, which says nothing about the lane.
       if (result.signal !== null) return LAND_STOPPED

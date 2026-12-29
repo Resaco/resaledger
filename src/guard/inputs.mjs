@@ -45,15 +45,16 @@ export function isSharedInput(path) {
   return INPUTS_SHARED.test(path)
 }
 
-/** Every gate of a configuration: the commit gates, the verify gates and the land gates. */
+/** Every gate of a configuration: the commit gates, the verify gates and the land gates, and in the mode max the max gates. */
 export function allGates(config) {
-  return [...config.gates.commit, ...config.gates.verify, ...config.gates.land]
+  return [...config.gates.commit, ...config.gates.verify, ...config.gates.land, ...(config.mode === 'max' ? config.gates.max : [])]
 }
 
 /**
  * Which gates of a configuration read a path, as a function (path, gate) → boolean. A gate
  * without inputs reads all code. A gate with inputs reads what they match, the shared files and
  * every code file that no gate of the configuration declares: nobody said who reads it, so all do.
+ * In the mode max every gate reads all code, besides what its inputs match.
  */
 export function gateReaders(config) {
   const declared = allGates(config).flatMap(({ inputs }) => inputs ?? [])
@@ -61,7 +62,7 @@ export function gateReaders(config) {
     if (gate.inputs === null) return isCode(path, config)
     if (matchesInputs(path, gate.inputs)) return true
     if (!isCode(path, config)) return false
-    return isSharedInput(path) || !matchesInputs(path, declared)
+    return config.mode === 'max' || isSharedInput(path) || !matchesInputs(path, declared)
   }
 }
 

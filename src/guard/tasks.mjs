@@ -7,7 +7,7 @@ export const TASK_ID = /^[A-Z]{1,4}\d+(\.\d+)*$/
 export const TASK_STATUSES = ['todo', 'doing', 'blocked', 'done', 'dropped']
 
 /** The field names spec 5.3 defines, spelled as they are written. */
-export const TASK_FIELDS = ['Status', 'Lane', 'Depends on', 'Plan', 'Evidence', 'Waiting for', 'Reason', 'Issue', 'Taken over from']
+export const TASK_FIELDS = ['Status', 'Lane', 'Depends on', 'Plan', 'Evidence', 'Waiting for', 'Reason', 'Issue', 'No tests', 'Taken over from']
 
 // The path of a stamp, which rc.4 and older committed: <dir>/verified/<16 hex digits>.json.
 const TASK_STAMP_PATH = /(^|\/)verified\/[0-9a-f]{16}\.json$/
@@ -219,8 +219,11 @@ export function validateTask(task, context) {
 
   // Evidence.
   const evidenceText = task.evidence ? [task.evidence.value, ...task.evidence.items].filter((part) => !isEmptyValue(part)).join('\n') : ''
+  const light = context.config.mode === 'light'
   if (task.status === 'done' && evidenceText === '') {
-    if (task.evidence) {
+    if (light) {
+      // A light project says in its commits what was done; its gates run when the work lands.
+    } else if (task.evidence) {
       const placeholder = task.evidence.value.trim()
       const how = placeholder === '' ? 'write after "- Evidence:"' : `replace "${placeholder}" after "- Evidence:" with`
       report(task.evidence.line, `a done task needs evidence: ${how} a command in backticks, a link or a URL, such as "\`npm test\`: 14 of 14"`)
@@ -265,7 +268,7 @@ export function validateTask(task, context) {
       }
     }
   }
-  if (task.status === 'doing') {
+  if (task.status === 'doing' && !light) {
     const own = task.sections.plan
     const ownContent = own !== null && taskHasContent(own.body.split('\n'))
     if (!planContent && !ownContent) {

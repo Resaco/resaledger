@@ -39,7 +39,8 @@ test('a minimal solo configuration gets every default', () => {
   assert.equal(config.commitStyle, 'free')
   assert.equal(config.aiAttribution, 'allow')
   assert.deepEqual(config.codePaths, [])
-  assert.deepEqual(config.gates, { commit: [], verify: [], land: [] })
+  assert.deepEqual(config.gates, { commit: [], verify: [], land: [], max: [] })
+  assert.equal(config.mode, null)
   assert.equal(config.small, null)
   assert.deepEqual(config.phases, [])
   assert.deepEqual(config.agent, { deny: [], pushNeedsHandoff: false })
@@ -87,7 +88,8 @@ test('every key can be set', () => {
     commitStyle: 'conventional',
     aiAttribution: 'forbid',
     codePaths: ['scripts', 'tools'],
-    gates: { commit: ['npm run lint'], verify: ['npm test', 'npm run build'], land: [{ run: 'npm run e2e', inputs: ['src/**'] }] },
+    gates: { commit: ['npm run lint'], verify: ['npm test', 'npm run build'], land: [{ run: 'npm run e2e', inputs: ['src/**'] }], max: ['npm run load'] },
+    mode: 'max',
     small: { lines: 20, paths: ['src/generated/**'] },
     ci: { runGates: true },
     phases: ['S', 'API'],
@@ -104,7 +106,8 @@ test('every key can be set', () => {
   assert.equal(config.aiAttribution, 'forbid')
   assert.deepEqual(config.codePaths, ['scripts', 'tools'])
   const gate = (run) => ({ run, inputs: null })
-  assert.deepEqual(config.gates, { commit: [gate('npm run lint')], verify: [gate('npm test'), gate('npm run build')], land: [{ run: 'npm run e2e', inputs: ['src/**'] }] })
+  assert.deepEqual(config.gates, { commit: [gate('npm run lint')], verify: [gate('npm test'), gate('npm run build')], land: [{ run: 'npm run e2e', inputs: ['src/**'] }], max: [gate('npm run load')] })
+  assert.equal(config.mode, 'max')
   assert.deepEqual(config.small, { lines: 20, files: 5, paths: ['src/generated/**'] })
   assert.deepEqual(config.phases, ['S', 'API'])
   assert.equal(config.agent.deny.length, 2)
@@ -122,6 +125,7 @@ test('the effective JSON has every key and no compiled regular expressions', () 
     'version',
     'dir',
     'preset',
+    'mode',
     'base',
     'protected',
     'requirePushed',
@@ -138,6 +142,14 @@ test('the effective JSON has every key and no compiled regular expressions', () 
     'phases',
     'agent'
   ])
+})
+
+test('the mode sets what may go without a task, and the key small wins over it', () => {
+  assert.deepEqual(valid({ version: 2, mode: 'light' }).small, { lines: null, files: null, paths: [] })
+  assert.deepEqual(valid({ version: 2, mode: 'medium' }).small, { lines: 40, files: 5, paths: [] })
+  assert.equal(valid({ version: 2, mode: 'max' }).small, null)
+  assert.deepEqual(valid({ version: 2, mode: 'light', small: { lines: 200 } }).small, { lines: 200, files: 5, paths: [] })
+  assert.match(invalid({ version: 2, mode: 'heavy' }).message, /"mode" must be one of "light", "medium", "max", not "heavy"/)
 })
 
 test('invalid JSON names the line', () => {
@@ -342,7 +354,7 @@ test('the config command prints the effective JSON, and fails on an invalid file
   const json = JSON.parse(printed.out)
   assert.equal(json.preset, 'team')
   assert.deepEqual(json.protected, ['main'])
-  assert.deepEqual(json.gates, { commit: [], verify: ['npm test'], land: [] })
+  assert.deepEqual(json.gates, { commit: [], verify: ['npm test'], land: [], max: [] })
   assert.equal(json.wip, 3)
 
   r.write(CONFIG_FILE, '{\n  "version": 2,\n  "dir": "../outside"\n}\n')

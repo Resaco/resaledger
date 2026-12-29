@@ -6,14 +6,16 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { adoptionCommit, adoptionStart } from './adoption.mjs'
 import { loadConfig } from './config.mjs'
-import { gatesFor, gatesPassed, verifyGates } from './gates.mjs'
+import { gatesPassed, requiredGates, verifyGates } from './gates.mjs'
 import { hooksActive } from './githooks.mjs'
+import { allGates } from './inputs.mjs'
 import { currentLane, localLanes } from './lanes.mjs'
 import { takenTasks } from './ownership.mjs'
 import { checkRange, readCommits, taskTrailers } from './range.mjs'
 import { smallLaneStart } from './small.mjs'
 import { readmeMarkerProblems } from './records.mjs'
 import { sharedFolder, writeWhole } from './results.mjs'
+import { testChangeProblem } from './testchange.mjs'
 import { fail, repositoryRoot } from './util.mjs'
 import { checkWorkspace, isCode, loadWorkspace, treeReader } from './workspace.mjs'
 
@@ -218,6 +220,9 @@ export function handoffProblems(context) {
   const range = handoffUnpushedRange(root, config, lane)
   problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root, laneStart: smallLaneStart(root, config, lane, 'HEAD') }))
 
+  const untested = testChangeProblem(root, config, { from: range.from, to: 'HEAD', tasks: workspace.tasks })
+  if (untested !== null) problems.push(untested)
+
   if (config.requirePushed && lane !== null) problems.push(...handoffPushProblems(root, lane))
   const gates = handoffGates(config, lane)
   if (!context.skipGates && gates.length > 0 && !gatesPassed(root, 'HEAD', config, gates)) {
@@ -228,10 +233,10 @@ export function handoffProblems(context) {
 
 /**
  * The gates a lane must have passed to be handed over: none when only commit gates are
- * configured, since pre-commit ran them.
+ * configured, since pre-commit ran them, and none on a lane in the mode light.
  */
 function handoffGates(config, lane) {
-  const gates = gatesFor(config, lane)
+  const gates = requiredGates(config, lane)
   return gates.length > config.gates.commit.length ? gates : []
 }
 
@@ -281,7 +286,8 @@ export function handoffCommand(args = []) {
     writeWhole(handoffMark(root, lane), `${handoffCommit(root, 'HEAD')}\n`)
   }
   const parts = ['records valid']
-  parts.push(gates.length > 0 ? 'the gates passed on this code' : 'no verify gates to pass')
+  const later = config.mode === 'light' && lane !== config.base && allGates(config).length > config.gates.commit.length
+  parts.push(gates.length > 0 ? 'the gates passed on this code' : later ? `the gates run when this lands on ${config.base}` : 'no verify gates to pass')
   if (lane === null) parts.push('detached HEAD, so no lane checks')
   else {
     parts.push('every task in progress has a current handoff note')

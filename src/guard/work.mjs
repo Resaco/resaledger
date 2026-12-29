@@ -4,7 +4,7 @@
 // what to type next. It fetches only with --fetch.
 import { spawnSync } from 'node:child_process'
 import { loadConfig } from './config.mjs'
-import { gatesFor, gatesPassed } from './gates.mjs'
+import { gatesFor, gatesPassed, requiredGates } from './gates.mjs'
 import { activateHooks, hooksActive } from './githooks.mjs'
 import { laneAtWork, laneLife, lifeText } from './lease.mjs'
 import { currentLane, defaultRemote, localBranches, localLanes, remoteLanes } from './lanes.mjs'
@@ -143,12 +143,13 @@ function workSummary(task) {
 
 /**
  * Whether the gates passed on the code at HEAD: 'verified' when each has a result for it in this
- * clone, 'unverified' when not, 'no-gates' or 'no-commits' when there is nothing to check.
+ * clone, 'unverified' when not, 'at-landing' on a lane in the mode light, 'no-gates' or 'no-commits'
+ * when there is nothing to check.
  */
 function workVerification(config, root, lane) {
-  const wanted = gatesFor(config, lane)
+  const wanted = requiredGates(config, lane)
   const gates = wanted.length
-  if (gates === 0) return { state: 'no-gates', gates }
+  if (gates === 0) return { state: gatesFor(config, lane).length > 0 ? 'at-landing' : 'no-gates', gates }
   try {
     return { state: gatesPassed(root, 'HEAD', config, wanted) ? 'verified' : 'unverified', gates }
   } catch {
@@ -257,7 +258,7 @@ function workText(state) {
   }
   const line = (task, extra) => `  ${task.id}  ${task.title}${extra ? ` — ${extra}` : ''}`
 
-  const verified = { verified: ' · verified', unverified: ' · not verified', 'no-commits': '', 'no-gates': '' }[state.verification.state]
+  const verified = { verified: ' · verified', unverified: ' · not verified', 'at-landing': ' · tested when it lands', 'no-commits': '', 'no-gates': '' }[state.verification.state]
   out.push(`ResaLedger · lane ${state.lane ?? '(detached HEAD)'} · ${state.preset} · hooks ${state.hooks.active ? 'on' : 'off'}${verified}`)
   if (state.goal) out.push(`Goal: ${state.goal}`)
 

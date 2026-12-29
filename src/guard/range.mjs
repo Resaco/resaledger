@@ -462,7 +462,8 @@ export function checkCommit(commit, context) {
       if (large !== null) problem(`is "Task: maintenance", but ${large}. Give it a task: add one, claim it and name it in a "Task: <id>" line`)
     } else if (!config.small || size === null) {
       problem(
-        'changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change'
+        config.mode === 'max' ? 'changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to; in the mode "max" every code change needs one'
+        : 'changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change'
       )
     } else if (large !== null) problem(`names no task and is not small: ${large}. Add a trailer line "Task: <id>" to the message body for the task it belongs to`)
     return problems

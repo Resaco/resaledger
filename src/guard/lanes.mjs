@@ -7,7 +7,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { gatesFor, gatesPassed } from './gates.mjs'
+import { gatesPassed, requiredGates } from './gates.mjs'
 import { parseTask } from './tasks.mjs'
 import { git, repositoryRoot } from './util.mjs'
 
@@ -355,7 +355,7 @@ export function remoteLanes(options) {
 
   // Verification only for lanes that change a task: it costs a tree listing per head.
   const holding = lanes.filter((lane) => lane.tasks.length > 0)
-  const gates = gatesFor(config, null)
+  const gates = requiredGates(config, null)
   if (gates.length === 0) for (const lane of holding) lane.verification = 'no-gates'
   else {
     const verified = new Map([...new Set(holding.map((lane) => lane.commit))].map((commit) => [commit, gatesPassed(root, commit, config, gates)]))
