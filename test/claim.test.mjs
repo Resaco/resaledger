@@ -155,7 +155,8 @@ test('refuses a bad id, an unknown id, a done task, a dropped task and a detache
     [['S2'], /S2 is done, so there is nothing to claim/],
     [['S3'], /S3 is dropped, so there is nothing to claim/],
     [['S1', '--bogus'], /unknown option "--bogus"/],
-    [['S1', '--branch'], /--branch needs a value/]
+    [['S1', '--branch'], /--branch needs a value/],
+    [['S1', 'S9'], /claim takes one task id, not "S1" and "S9"/]
   ]
   for (const [args, pattern] of cases) {
     const result = claim(r, ...args)
@@ -191,6 +192,46 @@ test('refuses a task with no plan, or a plan that is a proposal, and changes not
   r.write('ledger/plan/S-shop.md', '# Shop\n\nStatus: approved\n\n## S2 Two\n\nBuild it.\n')
   const approved = claim(r, 'S2')
   assert.equal(approved.status, 0, approved.out)
+})
+
+test('refuses a task file that cannot be read, and a new branch whose name breaks branchPattern', () => {
+  const r = workspace({ config: { branchPattern: '^(main|feat/.+)$' }, tasks: [['S1', 'One'], ['S2', 'Two']] })
+  const unnamed = claim(r, 'S1', '--branch', 'wip')
+  assert.equal(unnamed.status, 1, unnamed.out)
+  assert.match(unnamed.out, /the branch name "wip" does not match branchPattern "\^\(main\|feat\/\.\+\)\$"/)
+  assert.equal(git(r, 'branch', '--list', 'wip'), '')
+  r.write('ledger/tasks/S2.md', '# S2 Two\n\n## Plan\n\nDo the thing.\n')
+  const unreadable = claim(r, 'S2')
+  assert.equal(unreadable.status, 1, unreadable.out)
+  assert.match(unreadable.out, /ledger\/tasks\/S2\.md cannot be read as a task:/)
+})
+
+test('refuses a new lane whose branch name is already on the remote', () => {
+  const r = pushedWorkspace({ config: { branchPrefix: 'feat/' }, tasks: [['S1', 'One']] })
+  const c = cloneOf(r, 'clone')
+  git(c, 'push', '-q', '--no-verify', 'origin', 'main:refs/heads/feat/taken')
+  git(r, 'fetch', '-q')
+  const result = claim(r, 'S1', '--branch', 'feat/taken')
+  assert.equal(result.status, 1, result.out)
+  assert.match(result.out, /a branch named "feat\/taken" is already pushed to origin/)
+  assert.equal(git(r, 'branch', '--show-current'), 'main')
+  assert.equal(git(r, 'status', '--porcelain'), '')
+})
+
+test("git's own refusals are passed on: a branch it cannot create, and a file it cannot stage", () => {
+  const r = pushedWorkspace({ tasks: [['S1', 'One'], ['S2', 'Two']] })
+  // A branch named feat leaves no room for feat/one.
+  git(r, 'branch', 'feat')
+  const branched = claim(r, 'S1', '--branch', 'feat/one')
+  assert.equal(branched.status, 1, branched.out)
+  assert.match(branched.out, /could not create the branch feat\/one: /)
+  assert.equal(git(r, 'branch', '--show-current'), 'main')
+  assert.equal(git(r, 'status', '--porcelain'), '')
+
+  r.write('.git/index.lock', '')
+  const staged = claim(r, 'S2', '--push')
+  assert.equal(staged.status, 1, staged.out)
+  assert.match(staged.out, /could not stage ledger\/tasks\/S2\.md: /)
 })
 
 test('refuses past the WIP limit of the lane', () => {

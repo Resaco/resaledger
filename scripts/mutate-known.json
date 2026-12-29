@@ -1,1 +1,4 @@
-{}
+{
+  "changes.mjs: if (log.status !== 0) fail('cannot read the history of the task files from git')": "git log over commits that were just resolved fails only in a damaged repository",
+  "claim.mjs: if (counted.status !== 0) claimRefuse(`could not compare the lanes: ${claimGitReason(counted)}`)": "git rev-list over refs that were just resolved fails only in a damaged repository"
+}

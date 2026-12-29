@@ -238,6 +238,42 @@ describe('land', () => {
     assert.match(other.out, /main names "trunk" as its base branch, and this folder "main"/)
   })
 
+  test('ci --local refuses to judge files that are not committed', () => {
+    const gate = counter()
+    const r = project(pricesGate(gate.file))
+    const one = lane(r, 'one', { 'src/b.txt': 'def:b\n' })
+    const args = ['ci', '--local', '--base', head(r), '--head', head(one), '--lane', 'one']
+    one.write('src/b.txt', 'def:c\n')
+    const dirty = one.node(GUARD, ...args)
+    assert.equal(dirty.status, 1, dirty.out)
+    assert.match(dirty.out, /the gates did not run: .*src\/b\.txt/)
+    assert.equal(gate.runs(), 0)
+    one.write('src/b.txt', 'def:b\n')
+    ok(one.node(GUARD, ...args))
+  })
+
+  test('an interrupt lands nothing, and no lane is blamed or tried again', { skip: process.platform === 'win32' && 'no process groups' }, async () => {
+    const file = join(temporary(), 'runs')
+    // The first run lasts until the interrupt; a later one would pass at once.
+    const r = project(`node -e "const fs = require('fs'); fs.appendFileSync(process.argv[1], 'x'); if (fs.readFileSync(process.argv[1], 'utf8') === 'x') setTimeout(() => {}, 60000)" "${file}"`)
+    const one = lane(r, 'one', { 'src/b.txt': 'def:b\n' })
+    const two = lane(r, 'two', { 'src/c.txt': 'def:c\n' })
+    const main = head(r)
+    const child = spawn(process.execPath, [GUARD, 'land', 'one', 'two'], { cwd: r.root, env: ENV, detached: true })
+    let out = ''
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (text) => { out += text })
+    const closed = new Promise((resolve) => child.on('close', resolve))
+    while (!existsSync(file)) await new Promise((resolve) => setTimeout(resolve, 20))
+    // As Ctrl+C in a terminal does: to the whole group.
+    process.kill(-child.pid, 'SIGINT')
+    assert.equal(await closed, 1, out)
+    assert.match(out, /✖ stopped before the gates had finished: what they were testing did not land/)
+    assert.doesNotMatch(out, /did not pass|one at a time/)
+    assert.equal(readFileSync(file, 'utf8'), 'x')
+    assert.equal(head(r), main)
+    assert.deepEqual([branch(one), branch(two)], ['one', 'two'])
+  })
+
   test('landings take turns', async () => {
     const r = project('node -e "setTimeout(() => {}, 400)"')
     const lanes = ['one', 'two'].map((name) => lane(r, name, { [`src/${name}.txt`]: 'use:a\n' }))
