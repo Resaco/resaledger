@@ -1,4 +1,6 @@
 {
   "changes.mjs: if (log.status !== 0) fail('cannot read the history of the task files from git')": "git log over commits that were just resolved fails only in a damaged repository",
-  "claim.mjs: if (counted.status !== 0) claimRefuse(`could not compare the lanes: ${claimGitReason(counted)}`)": "git rev-list over refs that were just resolved fails only in a damaged repository"
+  "claim.mjs: if (counted.status !== 0) claimRefuse(`could not compare the lanes: ${claimGitReason(counted)}`)": "git rev-list over refs that were just resolved fails only in a damaged repository",
+  "githooks.mjs: if (current === undefined || current.hash !== head) fail('cannot read HEAD, so this commit is not checked')": "HEAD was resolved to a commit a moment before, so git reads it unless the repository is damaged in between",
+  "githooks.mjs: if (result.error) fail(`git lfs pre-push could not run: ${result.error.message}`)": "the same git ran 'git lfs version' a moment before"
 }

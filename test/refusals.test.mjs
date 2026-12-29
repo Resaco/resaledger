@@ -1,7 +1,7 @@
 // What every command refuses before it does anything: a folder that is no repository, a
 // configuration that is not valid, and a repository without a commit.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { PACKAGE, repository, run, temporary } from './helpers.mjs'
 import { describe, test } from './parts.mjs'
@@ -24,7 +24,10 @@ const COMMANDS = [
   ['finish', 'T1'],
   ['handoff'],
   ['land', 'lane-a'],
-  ['hooks']
+  ['hooks'],
+  ['pre-commit'],
+  ['commit-msg', 'MESSAGE'],
+  ['pre-push']
 ]
 
 describe('outside a git repository', () => {
@@ -39,7 +42,7 @@ describe('outside a git repository', () => {
 })
 
 describe('with a configuration that is not valid', () => {
-  for (const args of COMMANDS.filter(([name]) => name !== 'hooks')) {
+  for (const args of COMMANDS.filter(([name]) => !['hooks', 'commit-msg', 'pre-push'].includes(name))) {
     test(args[0], () => {
       const r = repository()
       r.write('ledger/scripts/records.mjs', readFileSync(GUARD, 'utf8'))
@@ -54,6 +57,74 @@ describe('with a configuration that is not valid', () => {
       assert.doesNotMatch(result.out, /\n +at /, 'a stack trace')
     })
   }
+})
+
+// A hook that cannot look at the change refuses it; letting it through would be the wrong way to fail.
+describe('commit-msg when it cannot check the commit', () => {
+  /** A project with one commit and a staged change; judge() runs commit-msg on it. */
+  function staged() {
+    const r = repository()
+    r.write('ledger/scripts/records.mjs', readFileSync(GUARD, 'utf8'))
+    r.write('ledger/README.md', README)
+    r.write('.resaledger.json', '{ "version": 2 }\n')
+    r.write('src/a.js', 'one\n')
+    assert.equal(r.git('add', '-A').status, 0)
+    assert.equal(r.git('commit', '-q', '-m', 'chore: start').status, 0)
+    r.write('src/a.js', 'two\n')
+    assert.equal(r.git('add', '-A').status, 0)
+    r.write('.git/MESSAGE', 'fix: a\n\nTask: maintenance\n')
+    const judge = (file = '.git/MESSAGE') => r.node('ledger/scripts/records.mjs', 'commit-msg', file)
+    const passes = judge()
+    assert.equal(passes.status, 0, passes.out)
+    const lose = (rev) => {
+      const oid = r.git('rev-parse', rev).out.trim()
+      rmSync(join(r.root, '.git', 'objects', oid.slice(0, 2), oid.slice(2)), { force: true })
+    }
+    return { r, judge, lose }
+  }
+  function refused(result, message) {
+    assert.equal(result.status, 1, result.out)
+    assert.match(result.out, message)
+    assert.doesNotMatch(result.out, /\n +at /, 'a stack trace')
+  }
+
+  test('no message file', () => {
+    refused(staged().judge('.git/NOTHING'), /cannot read the commit message file \.git\/NOTHING/)
+  })
+
+  test('a staged configuration that is not valid', () => {
+    const { r, judge } = staged()
+    r.write('.resaledger.json', '{ "version": 2, "gates": { "verify": "npm test" } }\n')
+    assert.equal(r.git('add', '-A').status, 0)
+    refused(judge(), /This commit is refused\n.*gates\.verify/)
+  })
+
+  test('a MERGE_HEAD that names no commit', () => {
+    const { r, judge } = staged()
+    r.write('.git/MERGE_HEAD', `${'a'.repeat(40)}\n`)
+    refused(judge(), /cannot read MERGE_HEAD, so this merge is not checked/)
+  })
+
+  test('a tree or a file that git has lost', () => {
+    const tree = staged()
+    tree.lose('HEAD^{tree}')
+    refused(tree.judge(), /; the commit is refused/)
+    const file = staged()
+    file.lose('HEAD:src/a.js')
+    refused(file.judge(), /; the commit is refused/)
+  })
+})
+
+test('pre-push refuses a commit whose configuration is not valid', () => {
+  const r = repository()
+  r.write('ledger/scripts/records.mjs', readFileSync(GUARD, 'utf8'))
+  r.write('.resaledger.json', '{ "version": 2, "gates": { "verify": "npm test" } }\n')
+  assert.equal(r.git('add', '-A').status, 0)
+  assert.equal(r.git('commit', '-q', '-m', 'chore: start').status, 0)
+  const line = `refs/heads/lane ${r.git('rev-parse', 'HEAD').out.trim()} refs/heads/lane ${'0'.repeat(40)}\n`
+  const result = run(r.root, process.execPath, ['ledger/scripts/records.mjs', 'pre-push', 'origin', 'url'], line)
+  assert.equal(result.status, 1, result.out)
+  assert.match(result.out, /This push is refused\n +lane: \.resaledger\.json.*gates\.verify/)
 })
 
 describe('before the first commit', () => {
