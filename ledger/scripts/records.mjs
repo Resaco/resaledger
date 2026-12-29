@@ -9356,6 +9356,8 @@ function finishCommand(args = []) {
 // the lanes with the base in a lane's own worktree, has the base's guard judge the result by the
 // base's rules, and moves the base only to what was tested.
 
+// Several lanes may be tried one at a time, so an earlier one can have landed.
+const LAND_STOPPED = 'stopped before the gates had finished: what they were testing did not land'
 const LAND_SHOWN_PATHS = 5
 
 /** Runs git in a folder: { ok, out, error } with both outputs trimmed. */
@@ -9460,6 +9462,8 @@ function landTogether(root, config, lanes) {
     for (const lane of lanes) {
       const args = ['ci', '--local', '--base', before, '--head', landCommit(root, `refs/heads/${lane}`), '--lane', lane]
       const result = spawnSync(process.execPath, [judge, ...args], { cwd: worktree, stdio: ['ignore', 'inherit', 'inherit'] })
+      // Ended by a signal: an interrupt, which says nothing about the lane.
+      if (result.signal !== null) return LAND_STOPPED
       if (result.status !== 0) return `${lane} did not pass on the merged result. Merge ${base} into the lane to see it there, fix it, commit and land again`
     }
     if (landCommit(worktree, 'HEAD') !== tested) return `something committed in ${worktree} while the gates ran, so ${base} was not moved. Run land again`
@@ -9516,12 +9520,13 @@ function landCommand(args = []) {
         return reason
       }
       const reason = ready.length > 0 ? attempt(ready) : null
-      if (reason !== null && ready.length === 1) refused.push(reason)
+      if (reason !== null && (ready.length === 1 || reason === LAND_STOPPED)) refused.push(reason)
       else if (reason !== null) {
         console.log(`! The ${ready.length} lanes do not land together: ${reason}\nTrying them one at a time.`)
         for (const name of ready) {
           const alone = attempt([name])
           if (alone !== null) refused.push(alone)
+          if (alone === LAND_STOPPED) break
         }
       }
     }
