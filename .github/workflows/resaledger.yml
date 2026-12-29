@@ -14,9 +14,10 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels its running check; pushes to a branch are all checked.
+# A new push to a pull request cancels its running check. Every other run is a group of its own,
+# because GitHub drops a waiting run when a newer one joins its group: pushes are all checked.
 concurrency:
-  group: resaledger-${{ github.event.pull_request.number || github.ref }}
+  group: resaledger-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
