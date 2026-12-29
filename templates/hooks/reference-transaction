@@ -30,9 +30,15 @@ if [ -z "$runtime" ]; then
   exit 1
 fi
 guard='{{dir}}/scripts/records.mjs'
-# The committed guard judges, so a change to it in the working tree counts only once it is committed.
-# Before ResaLedger's configuration is committed, there is none.
-committed=$(git cat-file -e HEAD:.resaledger.json 2>/dev/null && git rev-parse -q --verify "HEAD:$guard" 2>/dev/null)
+# The guard committed on the branch as it is before the move judges, so no commit brings its own judge.
+# A new branch has none yet, so HEAD's does. Before ResaLedger's configuration is committed, there is none.
+branch=$(printf '%s\n' "$moves" | sed -n 's|^[^ ]* [^ ]* \(refs/heads/.*\)$|\1|p' | head -n 1)
+committed=
+for at in "$branch" HEAD; do
+  if [ -z "$committed" ] && git cat-file -e "$at:.resaledger.json" 2>/dev/null; then
+    committed=$(git rev-parse -q --verify "$at:$guard" 2>/dev/null)
+  fi
+done
 if [ -n "$committed" ]; then
   kept=$(git rev-parse --git-common-dir)/resaledger/guards/$committed.mjs
   if [ "$(git hash-object --no-filters "$kept" 2>/dev/null)" != "$committed" ]; then

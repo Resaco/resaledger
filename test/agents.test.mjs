@@ -203,6 +203,7 @@ describe('each refusal kind', () => {
     ['git -c resaledger.gatePrefix=true push origin S1-lane', /sets resaledger\.gatePrefix for its run/],
     ['git --config-env=resaledger.gatePrefix=X status', /sets resaledger\.gatePrefix for its run/],
     ['GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=resaledger.gateRuns GIT_CONFIG_VALUE_0=9 git status', /through the environment/],
+    ['git update-ref refs/remotes/origin/main HEAD', /only a fetch changes it/],
     ['git push --force origin S1-lane', /forced push/],
     ['git push -f origin S1-lane', /forced push/],
     ['git push -uf origin S1-lane', /forced push/],

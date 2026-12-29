@@ -678,6 +678,10 @@ function agentsGitRefusal(args, context, cwd) {
     return `this command changes ${words[key]}. ${AGENTS_SETTINGS_REASON}`
   }
 
+  if (sub === 'update-ref' && positionals.some(({ value }) => /^refs\/remotes\//.test(value))) {
+    return 'refs/remotes/ says what the remote has, and the git hooks judge by it, so only a fetch changes it. Run "git fetch"'
+  }
+
   if (sub === 'commit') {
     const branch = agentsBranchAt(context, folder)
     if (branch && context.config.protected.includes(branch)) {

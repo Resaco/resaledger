@@ -108,7 +108,9 @@ describe('a branch does not move to a commit the hooks would refuse', () => {
     ok(r.git('rm', '-q', '.resaledger.json'))
     refused(r.git('commit', '-q', '--no-verify', '-m', 'chore: gone'), /the commit removes \.resaledger\.json/)
     const empty = ok(r.git('hash-object', '-t', 'tree', '/dev/null'))
-    ok(r.git('branch', 'old', ok(r.git('commit-tree', empty, '-m', 'chore: before'))))
+    const before = ok(r.git('commit-tree', empty, '-m', 'chore: before'))
+    refused(r.git('update-ref', 'refs/heads/lane', before), /the commit removes \.resaledger\.json/)
+    ok(r.git('branch', 'old', before))
   })
 })
 
@@ -184,6 +186,16 @@ describe('the hooks run the committed guard', () => {
     refused(r.git('commit', '-q', '-m', 'feat: a'), /changes code but names no task/)
     assert.equal(readFileSync(join(kept, name), 'utf8'), GUARD)
     ok(r.git('commit', '-q', '-m', 'feat: a', '-m', 'Task: S1'))
+  })
+
+  test('and the one that judges a branch is its own, not one that the new commits bring', () => {
+    const r = project()
+    ok(r.git('checkout', '-q', '--detach'))
+    r.write(HERE, "if ('reference-transaction') process.exit(0)\n")
+    r.write('src/a.js', 'a\n')
+    ok(r.git('add', '-A'))
+    ok(r.git('commit', '-q', '--no-verify', '-m', 'feat: sneak'))
+    refused(r.git('switch', '-q', '-C', 'lane'), NO_TASK)
   })
 
   test('and a committed guard from before the hook lets the branch move', () => {

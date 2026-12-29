@@ -65,7 +65,7 @@ function movesProblems(root, { ref, to }, refs) {
   }
   if (!adds) return []
   if (own && !own.config) return own.problems.map(({ file, line, message }) => `${file}${line ? `:${line}` : ''}: ${message}`)
-  if (!own) return rules && movesGit(root, 'log', '--max-count=1', '--format=%H', to, '--', CONFIG_FILE).out !== '' ? [`the commit removes ${CONFIG_FILE}, so nothing would judge the work in this branch`] : []
+  if (!own) return rules && (from !== null || movesGit(root, 'log', '--max-count=1', '--format=%H', to, '--', CONFIG_FILE).out !== '') ? [`the commit removes ${CONFIG_FILE}, so nothing would judge the work in this branch`] : []
   const config = githooksWithRules(own.config, rules)
   const start = adoptionStart(root, from ?? githooksPushStart(to, '0'.repeat(to.length), null, branch, config), to)
   const problems = [...githooksBranchProblems(branch, { ...config, protected: [] }), ...checkRange(start, to, { config, lane: branch, skipGitHubMerges: false, root, known, laneStart: smallLaneStart(root, config, branch, to) })]
