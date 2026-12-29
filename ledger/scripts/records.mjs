@@ -11,7 +11,7 @@ import { isatty } from 'node:tty'
 import { fileURLToPath } from 'node:url'
 
 const VERSION = '1.0.0-rc.4'
-const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"4855bb30dbdd321de6fb6811f94e73dbc3099c2675ce8717775508f9316d13b7"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"27a766585aa1f1a381d10d5f5ff06e210d9acf9408e0809ca0642070331b7d16"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"1242540ecf85a533246b0a90426d529ccb8370c3d5757b2357f10e02879a3a22"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"ba6a53c8a8ec188900f2f6405972148fd016410342a646ae1af9e9bf1747815c"},"hooks/reference-transaction":{"1.0.0-rc.4":"edf5d9b41c05057e5db0df9ca88b99ca9acb08d4832c79f5014f60a689c65a56"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"8b6bff6d292220d536bd149004d8b3397ac6382f704ee2427dd0668bf2c1ec3f"}}
+const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"4855bb30dbdd321de6fb6811f94e73dbc3099c2675ce8717775508f9316d13b7"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"27a766585aa1f1a381d10d5f5ff06e210d9acf9408e0809ca0642070331b7d16"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"1242540ecf85a533246b0a90426d529ccb8370c3d5757b2357f10e02879a3a22"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"ba6a53c8a8ec188900f2f6405972148fd016410342a646ae1af9e9bf1747815c"},"hooks/reference-transaction":{"1.0.0-rc.4":"db5fe2f2d47843282cf6a9c73cbcd52d79130c379de34d5946f1770841f17b70"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"8b6bff6d292220d536bd149004d8b3397ac6382f704ee2427dd0668bf2c1ec3f"}}
 
 // --- util.mjs ---
 // Small helpers that every part of the guard uses.
@@ -6410,6 +6410,10 @@ function agentsGitRefusal(args, context, cwd) {
     return `this command changes ${words[key]}. ${AGENTS_SETTINGS_REASON}`
   }
 
+  if (sub === 'update-ref' && positionals.some(({ value }) => /^refs\/remotes\//.test(value))) {
+    return 'refs/remotes/ says what the remote has, and the git hooks judge by it, so only a fetch changes it. Run "git fetch"'
+  }
+
   if (sub === 'commit') {
     const branch = agentsBranchAt(context, folder)
     if (branch && context.config.protected.includes(branch)) {
@@ -9236,6 +9240,117 @@ function taskCommand(id) {
   process.stdout.write(`\n${path}${link.anchor ? `#${link.anchor}` : ''}\n\n${shown.replace(/\s+$/, '')}\n`)
 }
 
+// --- finish.mjs ---
+// finish (spec 6.8): sets a task done and writes what the gates showed as its evidence, so that
+// nobody copies a command's result by hand. It runs the gates that have no result yet, exactly as
+// verify does. Evidence that is there already stays: a check made by eye is still written by hand.
+
+// A line that an earlier finish wrote; a new one takes its place.
+const FINISH_LINE = /^`.+`: passed(?:, \d+ tests?)?, at [0-9a-f]{7,64}$/
+const FINISH_ITEM = /^[ \t]+[-*+][ \t]+(.*)$/
+
+/** Prints a refusal and stops with exit code 1. */
+function finishRefuse(message) {
+  console.error(`✖ ${message}`)
+  process.exit(1)
+}
+
+/** One gate's result as evidence: the command, the number of tests when it is known, and the commit. */
+function finishLine({ run, tests }, commit) {
+  const code = run.includes('`') ? `\`\` ${run} \`\`` : `\`${run}\``
+  return `${code}: passed${tests ? `, ${plural(tests.passed, 'test')}` : ''}, at ${commit}`
+}
+
+/**
+ * The task's text as done, with the given lines at the end of its evidence. Evidence written by
+ * hand stays, and lines of an earlier finish go. Every other byte is kept.
+ */
+function finishText(text, lines) {
+  let done = claimSetField(text, 'Status', 'done', null)
+  const evidence = (value) => parseTask('task.md', value).fields.find((field) => field.name === 'Evidence')
+  if (!evidence(done)) done = claimSetField(done, 'Evidence', '—', 'Plan')
+  const field = evidence(done)
+  const parts = done.split(/(\r\n|\r|\n)/)
+  let end = field.line // the 1-based last line of the field's block
+  while (parts[end * 2] !== undefined && /^[ \t]+\S/.test(parts[end * 2])) end += 1
+
+  const nested = []
+  for (let line = field.line; line < end; line += 1) nested.push(parts[line * 2])
+  const items = nested.findIndex((line) => FINISH_ITEM.test(line))
+  const kept = [...(isEmptyValue(field.value) ? [] : [`  - ${field.value}`]), ...(items === -1 ? [] : nested.slice(items))].filter((line) => {
+    const item = line.match(FINISH_ITEM)
+    return !item || !(isEmptyValue(item[1]) || FINISH_LINE.test(item[1].trim()))
+  })
+  const all = [...kept, ...lines.map((line) => `  - ${line}`)]
+  const block = all.length === 1 ? [`- Evidence: ${all[0].match(FINISH_ITEM)[1]}`] : ['- Evidence:', ...all]
+  const lineBreak = done.includes('\r\n') ? '\r\n' : '\n'
+  parts.splice((field.line - 1) * 2, (end - field.line) * 2 + 1, block.join(lineBreak))
+  return parts.join('')
+}
+
+/** finish <id>: the task of this lane is done, and its evidence says which gates passed on which commit. */
+function finishCommand(args = []) {
+  const [id, ...rest] = args
+  if (!id || id.startsWith('--')) finishRefuse('finish needs a task id, as in finish S4')
+  if (rest.length > 0) finishRefuse(`finish takes one task id and nothing else, not "${rest.join(' ')}"`)
+  if (!TASK_ID.test(id)) finishRefuse(`"${id}" is not a task id: write one to four capital letters and a number, such as S4 or S4.1`)
+  let root
+  try {
+    root = repositoryRoot()
+  } catch {
+    fail('not inside a git repository')
+  }
+  const reader = treeReader({ kind: 'worktree', root })
+  const { config, problems } = loadConfig(reader)
+  if (!config) {
+    for (const { file, line, message } of problems) console.error(`✖ ${file}${line ? `:${line}` : ''}: ${message}`)
+    process.exit(1)
+  }
+  const task = laneTasks(reader, config.dir).find((each) => each.id === id)
+  if (!task) finishRefuse(`there is no task ${id} in ${config.dir}/tasks; run work to see the tasks`)
+  if (task.problems.length > 0) finishRefuse(`${task.file}: ${task.problems[0].message}`)
+  if (task.status === 'done') finishRefuse(`${id} is done already`)
+  const lane = currentLane(root)
+  if (task.status !== 'doing' || task.lane !== lane) {
+    const holder = task.status === 'doing' ? `held by lane ${task.lane}` : task.status
+    finishRefuse(`${id} is ${holder}, and only the lane that holds a task finishes it. Take it first with claim ${id}`)
+  }
+
+  const gates = gatesFor(config, lane)
+  const written = task.evidence !== null && [task.evidence.value, ...task.evidence.items].some((value) => !isEmptyValue(value))
+  if (gates.length === 0 && !written) {
+    finishRefuse(`no gates are configured, so there is no result to write. Write the evidence in ${task.file} yourself: a command in backticks with its result, a link or a URL`)
+  }
+  if (spawnSync('git', ['rev-parse', '--verify', '-q', 'HEAD'], { cwd: root }).status !== 0) fail('there is no commit yet; commit the work first')
+
+  let lines = []
+  if (gates.length > 0) {
+    let outcome
+    try {
+      outcome = verifyGates(root, config, gates)
+    } catch (error) {
+      fail(error.message)
+    }
+    if (outcome.problem !== null) finishRefuse(`${id} is not finished: ${outcome.problem}`)
+    if (!outcome.ok) finishRefuse(`${id} is not finished: a gate failed. Fix the code; a gate is never weakened to make it pass`)
+    const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim()
+    lines = gateResults(root, 'HEAD', config, gates).map(({ gate, result }) => finishLine({ run: gate.run, tests: result?.tests ?? null }, commit))
+  }
+
+  // Read again: the gates may have taken minutes, and the file may have changed meanwhile.
+  const text = reader.read(task.file)
+  if (text === null) finishRefuse(`${task.file} is gone`)
+  const now = parseTask(task.file, text)
+  if (now.status !== 'doing' || now.lane !== lane) finishRefuse(`${task.file} changed while the gates ran, so nothing was written. Look at it and run finish again`)
+  writeFileSync(join(root, task.file), finishText(text, lines))
+
+  console.log(`✔ ${id} is done, with its evidence in ${task.file}`)
+  for (const line of lines) console.log(`  ${line}`)
+  console.log('  This says that the checks passed. Add by hand what they do not show, such as a page you looked at.')
+  if (task.sections.handoff !== null) console.log('  The ## Handoff section is for work in progress: take it out, and move what is still useful to ## Notes.')
+  console.log(`  Commit it: git add ${task.file} && git commit -m "chore: finish ${id}" -m "Task: ${id}"`)
+}
+
 // --- land.mjs ---
 // land (spec 8): puts finished lanes on the base branch of a solo project without CI. It merges
 // the lanes with the base in a lane's own worktree, has the base's guard judge the result by the
@@ -9477,7 +9592,7 @@ function movesProblems(root, { ref, to }, refs) {
   }
   if (!adds) return []
   if (own && !own.config) return own.problems.map(({ file, line, message }) => `${file}${line ? `:${line}` : ''}: ${message}`)
-  if (!own) return rules && movesGit(root, 'log', '--max-count=1', '--format=%H', to, '--', CONFIG_FILE).out !== '' ? [`the commit removes ${CONFIG_FILE}, so nothing would judge the work in this branch`] : []
+  if (!own) return rules && (from !== null || movesGit(root, 'log', '--max-count=1', '--format=%H', to, '--', CONFIG_FILE).out !== '') ? [`the commit removes ${CONFIG_FILE}, so nothing would judge the work in this branch`] : []
   const config = githooksWithRules(own.config, rules)
   const start = adoptionStart(root, from ?? githooksPushStart(to, '0'.repeat(to.length), null, branch, config), to)
   const problems = [...githooksBranchProblems(branch, { ...config, protected: [] }), ...checkRange(start, to, { config, lane: branch, skipGitHubMerges: false, root, known, laneStart: smallLaneStart(root, config, branch, to) })]
@@ -9582,8 +9697,13 @@ Commands:
             say whether the git hooks are active; --activate turns them on
   verify [--force]
             run the gates that have not passed yet on what they read, on
-            the committed code, and on the base branch the land gates too; the worktrees of this clone share the
-            results (--force: run them all again)
+            the committed code, and on the base branch the land gates too;
+            the worktrees of this clone share the results (--force: run
+            them all again)
+  finish <id>
+            set this lane's task done and write the gates' results as its
+            evidence: the command, the number of tests and the commit; runs
+            the gates that have no result yet, and keeps what is there
   hook <agent> <event>
             called by an agent's own hooks with its JSON on stdin; agent is
             claude, codex, cursor, gemini or copilot, event is session-start,
@@ -9710,6 +9830,7 @@ function main(argv) {
   else if (command === 'config') configCommand()
   else if (command === 'gates') gatesCommand()
   else if (command === 'verify') verifyCommand(argv.slice(1))
+  else if (command === 'finish') finishCommand(argv.slice(1))
   else if (command === 'handoff') handoffCommand(argv.slice(1))
   else if (command === 'land') landCommand(argv.slice(1))
   else if (command === 'hooks') hooksCommand(argv.slice(1))
