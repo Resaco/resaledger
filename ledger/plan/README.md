@@ -22,6 +22,7 @@ Status: approved · 2026-10-15 · by Niko Alho
 | L | The demo, the launch drafts and the release candidates | [L-launch.md](L-launch.md) |
 | P | Feedback from the first adoptions, fixed for rc.2 | [P-adoption-feedback.md](P-adoption-feedback.md) |
 | Q | Gates by risk, from an outside review of rc.4, for rc.5 | [Q-gates-by-risk.md](Q-gates-by-risk.md) |
+| E | Modes: light, medium and max, for rc.6 | [E-modes.md](E-modes.md) |
 
 ## The order, and why
 

@@ -9,7 +9,7 @@ A task ledger inside your repository that coding agents can't skip and can't col
 
 Coding agents lose track of what they were doing, say the tests pass when nobody ran them, and trip over each other when several work at once. Rules in `AGENTS.md` ask them to behave, but nothing makes them. ResaLedger keeps the work in the repository as small Markdown files, one per task, and enforces them where an agent cannot talk its way past: in git hooks, in agent hooks and in CI.
 
-- **Can't skip.** A commit that changes code names a task its branch holds, or it does not get onto the branch, not even with `--no-verify`. CI catches what gets past the hooks. A project can choose to let small changes through without a task.
+- **Can't skip.** A commit that changes code names a task its branch holds, or it does not get onto the branch, not even with `--no-verify`. CI catches what gets past the hooks. A project chooses how much needs one: see [the modes](#light-medium-or-max).
 - **Checked, not claimed.** `verify` runs your project's own checks on the committed code and remembers each pass for what that check reads. CI runs the command that `main` names, on the version that would be merged, and a pull request does not pass without it. That proves the command ran and passed. What the tests are worth is still for a review.
 - **Can't collide.** A lane is a branch. Every task, decision and log entry is its own file, and only the lane that holds a task changes it, so three agents in three worktrees never edit the same file.
 
@@ -33,9 +33,8 @@ After that, you mostly talk to your agents. Each one reads the protocol in `AGEN
 npx resaledger new "Store uploads on disk"            # creates task T1
 # write its goal and checks under "## Plan" in ledger/tasks/T1-store-uploads-on-disk.md
 npx resaledger claim T1                               # T1 is yours now
-git add -A && git commit -m "feat: store uploads" -m "Task: T1"
-npx resaledger verify                                 # your checks, on the committed code
-npx resaledger finish T1                              # done, with their results as evidence
+git add -A && npx resaledger finish T1                # runs your checks, writes their results as evidence
+git commit -m "feat: store uploads" -m "Task: T1"     # the work and its closed task, in one commit
 npx resaledger handoff                                # may this session end?
 ```
 
@@ -124,6 +123,19 @@ Switching is one line in `.resaledger.json`. [Working in a team](docs/guides/tea
 | `--no-verify` | skips every hook | the branch still refuses a commit with no task |
 | The next session | starts from scratch | reads the task's Handoff |
 
+## Light, medium or max
+
+One key in `.resaledger.json`, `"mode"`, says how much a project records and tests:
+
+| | `light` | `medium` | `max` |
+| --- | --- | --- | --- |
+| Needs a task | work left unfinished | a change over 40 lines or 5 files | every code change |
+| Checks in each lane | none | those whose files changed | all, on all code |
+| Checks before `main` | those whose files changed | the same, and the slowest ones | all, from scratch, with extra ones |
+| Tests | your own business | fewer than on `main` is said | a change needs a test, and fewer need a decision |
+
+`light` is the fastest with several agents, because each lane leaves the test run to the landing. In every mode, nothing lands with failing checks. [More about the modes](docs/guides/concepts.md#modes).
+
 ## Commands
 
 | Command | What it does |
@@ -133,8 +145,8 @@ Switching is one line in `.resaledger.json`. [Working in a team](docs/guides/tea
 | `task <id>` | One task with its plan section. |
 | `new "<title>"` | A task with an id nobody else uses; also `new decision` and `new log`. |
 | `claim <id>` | Takes a task; `--worktree` gives it its own branch and folder, `--take` takes one over from a lane that has gone quiet. |
-| `verify` | Runs your checks that have not passed yet on the committed code. |
-| `finish <id>` | Sets a task done, with the checks' results as its evidence. |
+| `verify` | Runs your checks that have not passed yet on the committed code; `--mode max` runs every one. |
+| `finish <id>` | Runs the checks on what you committed or staged, and sets the task done with their results as its evidence. |
 | `land [<lane> …]` | Without pull requests: tests lanes merged with the base branch, and moves it only when they pass. |
 | `handoff` | The end-of-session check. |
 | `changes` | The tasks finished since the last tag, as a draft for the changelog. |
@@ -148,7 +160,7 @@ Switching is one line in `.resaledger.json`. [Working in a team](docs/guides/tea
 
 **Can an agent still cheat?** Yes, if it sets out to. It can write anything into a record, write a test that checks nothing, or turn the hooks off in its own clone. What it cannot do, in a repository where the CI check is required, is merge code with no task, code on which the checks of `main` did not pass, or a weaker rule that no decision names. Without CI, the hooks guard against haste and forgetting, not against a lie. A person still reviews the change.
 
-**What does it cost a solo developer?** One command to set up, and a `Task:` line in code commits. Lanes, claims across machines and CI cost nothing until you use them.
+**What does it cost a solo developer?** One command to set up, and a `Task:` line in code commits, or not even that in the mode `light`. Lanes, claims across machines and CI cost nothing until you use them.
 
 **Why files and not a database or an issue tracker?** Files are reviewed in the same pull request as the code, work offline and merge like code. Because each record is its own file and has one owner, they merge without conflicts.
 

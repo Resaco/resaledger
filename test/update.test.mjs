@@ -63,6 +63,23 @@ describe('a clean update', () => {
   })
 })
 
+describe('a project that changes its mode', () => {
+  test('gets the block of the new mode, and keeps one edited by hand', () => {
+    const r = setUp()
+    const mode = (name) => r.write('.resaledger.json', `${JSON.stringify({ ...JSON.parse(r.read('.resaledger.json')), mode: name }, null, 2)}\n`)
+    mode('light')
+    assert.equal(update(r).status, 0)
+    assert.match(r.read('AGENTS.md'), /in the mode light/)
+    mode('medium')
+    assert.equal(update(r).status, 0)
+    assert.doesNotMatch(r.read('AGENTS.md'), /in the mode light/)
+    r.write('AGENTS.md', r.read('AGENTS.md').replace('Decisions go into', 'Decisions went into'))
+    mode('light')
+    assert.match(update(r).out, /AGENTS\.md \(managed block\)[^]*changed by hand, so it is kept/)
+    assert.match(r.read('AGENTS.md'), /Decisions went into/)
+  })
+})
+
 describe('a project of rc.4 or older', () => {
   const config = (r, change) => r.write('.resaledger.json', `${JSON.stringify({ ...JSON.parse(r.read('.resaledger.json')), ...change }, null, 2)}\n`)
 
@@ -120,7 +137,7 @@ describe('an update from a released version', () => {
   test('the release script records the older version', () => {
     assert.equal(released.status, 0, released.out)
     const table = JSON.parse(readFileSync(join(old, 'templates', 'released.json'), 'utf8'))
-    assert.deepEqual(Object.keys(table).sort(), ['agents-block', 'guard', 'hooks/commit-msg', 'hooks/pre-commit', 'hooks/pre-merge-commit', 'hooks/pre-push', 'hooks/reference-transaction', 'workflow'])
+    assert.deepEqual(Object.keys(table).sort(), ['agents-block', 'agents-block-light', 'guard', 'hooks/commit-msg', 'hooks/pre-commit', 'hooks/pre-merge-commit', 'hooks/pre-push', 'hooks/reference-transaction', 'workflow'])
     for (const versions of Object.values(table)) assert.deepEqual(Object.keys(versions), ['0.9.0'])
     const check = run(old, process.execPath, [join(old, 'scripts', 'release-hashes.mjs'), '--check'])
     assert.equal(check.status, 0, check.out)

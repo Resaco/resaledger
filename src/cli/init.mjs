@@ -6,7 +6,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSyn
 import { basename, join } from 'node:path'
 import { agentConfigFile, agentConfigSnippet, mergeAgentConfig } from '../guard/agentfiles.mjs'
 import { AGENT_NAMES, detectAgents } from '../guard/agents.mjs'
-import { CONFIG_FILE, CONFIG_VERSION, DEFAULTS, isSafeFolderPath, parseConfig, SAFE_FOLDER_RULE } from '../guard/config.mjs'
+import { CONFIG_FILE, CONFIG_VERSION, DEFAULTS, isSafeFolderPath, MODES, parseConfig, SAFE_FOLDER_RULE } from '../guard/config.mjs'
 import { ENFORCEMENT_WORKFLOW } from '../guard/enforcement.mjs'
 import { SETUP_MARKER } from '../guard/records.mjs'
 import { detectHookManager, HOOK_NAMES, integrateHookManager, isGitLfsHook, managerGitLfsPrePush, MANAGER_HOOKS, renderHook } from './hooks.mjs'
@@ -20,6 +20,7 @@ const CODEOWNERS_TEMPLATE = new URL('../../templates/codeowners', import.meta.ur
 export const PULL_REQUEST_FILE = '.github/pull_request_template.md'
 // The places GitHub reads a pull request template from; init writes one only when none exists.
 const PULL_REQUEST_FILES = [PULL_REQUEST_FILE, '.github/PULL_REQUEST_TEMPLATE.md', '.github/PULL_REQUEST_TEMPLATE', 'pull_request_template.md', 'PULL_REQUEST_TEMPLATE.md', 'docs/pull_request_template.md', 'docs/PULL_REQUEST_TEMPLATE.md']
+const MODE_NAMES = MODES.map(({ mode }) => mode).filter((mode) => mode !== null)
 export const GOAL_MARKER = `${SETUP_MARKER}: what is being built, for whom, and what counts as finished, in one or two sentences.`
 export const INIT_COMMIT_MESSAGE = ['chore: set up ResaLedger', 'Task: maintenance']
 
@@ -35,15 +36,19 @@ export function parseAgentsValue(value) {
   return { agents, error: null }
 }
 
-/** Parses init's arguments: { flags: { team, dir, yes, agents, gates }, error }. error is null or a message; agents is null when not given; gates is false with --no-gates. */
+/** Parses init's arguments: { flags: { team, mode, dir, yes, agents, gates }, error }. error is null or a message; agents is null when not given; gates is false with --no-gates. */
 export function parseInitArgs(args) {
-  const flags = { team: false, dir: null, yes: false, agents: null, gates: true }
+  const flags = { team: false, mode: null, dir: null, yes: false, agents: null, gates: true }
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]
     if (arg === '--team') flags.team = true
     else if (arg === '--yes' || arg === '-y') flags.yes = true
     else if (arg === '--no-gates') flags.gates = false
-    else if (arg === '--dir' || arg.startsWith('--dir=')) {
+    else if (arg === '--mode' || arg.startsWith('--mode=')) {
+      const value = arg === '--mode' ? args[++index] : arg.slice('--mode='.length)
+      if (!MODE_NAMES.includes(value)) return { flags, error: `--mode needs ${MODE_NAMES.slice(0, -1).join(', ')} or ${MODE_NAMES.at(-1)}` }
+      flags.mode = value
+    } else if (arg === '--dir' || arg.startsWith('--dir=')) {
       // A shell's completion adds a trailing '/', so one is dropped here; the configuration stays strict.
       const given = arg === '--dir' ? args[++index] : arg.slice('--dir='.length)
       const value = given?.endsWith('/') ? given.slice(0, -1) : given
@@ -54,7 +59,7 @@ export function parseInitArgs(args) {
       const parsed = parseAgentsValue(arg === '--agents' ? args[++index] : arg.slice('--agents='.length))
       if (parsed.error) return { flags, error: parsed.error }
       flags.agents = parsed.agents
-    } else return { flags, error: `unknown option "${arg}" for init; use --team, --dir <name>, --agents <names>, --no-gates or --yes` }
+    } else return { flags, error: `unknown option "${arg}" for init; use --team, --mode <name>, --dir <name>, --agents <names>, --no-gates or --yes` }
   }
   return { flags, error: null }
 }
@@ -67,6 +72,12 @@ export function presetFromAnswer(text) {
   return null
 }
 
+/** The mode an answer names: an empty answer is medium; null when it names none. */
+export function modeFromAnswer(text) {
+  const answer = text.trim().toLowerCase()
+  return answer === '' ? 'medium' : (MODE_NAMES.find((name) => answer === name) ?? null)
+}
+
 /** One line of text with its whitespace collapsed. */
 function oneLine(text) {
   return String(text).replace(/\s+/g, ' ').trim()
@@ -74,12 +85,13 @@ function oneLine(text) {
 
 /**
  * The options for planInit from the flags and the answers to the questions, if any were asked:
- * answers is { preset, goal }, each the text typed. --team wins over an answer; an empty or
- * missing goal leaves the marker.
+ * answers is { preset, mode, goal }, each the text typed. --team and --mode win over an answer; an
+ * empty or missing goal leaves the marker. Without the question the project names no mode, and every change needs a task.
  */
 export function initOptions(flags, answers = {}) {
   const preset = flags.team ? 'team' : (presetFromAnswer(answers.preset ?? '') ?? 'solo')
-  return { preset, dir: flags.dir ?? DEFAULTS.dir, goal: oneLine(answers.goal ?? ''), agents: flags.agents ?? null }
+  const mode = flags.mode ?? (answers.mode === undefined ? null : modeFromAnswer(answers.mode))
+  return { preset, mode, dir: flags.dir ?? DEFAULTS.dir, goal: oneLine(answers.goal ?? ''), agents: flags.agents ?? null }
 }
 
 /** The value of `name` in a TOML table such as [project], read line by line; null when absent. */
@@ -323,6 +335,7 @@ export function planInit(root, options = {}) {
 
   // 3. The workspace and the configuration.
   const config = { version: CONFIG_VERSION, preset: plan.preset }
+  if (options.mode) config.mode = options.mode
   if (dir !== DEFAULTS.dir) config.dir = dir
   const base = detectBase(root)
   if (base) config.base = base
@@ -356,7 +369,7 @@ export function planInit(root, options = {}) {
   // 4. The root AGENTS.md and CLAUDE.md.
   if (agentsPath !== null) {
     const current = readText(root, agentsPath)
-    plan.writes.set(agentsPath, withAgentsBlock(current ?? '', agentsBlock(dir)))
+    plan.writes.set(agentsPath, withAgentsBlock(current ?? '', agentsBlock(dir, plan.config?.mode ?? null)))
   }
   const claude = claudeFile(root, agentsPath)
   if (claude?.warning) plan.warnings.push(claude.warning)

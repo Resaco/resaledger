@@ -10,7 +10,7 @@ import { hooksActive } from '../guard/githooks.mjs'
 import { SETUP_MARKER } from '../guard/records.mjs'
 import { recordCounts } from '../guard/util.mjs'
 import { detectCommitStyle, detectGates } from './detect.mjs'
-import { agentTrustLines, applyInit, commitCommand, initOptions, parseAgentsValue, parseInitArgs, planInit, presetFromAnswer } from './init.mjs'
+import { agentTrustLines, applyInit, commitCommand, initOptions, modeFromAnswer, parseAgentsValue, parseInitArgs, planInit, presetFromAnswer } from './init.mjs'
 import { LEGACY_CONFIG_FILE } from './legacy.mjs'
 import { agentHooksAdvice, applyMigration, planMigration, UNDO_COMMAND } from './migrate.mjs'
 import { GIT_LFS_RESTORE } from './hooks.mjs'
@@ -24,7 +24,8 @@ const HELP = `ResaLedger ${version}
 Usage: npx resaledger <command>
 
 Commands:
-  init [--team] [--dir <name>] [--agents <names>] [--no-gates] [--yes]
+  init [--team] [--mode light|medium|max] [--dir <name>] [--agents <names>]
+       [--no-gates] [--yes]
             set ResaLedger up in this repository: the configuration, the
             workspace README, the guard, the git hooks, the AGENTS.md block,
             in the team preset the CI workflow and the pull request template,
@@ -35,7 +36,9 @@ Commands:
             Makefile targets, ruff, mypy, pytest, cargo, go), each run once
             offline and kept only when it passes, and the commit style comes
             from the history or a commitlint configuration.
-            --team chooses the team preset, --dir names the workspace folder
+            --team chooses the team preset, --mode how much is recorded and
+            tested (light, medium or max; without it every code change needs a
+            task), --dir names the workspace folder
             (default ledger), --agents claude,codex,cursor,gemini,copilot
             names the agents instead (none for no agent), --no-gates runs no
             check and leaves the gates for you to write, --yes asks nothing
@@ -195,7 +198,7 @@ To undo everything instead:
   if (failed) process.exit(1)
 }
 
-/** Asks solo or team (unless --team answered it) and the goal, on a terminal. */
+/** Asks solo or team (unless --team answered it), the mode (unless --mode did) and the goal, on a terminal. */
 async function askInit(flags) {
   const prompt = createInterface({ input: process.stdin, output: process.stdout })
   try {
@@ -205,6 +208,13 @@ async function askInit(flags) {
         answers.preset = await prompt.question('Solo or team? A team protects the base branch and pushes claims. [solo] ')
         if (presetFromAnswer(answers.preset)) break
         console.log('  Answer "solo" or "team".')
+      }
+    }
+    if (!flags.mode) {
+      for (;;) {
+        answers.mode = await prompt.question('How much to record and test? light: a task only for unfinished work, tests before the base branch; medium: a task for more than a small change, tests in each lane; max: a task and a test for every change, everything run from scratch. [medium] ')
+        if (modeFromAnswer(answers.mode)) break
+        console.log('  Answer "light", "medium" or "max".')
       }
     }
     answers.goal = await prompt.question('The goal, in one sentence: what is being built, for whom, and what counts as finished? (empty leaves a marker) ')
@@ -245,7 +255,7 @@ function refuseInit(messages) {
   process.exit(1)
 }
 
-/** init [--team] [--dir <name>] [--agents <names>] [--no-gates] [--yes], in the repository of the current folder. */
+/** init [--team] [--mode <name>] [--dir <name>] [--agents <names>] [--no-gates] [--yes], in the repository of the current folder. */
 export async function initCommand(args) {
   const { flags, error } = parseInitArgs(args)
   if (error) {
@@ -271,6 +281,7 @@ export async function initCommand(args) {
   console.log(`\nresaledger init: ResaLedger is set up in ${dir}/, with the ${plan.preset} preset`)
   const gateCount = plan.config.gates.commit.length + plan.config.gates.verify.length
   console.log(gateCount > 0 ? `Gates: ${plan.config.gates.commit.length} commit, ${plan.config.gates.verify.length} verify; "node ${dir}/scripts/records.mjs gates" lists them.` : `Gates: none. Add your checks to "gates" in ${CONFIG_FILE}.`)
+  console.log(plan.config.mode ? `Mode: ${plan.config.mode}.` : `Mode: none chosen, so every code change needs a task. "mode": "light", "medium" or "max" in ${CONFIG_FILE} changes how much is recorded and tested.`)
   if (plan.config.commitStyle === 'conventional') console.log('Commit style: conventional, as the history or the commitlint configuration uses it.')
   list('Created', result.created)
   list('Changed', result.changed)

@@ -157,7 +157,7 @@ With the line, it goes through. The task file and the code go in together:
 git commit -m "feat: show the opening hours" -m "Task: T1"
 ```
 
-A commit that changes only records or Markdown needs no task.
+A commit that changes only records or Markdown needs no task. If this is more than your project needs, a [mode](concepts.md#modes) asks for less: `"mode": "medium"` lets small changes go without a task, and `"light"` all finished ones.
 
 ## Verify, finish and hand off
 
@@ -189,6 +189,8 @@ This says that the checks passed. What they do not show, such as a page you look
 git add ledger
 git commit -m "docs: finish T1" -m "Task: T1"
 ```
+
+When the last changes of a task are only staged, `finish` tests them as they are staged, and one commit holds the work and the closed task. The agents below work that way.
 
 Before you stop, run `handoff`. It checks that the records are valid, the tree is clean, the gates passed on this code, and every task still in progress has a current handoff note:
 
@@ -256,19 +258,14 @@ Start one agent in each worktree. Its session starts with `work`, as the block i
 cd ../bakery-shop-t2 && claude
 ```
 
-Each agent then works as you did above: it commits the claim and its code with `Task: T2`, verifies, finishes the task with evidence and runs `handoff`. Here is the agent in the first worktree:
+Each agent then works as you did above: it stages its code with the claim, finishes the task, which runs the gates and writes the evidence, commits everything with `Task: T2` and runs `handoff`. Here is the agent in the first worktree:
 
 ```bash
 cd ../bakery-shop-t2
-git add ledger
-git commit -m "chore: claim T2" -m "Task: T2"
 echo "export const prices = { rye: 4 }" > prices.js
-git add prices.js
-git commit -m "feat: add a price list" -m "Task: T2"
-node ledger/scripts/records.mjs verify
+git add prices.js ledger
 node ledger/scripts/records.mjs finish T2
-git add ledger
-git commit -m "docs: finish T2" -m "Task: T2"
+git commit -m "feat: add a price list" -m "Task: T2"
 node ledger/scripts/records.mjs handoff
 ```
 
@@ -280,15 +277,10 @@ And the agent in the second worktree:
 
 ```bash
 cd ../bakery-shop-t3
-git add ledger
-git commit -m "chore: claim T3" -m "Task: T3"
 echo "export const confirm = (order) => order.id" > confirm.js
-git add confirm.js
-git commit -m "feat: send an order confirmation" -m "Task: T3"
-node ledger/scripts/records.mjs verify
+git add confirm.js ledger
 node ledger/scripts/records.mjs finish T3
-git add ledger
-git commit -m "docs: finish T3" -m "Task: T3"
+git commit -m "feat: send an order confirmation" -m "Task: T3"
 node ledger/scripts/records.mjs handoff
 ```
 

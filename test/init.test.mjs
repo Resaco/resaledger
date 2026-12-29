@@ -9,7 +9,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, rmSync, readdirSync, re
 import { join } from 'node:path'
 import { describe, sequence, step, test } from './parts.mjs'
 import { isGitLfsHook, renderHook } from '../src/cli/hooks.mjs'
-import { GOAL_MARKER, goModuleName, initOptions, parseInitArgs, planInit, presetFromAnswer, projectName, tomlTableName } from '../src/cli/init.mjs'
+import { GOAL_MARKER, goModuleName, initOptions, modeFromAnswer, parseInitArgs, planInit, presetFromAnswer, projectName, tomlTableName } from '../src/cli/init.mjs'
 import { agentsBlock, hasHooksEolRule, HOOKS_EOL_RULE, SETUP_BRANCH, withAgentsBlock, withHooksEolRule } from '../src/cli/setup.mjs'
 import { PACKAGE, repository, run, temporary } from './helpers.mjs'
 
@@ -238,8 +238,9 @@ describe('AGENTS.md and CLAUDE.md', () => {
       /`Task: <id>` as the last line/, // a trailer on each working step
       /Do not wait to be asked to commit/, // commit, whatever an agent's default prompt says
       /never use `--no-verify`/,
-      /records\.mjs verify/,
-      /finish <id>.*Evidence.*Handoff/,
+      /stage its last changes with `git add` and run `node ledger\/scripts\/records\.mjs finish <id>`/,
+      /one commit holds the work and the closed task/,
+      /update its Handoff/,
       /records\.mjs handoff/
     ]
     let at = 0
@@ -248,6 +249,22 @@ describe('AGENTS.md and CLAUDE.md', () => {
       assert.ok(found, `${step} after the step before it`)
       at += found.index
     }
+  })
+
+  test('the mode is written, and light gets a block of its own', () => {
+    const r = project()
+    const result = init(r, '--mode', 'light')
+    assert.equal(result.status, 0, result.out)
+    assert.match(result.out, /Mode: light\./)
+    assert.equal(JSON.parse(r.read('.resaledger.json')).mode, 'light')
+    const light = agentsBlock('ledger', 'light')
+    assert.ok(r.read('AGENTS.md').includes(light))
+    assert.ok(light.length < agentsBlock('ledger').length, 'light is the shorter one')
+    for (const step of [/records\.mjs work/, /never use `--no-verify`/, /records\.mjs land/, /records\.mjs new/, /records\.mjs handoff/]) assert.match(light, step)
+    assert.equal(agentsBlock('ledger', 'medium'), agentsBlock('ledger', 'max'))
+    // Without a choice no mode is written, which is the strict way it has always worked.
+    const plain = init(project(), '--yes')
+    assert.match(plain.out, /Mode: none chosen, so every code change needs a task/)
   })
 
   test('an existing CLAUDE.md imports AGENTS.md once', () => {
@@ -373,7 +390,7 @@ describe('refusals', () => {
     const r = project()
     const result = init(r, '--ci')
     assert.equal(result.status, 1)
-    assert.match(result.out, /unknown option "--ci" for init; use --team, --dir <name>, --agents <names>, --no-gates or --yes/)
+    assert.match(result.out, /unknown option "--ci" for init; use --team, --mode <name>, --dir <name>, --agents <names>, --no-gates or --yes/)
   })
 
   test('the plan lists every refusal before anything is written', () => {
@@ -433,8 +450,8 @@ describe('the project name', () => {
 
 describe('the answers', () => {
   test('parseInitArgs reads the flags', () => {
-    assert.deepEqual(parseInitArgs(['--team', '--dir', 'records', '--yes']), { flags: { team: true, dir: 'records', yes: true, agents: null, gates: true }, error: null })
-    assert.deepEqual(parseInitArgs([]).flags, { team: false, dir: null, yes: false, agents: null, gates: true })
+    assert.deepEqual(parseInitArgs(['--team', '--dir', 'records', '--yes']), { flags: { team: true, mode: null, dir: 'records', yes: true, agents: null, gates: true }, error: null })
+    assert.deepEqual(parseInitArgs([]).flags, { team: false, mode: null, dir: null, yes: false, agents: null, gates: true })
     assert.deepEqual(parseInitArgs(['--agents', 'codex,claude']).flags.agents, ['codex', 'claude'])
     assert.deepEqual(parseInitArgs(['--agents=none']).flags.agents, [])
     assert.match(parseInitArgs(['--agents', 'emacs']).error, /unknown agent "emacs"/)
@@ -445,6 +462,8 @@ describe('the answers', () => {
     assert.equal(parseInitArgs(['--dir=records/']).flags.dir, 'records')
     assert.match(parseInitArgs(['--dir', 'records//']).error, /is not a folder name/)
     assert.match(parseInitArgs(['--dir', '/']).error, /--dir needs a folder name/)
+    assert.equal(parseInitArgs(['--mode=max']).flags.mode, 'max')
+    assert.match(parseInitArgs(['--mode', 'heavy']).error, /--mode needs light, medium or max/)
     assert.match(parseInitArgs(['--no-ci']).error, /unknown option "--no-ci"/)
   })
 
@@ -452,13 +471,17 @@ describe('the answers', () => {
     for (const answer of ['', '  ', 's', 'Solo']) assert.equal(presetFromAnswer(answer), 'solo')
     for (const answer of ['t', 'TEAM ']) assert.equal(presetFromAnswer(answer), 'team')
     assert.equal(presetFromAnswer('both'), null)
+    assert.equal(modeFromAnswer(' Light'), 'light')
+    assert.equal(modeFromAnswer('m'), null, 'medium and max begin alike')
   })
 
   test('initOptions turns the answers into options', () => {
     const flags = { team: false, dir: null, yes: false }
-    assert.deepEqual(initOptions(flags), { preset: 'solo', dir: 'ledger', goal: '', agents: null })
-    assert.deepEqual(initOptions(flags, { preset: 'team', goal: '  A shop for\n vinyl records.  ' }), { preset: 'team', dir: 'ledger', goal: 'A shop for vinyl records.', agents: null })
-    assert.deepEqual(initOptions({ ...flags, team: true, dir: 'records' }, { goal: '' }), { preset: 'team', dir: 'records', goal: '', agents: null })
+    assert.deepEqual(initOptions(flags), { preset: 'solo', mode: null, dir: 'ledger', goal: '', agents: null })
+    assert.deepEqual(initOptions(flags, { preset: 'team', goal: '  A shop for\n vinyl records.  ' }), { preset: 'team', mode: null, dir: 'ledger', goal: 'A shop for vinyl records.', agents: null })
+    assert.deepEqual(initOptions({ ...flags, team: true, dir: 'records' }, { goal: '' }), { preset: 'team', mode: null, dir: 'records', goal: '', agents: null })
+    assert.equal(initOptions(flags, { mode: '' }).mode, 'medium', 'an empty answer takes what the question offers')
+    assert.equal(initOptions({ ...flags, mode: 'max' }, { mode: 'light' }).mode, 'max')
   })
 
   test('a goal sentence replaces the goal marker, and the next steps do not ask for it', () => {

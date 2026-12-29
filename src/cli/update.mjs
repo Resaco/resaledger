@@ -47,6 +47,7 @@ export function managedTemplates() {
   const templates = { guard: { text: readFileSync(BUILT_GUARD, 'utf8'), dirSensitive: false } }
   for (const name of HOOK_NAMES) templates[`hooks/${name}`] = { text: readFileSync(new URL(`hooks/${name}`, TEMPLATES), 'utf8'), dirSensitive: true }
   templates['agents-block'] = { text: readFileSync(new URL('agents-block.md', TEMPLATES), 'utf8'), dirSensitive: true }
+  templates['agents-block-light'] = { text: readFileSync(new URL('agents-block-light.md', TEMPLATES), 'utf8'), dirSensitive: true }
   // The workflow reads the folder from the configuration, so its text is the same in every repository.
   templates.workflow = { text: readFileSync(WORKFLOW_TEMPLATE, 'utf8'), dirSensitive: false }
   return templates
@@ -294,7 +295,7 @@ export function planUpdate(root, options = {}) {
 
   // 4. The managed block in the root AGENTS.md; the rest of the file is the project's.
   const agentsPath = realRelative(root, 'AGENTS.md')
-  const block = agentsBlock(dir)
+  const block = agentsBlock(dir, config.mode)
   if (agentsPath === null) {
     plan.files.push({ path: 'AGENTS.md', state: 'manual', note: 'a link outside the repository, so update does not write there; renew its managed block by hand' })
   } else {
@@ -307,7 +308,9 @@ export function planUpdate(root, options = {}) {
       plan.files.push({ path: label, state: 'restored' })
       plan.writes.set(agentsPath, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${text === '' ? '' : '\n'}${block}\n`)
     } else {
-      judgeFile(label, 'agents-block', found.block, block, dir, () => `${text.slice(0, found.start)}${block}${text.slice(found.end)}`)
+      // The block of the other mode is a released text too: a project that changes its mode gets the new one.
+      const light = judgeManaged('agents-block-light', found.block, agentsBlock(dir, 'light'), dir, table).state !== 'edited'
+      judgeFile(label, light ? 'agents-block-light' : 'agents-block', found.block, block, dir, () => `${text.slice(0, found.start)}${block}${text.slice(found.end)}`)
       if (plan.writes.has(label)) {
         plan.writes.set(agentsPath, plan.writes.get(label))
         plan.writes.delete(label)

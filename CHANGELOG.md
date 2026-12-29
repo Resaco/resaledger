@@ -4,6 +4,18 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [1.0.0-rc.6] - 2026-12-29
+
+### Added
+
+- **The modes `light`, `medium` and `max`**, one key that says how much a project records and tests. In `light` a finished change needs no task and a lane leaves the gates to its landing, which makes several agents at a time faster. `medium` wants a task for a change over 40 lines or 5 files. `max` wants a task and a changed test for every code change and runs every gate from scratch before the base branch. In every mode, nothing lands with failing gates. A project without the key works as before.
+- **`gates.max`**, checks that only `max` runs, and `verify --mode max`, which runs every gate once in any project.
+- **`init --mode <name>`**, and a question for it that offers `medium`. `update` renews the block in `AGENTS.md` when the mode has changed.
+
+### Changed
+
+- **`finish` tests staged work**, so that one commit holds the work, its closed task and the evidence. Before, a finished task took a commit of its own.
+
 ## [1.0.0-rc.5] - 2026-12-29
 
 ### Added
@@ -130,7 +142,8 @@ The release candidate for ResaLedger 1.0.0, the first release under this name. I
 
 `npx resaledger migrate` converts an agent-ledger 0.1, 0.2 or 0.3 workspace in place. It refuses a dirty tree, builds everything in memory, checks that no line of the old records is lost, rewrites links into the old files, and never commits; it prints the commit command and the undo command (`git restore -- :/ && git clean -fd -- :/`). Merge or close open lanes first, or rebase them onto the migrated base afterwards: a task in progress takes the one open lane whose commits name it. The full mapping is in [section 14 of the specification](ledger/plan/spec.md#14-migration-from-0x).
 
-[Unreleased]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.5...HEAD
+[Unreleased]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.6...HEAD
+[1.0.0-rc.6]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.5...v1.0.0-rc.6
 [1.0.0-rc.5]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.4...v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.3...v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.2...v1.0.0-rc.3

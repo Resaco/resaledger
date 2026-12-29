@@ -84,6 +84,7 @@ Every key except `version` has a default. Keys marked † take their default fro
 | `version` | required | The number `2`. Any other value is refused: `1` with a pointer to `npx resaledger migrate`, a newer one with a pointer to `npx resaledger update`. |
 | `dir` | `"ledger"` | The workspace folder. See [folder names](#folder-names). |
 | `preset` | `"solo"` | `"solo"` or `"team"`. |
+| `mode` | none | `"light"`, `"medium"` or `"max"`: how much is recorded and tested. Without it, every code change needs a task. See [modes](#modes). |
 | `base` | `"main"` | The branch work merges into. A non-empty string. |
 | `protected` † | solo `[]`, team `[base]` | Branches nobody commits or pushes to directly. An array of non-empty strings. |
 | `requirePushed` † | solo `false`, team `true` | `handoff` wants the lane pushed. `true` or `false`. |
@@ -95,10 +96,11 @@ Every key except `version` has a default. Keys marked † take their default fro
 | `commitStyle` | `"free"` | `"free"` or `"conventional"`. See [commit messages](#10-commit-messages). |
 | `aiAttribution` | `"allow"` | `"allow"` or `"forbid"`. See [commit messages](#10-commit-messages). |
 | `codePaths` | `[]` | Folders inside the workspace whose files count as code. Each is written by the [folder-name rule](#folder-names), relative to the workspace. |
-| `small` | off | Lets a small change go without a task: `{}` for at most 40 changed lines in 5 files, or `lines`, `files` and `paths` (patterns that do not count) of your own. The same limit holds for `Task: maintenance`, also when this is off. See [small changes](#small-changes). |
+| `small` | by the [mode](#modes), else off | Lets a small change go without a task: `{}` for at most 40 changed lines in 5 files, or `lines`, `files` and `paths` (patterns that do not count) of your own. The same limit holds for `Task: maintenance`, also when this is off. See [small changes](#small-changes). |
 | `gates.commit` | `[]` | Fast checks: commands that pre-commit runs on every commit that changes what they read. Each is a non-empty string, or `{ "run": "…", "inputs": ["…"] }`. See [gate results](#8-gate-results). |
 | `gates.verify` | `[]` | Slow checks. `verify` runs them after the commit gates, and so does CI. Written like `gates.commit`. |
 | `gates.land` | `[]` | The slowest checks, for what `base` will hold: CI and `land` run them on the merged result, and `verify` on the base branch. Written like `gates.commit`. |
+| `gates.max` | `[]` | Checks that only the mode `max` runs, before the base branch, and `verify --mode max` in any project: load tests, mutation tests, every browser. Written like `gates.commit`. |
 | `phases` | `[]` | An order of id prefixes for "Ready next", such as `["F", "S"]`. Each is one to four capital letters. |
 | `agent.deny` | `[]` | Extra commands that agent hooks refuse: `{ "pattern": "…", "reason": "…" }`. `pattern` is a non-empty regular expression that must compile; `reason` is an optional string. |
 | `agent.pushNeedsHandoff` | `false` | With `true`, agent hooks refuse an agent's `git push` while `handoff` fails in the worktree the push runs in, leaving out its check that the lane is pushed; a push after a change of the commits or the checkout in the same command, and a push from a lane without `.resaledger.json`, are refused too, and a dry run is not judged. `true` or `false`. See the [agents guide](guides/agents.md#push-only-what-is-handed-over). |
@@ -107,7 +109,29 @@ Further rules:
 
 - A key close to a known key, within two letters of a known key of six letters or more or within one letter of a shorter one, at the top level, in `gates`, `ci` and `agent`, or in a deny rule, is refused as a typo, and the message names the known key. Any other unknown key is kept, with a notice from `check`, because a later 1.x release may have added it; `ci` lists a change to it without judging it.
 - `gates`, `ci` and `agent` must be objects. A key left out takes its default.
-- A preset only sets the defaults of `protected`, `requirePushed` and `claimPush`. A key written in the file wins over the preset.
+- A preset only sets the defaults of `protected`, `requirePushed` and `claimPush`. A key written in the file wins over the preset, and over the mode.
+
+### Modes
+
+`mode` sets how much a project pays for its records and its tests.
+
+| | light | medium | max |
+| --- | --- | --- | --- |
+| A task is needed | for work left unfinished or handed over | for a change over 40 lines or 5 files | for every code change |
+| `Task:` line in a commit | optional; names a real task when given | when a task is needed | always |
+| Plan and evidence in a task | optional | required | required |
+| Gates in a lane, at `finish` and `handoff` | none; they say so | commit and verify, those whose inputs changed | commit, verify and land, on all code |
+| Gates before the base (`land`, CI), and in work on the base itself | those whose inputs changed | the same, with the land gates | all, from scratch, with `gates.max` |
+| Fewer tests than on the base | said | said | refused without a decision |
+| A code change without a changed test file | – | – | refused, unless a task says why |
+
+In every mode the hooks are on, a protected branch is protected, a task belongs to the lane that holds it, a change to the rules needs a task, and nothing reaches the base with failing gates through `land` or a required CI check.
+
+- **light** is the fastest with several agents: a lane does not wait for a test run of its own, because the landing tests what the base will hold. The price is that a broken lane is found at the landing. On the base branch itself there is no landing, so `handoff` runs the gates there.
+- **medium** tests each lane before it is handed over.
+- **max** takes no earlier result before the base, not even on the same content, and ignores `inputs`. A code change adds or changes a test file, or one of its tasks gets a `No tests:` field with the reason; a reason given for an earlier landing does not count again. A test file is known by its folder (`test/`, `tests/`, `__tests__/`, `spec/`, `e2e/`) or its name (`*.test.*`, `*.spec.*`, `*_test.*`, `test_*`, `*Test.php`, `conftest.py`). Fewer tests than on the base need a decision with `- Weakens: tests`. The numbers come from the clone's results, and on a pull request from the base's last run; a gate that no longer says its number counts as fewer. When the base's number is not known, nothing is compared.
+
+Raising the mode is free. Lowering it is a [weakening change](guides/ci.md), and a project without a mode sits between `medium` and `max`. When a project leaves `light`, `check` names each done task that has no evidence yet; run it before the change. After a change of the mode, `npx resaledger update` renews the block in `AGENTS.md`, which is shorter in light.
 
 ### Folder names
 
@@ -122,6 +146,7 @@ Further rules:
   "version": 2,
   "dir": "ledger",
   "preset": "solo",
+  "mode": null,
   "base": "main",
   "protected": [],
   "requirePushed": false,
@@ -137,7 +162,8 @@ Further rules:
   "gates": {
     "commit": [],
     "verify": [],
-    "land": []
+    "land": [],
+    "max": []
   },
   "phases": [],
   "agent": {
@@ -231,11 +257,12 @@ Fields are a bullet list of `- Name: value` lines straight after the heading. Bl
 | `Status` | always | `todo`, `doing`, `blocked`, `done` or `dropped`, in lowercase. |
 | `Lane` | while `doing` | The branch that holds the task. Kept after `done` as history. |
 | `Depends on` | no | Ids of tasks that exist, comma-separated or as nested items. Shown, not enforced as an order. |
-| `Plan` | while `doing`, unless the file has a `## Plan` section with content | A Markdown link to a plan file or a section of one. The file or section must have content: a line that is neither blank nor a heading. A task cannot be `doing` while the linked file's [status line](#6-plans) says `proposal`. |
-| `Evidence` | when `done` | When not empty, at least one command in backticks, a Markdown link or an `http(s)` URL. Words alone are refused, also before `done`. |
+| `Plan` | while `doing`, unless the file has a `## Plan` section with content | A Markdown link to a plan file or a section of one. The file or section must have content: a line that is neither blank nor a heading. A task cannot be `doing` while the linked file's [status line](#6-plans) says `proposal`. In the [mode](#modes) `light` it is optional. |
+| `Evidence` | when `done`, except in the mode `light` | When not empty, at least one command in backticks, a Markdown link or an `http(s)` URL. Words alone are refused, also before `done`. |
 | `Waiting for` | when `blocked` | Who or what unblocks it: `owner`, a person, a task id, an outside party. |
 | `Reason` | when `dropped` | Why: split into other tasks, superseded, not needed. |
 | `Issue` | no | The issue the task came from, as a link or `#123`. |
+| `No tests` | no | Why a code change of the task has no test. Read in the mode `max`. |
 | `Taken over from` | no | Written by `claim --take`: the previous lane and commit, and the number of the takeover, as in `s4-old at 1a2b3c4, takeover 2`. Without a number it is the first. When two lanes hold a task, the higher number does. With the same number, the lane whose name sorts first holds it. |
 
 - A known field may appear only once.
@@ -367,12 +394,13 @@ Opened, saved and reopened a project with three documents. The list shows all th
 ```
 
 - **What a gate reads.** A plain command reads all [code](#11-what-counts-as-code). With `inputs`, it reads what the patterns match, Markdown too: `*` stays within one name, `**` crosses folders, and a pattern that ends in `/` means the folder. Two kinds of code file belong to every gate whatever it declares: the files that define what a command runs (`package.json`, lockfiles, `pyproject.toml`, `Makefile` and the like, in any folder), and every code file that no gate declares.
-- **A result** belongs to the command, the content of what the gate reads, the platform and the Node version. The same command on the same content is not run twice, in any lane or worktree. What git does not hold, such as installed packages, services and environment variables, is not part of the key: after a change there, `verify --force` runs every gate again.
+- **A result** belongs to the command, the content of what the gate reads, the platform and the Node version. The same command on the same content is not run twice, in any lane or worktree. What git does not hold, such as installed packages, services and environment variables, is not part of the key: after a change there, `verify --force` runs every gate again. `verify --mode max` also runs `gates.land` and `gates.max`, in any project.
+- **Staged work.** `finish` also tests what is staged, when nothing the gates read is changed or new beside it, and the result holds for the commit with the same content.
 - **Where.** Results are JSON files in the clone's common git folder, `resaledger/results/`. They are never committed, and another clone has none. The newest 400 to 500 are kept.
 - **When a pass counts.** Only when every file the gates read is the committed one, both before and after the run, with nothing hidden by `skip-worktree` or `assume-unchanged`. Otherwise one worktree's unsaved file would pass for every other worktree.
 - **Tests that ran.** When the output of a known runner (node, Jest, Vitest, pytest, Mocha, Playwright, cargo, PHPUnit, unittest) says that there were no tests, the gate fails. The number of tests is shown, with the base's when it differs, and fewer than on the base is said. Other output gives no number, which never fails.
 - **Turns.** On a machine, one `verify` at a time runs gates, across repositories; the others wait and say for whom. `git config --global resaledger.gateRuns <n>` changes the number, 0 turns waiting off, and `resaledger.gatePrefix` puts a command, such as a memory limit, in front of each gate. Both are personal settings that no committed file can set. The commit gates in pre-commit and the gates in CI do not wait.
-- `handoff` runs the gates that have no result yet when everything else is in order and `gates.verify` is not empty. So a new clone needs no extra command, only one wait. The agents' stop hook never starts a run; it says what is missing.
+- `handoff` runs the gates that have no result yet when everything else is in order and `gates.verify` is not empty; in the mode `light`, only on the base branch. So a new clone needs no extra command, only one wait. The agents' stop hook never starts a run; it says what is missing.
 
 A result is a claim of this machine, not a proof: CI never reads it and runs the gates itself.
 
@@ -431,10 +459,10 @@ Task: maintenance
 
 ### Small changes
 
-A change is small when it changes at most 40 lines in 5 files, or what `small` in the configuration sets. `Task: maintenance` needs a small change in every project. With `small` in the configuration, a small change may also have no `Task:` line at all.
+A change is small when it changes at most 40 lines in 5 files, or what `small` in the configuration sets. `Task: maintenance` needs a small change in every project. With `small` in the configuration, or in the mode `medium`, a small change may also have no `Task:` line at all. In the mode `light` there is no limit, and in `max` no code change is small.
 
 1. An update of the guard, a git hook, the workflow or ResaLedger's entries in an agent's configuration to a released version is taken out first. The rest is judged on its own.
-2. Some changes are never small: a rule in `.resaledger.json`, any other change to those files, and what a gate runs: a script it names, the `scripts` of `package.json`, a `Makefile`. `small.paths` cannot change that.
+2. Some changes are never small: a rule in `.resaledger.json`, any other change to those files, and what a gate runs: a script it names, the `scripts` of `package.json`, a `Makefile`. `small.paths` cannot change that. Without a limit, in light, the scripts are not counted among these, and the rules are.
 3. Lockfiles and what `small.paths` matches are not counted. Neither are records and documentation, which are not code.
 4. Added and removed lines are counted, for each commit and for all the lane's commits that name no task together, from where the lane left the base.
 

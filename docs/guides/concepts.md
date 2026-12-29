@@ -53,7 +53,7 @@ Task: T4
 
 `Task: maintenance` is for a small change with no behaviour change, such as formatting or a dependency bump: at most 40 changed lines in 5 files. A commit that changes only records or Markdown needs no task.
 
-A project can also let small changes go without any `Task:` line, by adding `"small": {}` to `.resaledger.json`. The limit is the same, and it holds for each commit and for the lane's commits without a task together. A change to what sets or enforces the rules, or to a script a gate runs, always needs a task. `work` and CI list every commit that went without one.
+A project can also let small changes go without any `Task:` line, with the [mode](#modes) `medium` or by adding `"small": {}` to `.resaledger.json`. The limit is the same, and it holds for each commit and for the lane's commits without a task together. A change to what sets or enforces the rules, or to a script a gate runs, always needs a task. `work` and CI list every commit that went without one.
 
 ## Gates and results
 
@@ -83,6 +83,20 @@ A result is a claim of your machine. CI does not read it: it runs the gates itse
 | How lanes merge | ordinary merges, locally or by pull request | pull requests |
 
 Switching is one line in `.resaledger.json`, and the records do not change. A person who starts parallel agents does not need the team preset: lanes are branches in both.
+
+## Modes
+
+Not every project needs the same care. `"mode"` in `.resaledger.json` says how much is recorded and tested:
+
+- **`light`** is for speed with several agents. A finished change needs no task, and a lane runs no gates of its own: they run once, when it lands or in its pull request. A task is for work that is left unfinished or handed over.
+- **`medium`** wants a task for a change over 40 lines or 5 files, and each lane passes its gates before it is handed over.
+- **`max`** wants a task and a changed test for every code change. Before the base branch, every gate runs from scratch, with the extra ones in `gates.max`, and fewer tests than before need a decision.
+
+Without a mode, every code change needs a task and the gates run as in `medium`. In every mode nothing lands with failing gates. [The format](../format.md#modes) has the whole table.
+
+`init` asks for the mode, and `init --mode light` answers it. To change it later, edit the key and run `npx resaledger update`, which renews the block in `AGENTS.md`. Raising it is free; lowering it needs [a decision](ci.md) where CI or `land` checks the change.
+
+For one thorough run in any project, `verify --mode max` runs every gate it has.
 
 ## The layers, and what each stops
 

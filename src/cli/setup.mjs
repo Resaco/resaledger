@@ -17,6 +17,7 @@ export const HOOKS_EOL_RULE = `${HOOKS_FOLDER}/* text eol=lf`
 export const SETUP_BRANCH = 'resaledger-setup'
 
 const AGENTS_BLOCK = new URL('../../templates/agents-block.md', import.meta.url)
+const AGENTS_BLOCK_LIGHT = new URL('../../templates/agents-block-light.md', import.meta.url)
 export const MANAGED_START = '<!-- resaledger:start'
 export const MANAGED_END = '<!-- resaledger:end -->'
 const AGENTS_IMPORT = /^\s*@AGENTS\.md\s*$/
@@ -28,9 +29,9 @@ export function ensureGuard() {
   return built.status === 0
 }
 
-/** The managed block for the root AGENTS.md, for the workspace folder dir, without a final newline. */
-export function agentsBlock(dir) {
-  return readFileSync(AGENTS_BLOCK, 'utf8').replaceAll('{{dir}}', dir).trimEnd()
+/** The managed block for the root AGENTS.md, for the workspace folder dir and the mode, without a final newline. */
+export function agentsBlock(dir, mode = null) {
+  return readFileSync(mode === 'light' ? AGENTS_BLOCK_LIGHT : AGENTS_BLOCK, 'utf8').replaceAll('{{dir}}', dir).trimEnd()
 }
 
 /** The text without its managed block; everything else is kept as it is. */

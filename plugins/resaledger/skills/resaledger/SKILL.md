@@ -7,7 +7,7 @@ description: Set up ResaLedger in an existing git repository and keep its task r
 
 ResaLedger keeps a task ledger inside the repository: one Markdown file per task, decision and log entry, checked by git hooks, agent hooks and a CI check. This skill covers two jobs. The first is setting it up in a real repository so that what it records is true from the start. The second is writing records that the next agent, or a person, can act on without asking you.
 
-The protocol itself (run `work`, claim, commit with a `Task:` trailer, `verify`, `handoff`) is in the managed block of the root `AGENTS.md`. Follow it. This skill does not repeat it.
+The protocol itself (run `work`, claim, commit with a `Task:` trailer, `finish`, `handoff`) is in the managed block of the root `AGENTS.md`. Follow it. This skill does not repeat it.
 
 ## Part 1: setting up in a real repository
 
@@ -31,6 +31,7 @@ npx resaledger init
 Useful options:
 
 - `--team` for the team preset: the base branch is protected, `claim` pushes, `handoff` wants the lane pushed. Solo is the default.
+- `--mode light`, `medium` or `max` for how much is recorded and tested. Ask the owner: `light` when several agents work fast and a mistake is cheap, `medium` for most projects, `max` where a mistake is expensive. Without it every code change needs a task.
 - `--dir <name>` when `ledger/` is taken.
 - `--agents claude,codex,cursor,gemini,copilot` to choose the agent hook configurations instead of detecting them; `none` for none.
 - `--yes` to accept the defaults without questions.
