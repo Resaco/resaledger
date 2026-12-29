@@ -183,7 +183,7 @@ test('on a base with no upstream the checked commits start at the last handoff t
   committed(r.git('add', '-A'))
   committed(r.git('commit', '-q', '--no-verify', '-m', 'feat: an old secret'))
   verify(r)
-  const line = `${short(r)}: "feat: an old secret" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change`
+  const line = `${short(r)}: "feat: an old secret" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change`
   refused(r, line)
   refused(r, line)
   const head = r.git('rev-parse', 'HEAD').out
@@ -242,7 +242,7 @@ test('a byte 0x01 in a message neither hides the commit that names the task nor 
   verify(r)
   refused(
     r,
-    `${short(r)}: "feat: hide me" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change`
+    `${short(r)}: "feat: hide me" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change`
   )
 })
 
@@ -254,7 +254,7 @@ test('a commit made with --no-verify that names no task fails', () => {
   verify(r)
   refused(
     r,
-    `${short(r)}: "feat: sneak a change in" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change`
+    `${short(r)}: "feat: sneak a change in" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change`
   )
 })
 
@@ -292,7 +292,7 @@ test('team: an unrecorded commit on a lane with no upstream is found from the ba
   committed(r.git('commit', '-q', '--no-verify', '-m', 'feat: untracked change'))
   refused(
     r,
-    `${short(r)}: "feat: untracked change" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change`,
+    `${short(r)}: "feat: untracked change" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change`,
     'the lane "s1" is not pushed: run git push -u origin HEAD'
   )
 })
@@ -349,7 +349,7 @@ test('adoption: an unrecorded commit made after adopting is still found', () => 
   committed(r.git('commit', '-q', '--no-verify', '-m', 'feat: version 11'))
   refused(
     r,
-    `${short(r)}: "feat: version 11" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change`
+    `${short(r)}: "feat: version 11" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change`
   )
 })
 

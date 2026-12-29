@@ -1,7 +1,7 @@
 // Changes to enforcement (spec 10): what a pull request changes in the configuration, the guard,
 // the git hooks and the workflow; which of those changes weaken the rules; and the decisions the
 // pull request adds that let a weakening change through. The table of ids is in spec 10.
-import { CONFIG_FILE, DEFAULTS, loadConfig } from './config.mjs'
+import { CONFIG_FILE, DEFAULTS, loadConfig, SMALL_LIMIT } from './config.mjs'
 import { allGates } from './inputs.mjs'
 import { compareVersions, contentHash, normalizeManaged, releasedTable } from './managed.mjs'
 import { parseDecision } from './records.mjs'
@@ -9,7 +9,7 @@ import { treeReader } from './workspace.mjs'
 
 const ENFORCEMENT_HOOKS = '.githooks/'
 // The file whose line keeps the hooks LF on Windows (spec 13); a change to it is listed.
-const ENFORCEMENT_ATTRIBUTES = '.gitattributes'
+export const ENFORCEMENT_ATTRIBUTES = '.gitattributes'
 const ENFORCEMENT_EXECUTABLE = '100755'
 export const ENFORCEMENT_WORKFLOW = '.github/workflows/resaledger.yml'
 // The decision field that names the weakening changes a decision allows (spec 10).
@@ -94,8 +94,18 @@ function enforcementGates(before, after) {
   })
 }
 
+/** The change to what may go without a task: allowing it, a higher limit and a path that no longer counts weaken. */
+function enforcementSmall(before, after) {
+  if (JSON.stringify(before) === JSON.stringify(after)) return []
+  if (after === null) return [enforcementChange('small', false, 'small removed: every code change needs a Task: line')]
+  const was = before ?? { ...SMALL_LIMIT, paths: [] }
+  const more = after.lines > was.lines || after.files > was.files || after.paths.some((path) => !was.paths.includes(path))
+  const limits = `${after.lines} lines in ${after.files} files${after.paths.length > 0 ? `, not counting ${enforcementQuoted(after.paths)}` : ''}`
+  return [enforcementChange('small', before === null || more, before === null ? `small added: a change of up to ${limits} needs no task` : `small changed to ${limits}`)]
+}
+
 /** The changes between two effective configurations, key by key (spec 5.2). */
-function configChanges(before, after) {
+export function configChanges(before, after) {
   const pattern = (value) => (value === '' ? 'none' : JSON.stringify(value))
   const deny = (config) => config.agent.deny.map(({ pattern: rule }) => rule)
   const reasons = (config) => JSON.stringify(config.agent.deny.map(({ pattern: rule, reason }) => [rule, reason]))
@@ -130,6 +140,7 @@ function configChanges(before, after) {
       `aiAttribution changed from "${before.aiAttribution}" to "${after.aiAttribution}"`
     ),
     ...enforcementList('codePaths', before.codePaths, after.codePaths),
+    ...enforcementSmall(before.small, after.small),
     ...enforcementGates(before.gates, after.gates),
     ...enforcementValue('phases', before.phases.join(', '), after.phases.join(', '), false, `phases changed from [${before.phases.join(', ')}] to [${after.phases.join(', ')}]`)
   ]
@@ -214,7 +225,7 @@ function attributesChange(beforeReader, afterReader) {
 }
 
 /** The changes to the guard, the git hooks, the workflow and .gitattributes between two trees. */
-function fileChanges(beforeReader, afterReader, beforeDir, afterDir, released) {
+export function fileChanges(beforeReader, afterReader, beforeDir, afterDir, released) {
   const files = [
     {
       id: 'guard',

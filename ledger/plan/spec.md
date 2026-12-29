@@ -160,6 +160,7 @@ Every other key has a default. Keys marked † take their default from the prese
 | `commitStyle` | `"free"` | `conventional` requires Conventional Commits headers. |
 | `aiAttribution` | `"allow"` | `forbid` rejects co-author and similar trailers that name a model or a vendor. |
 | `codePaths` | `[]` | Folders inside the workspace whose files count as code, written by the same rule as `dir`. |
+| `small` | off | Lets a small change go without a task ([5.9](#59-commit-messages)): `{}`, or `lines` (40), `files` (5) and `paths` of its own. |
 | `gates.commit` | `[]` | Fast checks. pre-commit runs them on every commit that changes what they read. |
 | `gates.verify` | `[]` | Slow checks. `verify` runs them after the commit gates, and so does CI. A gate is a command, or `{ "run": "…", "inputs": ["src/**"] }` with what it reads ([5.7](#57-gate-results)). |
 | `gates.land` | `[]` | The slowest checks, for what `base` will hold: CI and `land` run them on the merged result, and `verify` on the base branch. Written like `gates.commit`. |
@@ -303,7 +304,8 @@ feat(server): store documents
 Task: S4
 ```
 
-- `Task: S4, S5`, or several `Task:` lines, name several tasks. `Task: maintenance` is for a change with no behaviour change: formatting, a dependency bump, a tooling fix.
+- `Task: S4, S5`, or several `Task:` lines, name several tasks. `Task: maintenance` is for a small change with no behaviour change: formatting, a dependency bump, a tooling fix.
+- **A small change** has at most 40 added and removed lines in at most 5 files, or what `small` sets. `Task: maintenance` needs one in every project; with `small` in the configuration, a small change may also go without a `Task:` line. One rule serves the hooks, `check --range`, `handoff`, `land` and `ci`. First, managed files whose new text is a released version are taken out, and so are ResaLedger's own entries in an agent's configuration. Then, a change to a rule in the configuration, to any other enforcement file, or to what a gate runs (a script it names, `package.json`'s `scripts`, a `Makefile`) is never small. Lockfiles and `small.paths` do not count. What is left is counted for each commit, and for the lane as a whole over its commits since the merge base that name no task. The rules are the base's in CI and `HEAD`'s in the hooks. Not judged: the commit that adds ResaLedger, a move of the workspace alone, and commits whose tree has a guard from before the limit, unless that commit put the older guard there. `ci`, `land` and `work` list every commit that names no task.
 - Each named task must be `doing` or `done` in the commit's own tree, and held by this lane or claimed in the same commit. A task whose `Lane` is another lane's passes only on that lane's own commits: a commit reachable from that lane's branch (`refs/remotes/<remote>/<lane>` or `refs/heads/<lane>`), which a merge or a stacked branch brings in. So the base passes after merging lanes, while a commit that a stacked lane or a side branch makes for another lane's task fails. When that lane has no branch in the clone, as after it was merged and deleted, the check falls back to the range: the task passes when its `Lane` was set inside the range, and fails when another lane held it at the start. The lane branches are read only for a range that names another lane's task, in one `git for-each-ref` and one `git rev-list` for the whole range.
 - A merge commit is exempt when every code path it changes against a parent was also changed on another side, between the merge base and that other parent: a clean merge or a conflict resolution. Code changed only in the merge needs its own `Task:` line.
 - A commit made by `git revert` is exempt when its `This reverts commit <hash>.` line names an ancestor and its change is exactly the inverse of that commit's change, compared by patch id.
@@ -476,6 +478,7 @@ One implementation serves every column. A hook calls the same functions as `ci`.
   | `commitStyle` | `conventional` to `free` | `free` to `conventional` |
   | `aiAttribution` | `forbid` to `allow` | `allow` to `forbid` |
   | `codePaths` | a folder removed | a folder added |
+  | `small` | added, a higher limit, or a path that no longer counts | removed, or a lower limit |
   | `gates.commit`, `gates.verify`, `gates.land` | a command removed or changed, or one that reads less, also because another gate now declares files it read | a command added, moved to another list, or one that reads more; a new order |
   | `phases` | | any change |
   | `agent.deny` | a pattern removed or changed | a pattern added; a reason changed |

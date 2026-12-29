@@ -18,10 +18,14 @@ export const DEFAULTS = Object.freeze({
   commitStyle: 'free',
   aiAttribution: 'allow',
   codePaths: Object.freeze([]),
+  small: null,
   gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]), land: Object.freeze([]) }),
   phases: Object.freeze([]),
   agent: Object.freeze({ deny: Object.freeze([]), pushNeedsHandoff: false })
 })
+
+/** The largest change that may go without a task, unless `small` sets other numbers (spec 5.9). */
+export const SMALL_LIMIT = Object.freeze({ lines: 40, files: 5 })
 
 /** The keys each preset decides. `protected` is a function of the base branch. */
 export const PRESETS = Object.freeze({
@@ -43,13 +47,14 @@ const CONFIG_KEYS = [
   'commitStyle',
   'aiAttribution',
   'codePaths',
+  'small',
   'gates',
   'ci',
   'phases',
   'agent'
 ]
 const GATE_KEYS = ['run', 'inputs']
-const CONFIG_SECTION_KEYS = { gates: ['commit', 'verify', 'land'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
+const CONFIG_SECTION_KEYS = { small: ['lines', 'files', 'paths'], gates: ['commit', 'verify', 'land'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
 const DENY_RULE_KEYS = ['pattern', 'reason']
 const COMMIT_STYLES = ['free', 'conventional']
 const AI_ATTRIBUTIONS = ['allow', 'forbid']
@@ -262,6 +267,23 @@ export function parseConfig(text) {
     return null
   })
 
+  // Present, even as {}, it lets a small change go without a task; absent, only the limit of maintenance holds.
+  let small = DEFAULTS.small
+  if ('small' in raw) {
+    const smallSection = section('small')
+    small = { ...SMALL_LIMIT, paths: [] }
+    for (const key of ['lines', 'files']) {
+      if (!(key in smallSection)) continue
+      if (!Number.isInteger(smallSection[key]) || smallSection[key] < 1) report(['small', key], `"small.${key}" must be a positive integer, such as ${SMALL_LIMIT[key]}, not ${JSON.stringify(smallSection[key])}`)
+      else small[key] = smallSection[key]
+    }
+    small.paths = strings(smallSection, 'paths', ['small', 'paths'], (item, path) => {
+      if (isGateInput(item)) return item
+      report(path, `"${configKeyName(path)}" must be a path or pattern from the repository root, such as "src/generated/**", without a leading "/", a backslash or ".."; not ${JSON.stringify(item)}`)
+      return null
+    })
+  }
+
   const gatesSection = section('gates')
   // A gate is a command, or { run, inputs } with the paths the command reads; inputs null means everything.
   const gateList = (key) => {
@@ -367,6 +389,7 @@ export function parseConfig(text) {
     commitStyle,
     aiAttribution,
     codePaths,
+    small,
     gates,
     phases,
     agent: { deny, pushNeedsHandoff },

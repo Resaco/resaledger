@@ -569,7 +569,7 @@ describe('the workflow template', () => {
 describe('the merge step, run in a real repository', () => {
   const skip = process.platform === 'win32' ? 'the workflow step runs on Linux' : false
   const script = parseWorkflow(WORKFLOW).jobs.resaledger.steps.find((step) => String(step.run).includes('merge -q --no-edit')).run
-  const FAILS_TOGETHER = `node -e "const fs = require('fs'); process.exit(fs.existsSync('a.txt') && fs.existsSync('b.txt') ? 1 : 0)"`
+  const FAILS_TOGETHER = `node -e "const fs = require('fs'); process.exit(['a', 'b'].every((name) => fs.existsSync(name + '.txt')) ? 1 : 0)"`
 
   /** A clone of a repository whose main got a.txt after lane-b, which has b.txt, branched. */
   function moved(guard = readFileSync(GUARD, 'utf8')) {

@@ -93,6 +93,7 @@ Every key except `version` has a default. Keys marked † take their default fro
 | `commitStyle` | `"free"` | `"free"` or `"conventional"`. See [commit messages](#10-commit-messages). |
 | `aiAttribution` | `"allow"` | `"allow"` or `"forbid"`. See [commit messages](#10-commit-messages). |
 | `codePaths` | `[]` | Folders inside the workspace whose files count as code. Each is written by the [folder-name rule](#folder-names), relative to the workspace. |
+| `small` | off | Lets a small change go without a task: `{}` for at most 40 changed lines in 5 files, or `lines`, `files` and `paths` (patterns that do not count) of your own. The same limit holds for `Task: maintenance`, also when this is off. See [small changes](#small-changes). |
 | `gates.commit` | `[]` | Fast checks: commands that pre-commit runs on every commit that changes what they read. Each is a non-empty string, or `{ "run": "…", "inputs": ["…"] }`. See [gate results](#8-gate-results). |
 | `gates.verify` | `[]` | Slow checks. `verify` runs them after the commit gates, and so does CI. Written like `gates.commit`. |
 | `gates.land` | `[]` | The slowest checks, for what `base` will hold: CI and `land` run them on the merged result, and `verify` on the base branch. Written like `gates.commit`. |
@@ -129,6 +130,7 @@ Further rules:
   "commitStyle": "free",
   "aiAttribution": "allow",
   "codePaths": [],
+  "small": null,
   "gates": {
     "commit": [],
     "verify": [],
@@ -419,10 +421,21 @@ Task: maintenance
 ```
 
 - Every line of the body that starts with `Task:` counts; the subject line never does. Its value is a comma-separated list. Several `Task:` lines add up.
-- `Task: maintenance`, in lowercase, is for a change with no behaviour change: formatting, a dependency bump, a tooling fix.
+- `Task: maintenance`, in lowercase, is for a [small](#small-changes) change with no behaviour change: formatting, a dependency bump, a tooling fix.
 - Any other value must be a task id. Each named task must exist and be `doing` or `done` in the commit's own tree.
 - The lane rule: the task's `Lane` must be the current branch, or have been set after the start of the range being checked. For commit-msg the start is `HEAD`, so a claim in the same commit counts; for pre-push, `handoff` and CI it is where the range starts. A detached `HEAD` skips this rule.
 - A commit that changes only records or documentation needs no task.
+
+### Small changes
+
+A change is small when it changes at most 40 lines in 5 files, or what `small` in the configuration sets. `Task: maintenance` needs a small change in every project. With `small` in the configuration, a small change may also have no `Task:` line at all.
+
+1. An update of the guard, a git hook, the workflow or ResaLedger's entries in an agent's configuration to a released version is taken out first. The rest is judged on its own.
+2. Some changes are never small: a rule in `.resaledger.json`, any other change to those files, and what a gate runs: a script it names, the `scripts` of `package.json`, a `Makefile`. `small.paths` cannot change that.
+3. Lockfiles and what `small.paths` matches are not counted. Neither are records and documentation, which are not code.
+4. Added and removed lines are counted, for each commit and for all the lane's commits that name no task together, from where the lane left the base.
+
+The commit that adds ResaLedger, one that only moves the workspace, and commits made with a guard from before 1.0.0-rc.5 are not judged by the limit. `work`, `land` and CI list every commit that names no task.
 
 Exemptions:
 
@@ -432,7 +445,7 @@ Exemptions:
 | A revert | Its `This reverts commit <hash>.` line names an ancestor, and its change is exactly the inverse of that commit's change, compared by patch id. |
 | A commit GitHub made merging a pull request | Only in CI's check of a push to the base, because the pull request was checked: GitHub's committer address on a merge commit or on a squash commit, whose subject ends in ` (#12)`. The address is trusted, not verified, so the output counts these commits and the base must be protected. |
 
-A release commit is not exempt: one that changes code carries a `Task:` line, for example `Task: maintenance`. The message alone never exempts a commit.
+A release commit is not exempt: one that changes code carries a `Task:` line, for example `Task: maintenance`, when the change is small. The message alone never exempts a commit.
 
 With `commitStyle: "conventional"`, the subject is `type(scope)!: description`: a lowercase type, an optional scope and `!`, then `: ` and the description. git's `fixup! `, `squash! ` and `amend! ` prefixes are allowed. Merges and reverts are not checked.
 

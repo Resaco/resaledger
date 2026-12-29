@@ -47,7 +47,9 @@ feat: take orders for pickup
 Task: T4
 ```
 
-`Task: maintenance` is for a change with no behaviour change, such as formatting or a dependency bump. A commit that changes only records or Markdown needs no task.
+`Task: maintenance` is for a small change with no behaviour change, such as formatting or a dependency bump: at most 40 changed lines in 5 files. A commit that changes only records or Markdown needs no task.
+
+A project can also let small changes go without any `Task:` line, by adding `"small": {}` to `.resaledger.json`. The limit is the same, and it holds for each commit and for the lane's commits without a task together. A change to what sets or enforces the rules, or to a script a gate runs, always needs a task. `work` and CI list every commit that went without one.
 
 ## Gates and results
 

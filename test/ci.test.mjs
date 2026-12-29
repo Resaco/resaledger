@@ -70,6 +70,9 @@ function setup({ config = {}, tasks = [] } = {}) {
   return r
 }
 
+/** The task that a lane's changes to the rules name, done in the commit that brings it. */
+const RULES = { 'ledger/tasks/R1.md': taskFile('R1', 'Change the rules', { status: 'done', lane: 'lane-a' }) }
+
 function task(id, title, fields) {
   return { [`ledger/tasks/${id}.md`]: taskFile(id, title, fields) }
 }
@@ -547,7 +550,7 @@ describe('ci and changes to enforcement', () => {
     const r = setup()
     commit(r, { 'notes.md': 'Before.\n', ...before }, 'chore: before', 'Task: maintenance')
     r.git('checkout', '-q', '-b', 'lane-a')
-    commit(r, after, 'chore: change enforcement', 'Task: maintenance')
+    commit(r, { ...RULES, ...after }, 'chore: change enforcement', 'Task: R1')
     return r
   }
 
@@ -625,7 +628,7 @@ describe('ci and changes to enforcement', () => {
     r.git('checkout', '-q', '-b', 'lane-a')
     chmodSync(join(r.root, '.githooks/pre-commit'), 0o644)
     r.git('update-index', '--chmod=-x', '.githooks/pre-commit')
-    commit(r, {}, 'chore: mode', 'Task: maintenance')
+    commit(r, RULES, 'chore: mode', 'Task: R1')
     const plain = ci(r, 'pull_request', pullRequest(r, 'lane-a'))
     failed(plain, /✖ enforcement: 1 weakening change no decision names; 1 change, 1 weakening/)
     assert.match(plain.out, /\n {2}✖ hooks\/pre-commit: \.githooks\/pre-commit is now not executable \(mode 100644\), was executable: this weakens enforcement/)

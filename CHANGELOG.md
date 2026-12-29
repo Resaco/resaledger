@@ -8,6 +8,7 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 
 - **Gates can say what they read.** `{ "run": "npm run test:docs", "inputs": ["docs/", "README.md"] }` runs only when one of those files changes. A code file no gate declares, and the files that define what a command runs, belong to every gate. Reading less than before is a weakening change in CI.
 - **Land gates**, `gates.land`: the slowest checks, which run only on what the base branch will hold: in CI, in `land` and in `verify` on the base branch.
+- **Small changes can go without a task**, where the project adds `"small": {}` to its configuration: at most 40 lines in 5 files, for each commit and for the lane as a whole. A change to the rules, or to a script a gate runs, is never small.
 - **`land`** puts lanes on the base branch where there are no pull requests. It tests them merged with the base, by the base's rules, and moves the base only when they pass. Several lanes are tested once, and one at a time when that fails.
 - **CI tests the merged result.** The workflow merges the base as it is at the run into the checkout, runs on merge queues, and runs the gates on every push to the base. The check says when it sees no rule that keeps a stale check from merging.
 - **One gate run at a time on a machine**, across repositories, so that several agents do not run heavy suites at once. `git config --global resaledger.gateRuns` changes the number, and `resaledger.gatePrefix` puts a command such as a memory limit in front.
@@ -19,6 +20,8 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 
 - **In CI, a gate that reads the same on the base does not run on the pull request.** A change to documentation no longer runs the tests of the code.
 - **A gate that loses files to another gate's inputs is a weakening change**, and a gate that moves to another list is not.
+
+- **`Task: maintenance` is limited to a small change in every project.** A larger one needs a task. Commits made with an earlier version are not judged.
 
 ### Removed
 

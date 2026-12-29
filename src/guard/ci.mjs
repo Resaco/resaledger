@@ -135,14 +135,16 @@ function ciRecordsCheck(root, commit, config) {
  * start older than the commit that added .resaledger.json moves up to it, as in handoff and
  * pre-push, so commits made before the project adopted ResaLedger are not judged.
  */
-function ciCommitsCheck(root, from, to, config, lane, skipGitHubMerges, note) {
+function ciCommitsCheck(root, from, to, config, lane, { skipGitHubMerges, released, note }) {
   if (from === null) return { name: 'commits', ok: true, skipped: true, problems: [], counts: { commits: 0 }, note }
   const start = adoptionStart(root, from, to)
   const commits = Number(ciGit(root, ['rev-list', '--count', `${start}..${to}`]))
   const exempt = new Map()
-  const problems = checkRange(start, to, { config, lane, skipGitHubMerges, root, exempt })
+  const unnamed = []
+  // A pull request's commits are its lane's, so those without a task are also judged together.
+  const problems = checkRange(start, to, { config, lane, skipGitHubMerges, root, exempt, released, unnamed, laneStart: skipGitHubMerges ? null : start })
   // Trusted by the committer address alone, so the output says how many (spec 10).
-  return { name: 'commits', ok: problems.length === 0, problems, counts: { commits, github: exempt.get('github') ?? 0 }, note }
+  return { name: 'commits', ok: problems.length === 0, problems, counts: { commits, github: exempt.get('github') ?? 0 }, note, unnamed }
 }
 
 /**
@@ -385,7 +387,7 @@ function ciPullRequest(root, options) {
     checks[0].problems.push(...more)
     checks[0].ok = checks[0].problems.length === 0
   }
-  checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, false, null))
+  checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, { skipGitHubMerges: false, released: options.released, note: null }))
 
   // A release pull request: the head is the base branch itself (develop → main). Every task change in it came
   // through a lane's own pull request into the base and was judged there, so the lanes that hold those tasks
@@ -470,7 +472,7 @@ function ciPush(root, options) {
   if (skipped) return { from: null, rules, checks: [], moved: [], gates: null, enforcement: null, skipped }
   const checks = [ciRecordsCheck(root, after, ciTreeConfig(root, after, config))]
   const note = newBranch ? 'a new branch: its commits are checked in their pull request' : null
-  checks.push(ciCommitsCheck(root, from, after, config, null, true, note))
+  checks.push(ciCommitsCheck(root, from, after, config, null, { skipGitHubMerges: true, released: options.released, note }))
   const tasksAt = (commit) => taskRecordsById(treeReader({ kind: 'commit', rev: commit, root }), ciTreeConfig(root, commit, config).dir)
   const moved = from === null ? [] : ciMovedTasks(tasksAt(from), tasksAt(after))
   checks.push({ name: 'moved', ok: true, problems: [], counts: { moved: moved.length }, note: null })
@@ -534,7 +536,7 @@ export function ciResult(options) {
   }
   const pullRequest = options.event === 'pull_request'
   const release = options.release ? ciRelease(options.release) : null
-  const outcome = pullRequest ? ciPullRequest(root, { ...options, released: release?.table }) : ciPush(root, options)
+  const outcome = pullRequest ? ciPullRequest(root, { ...options, released: release?.table }) : ciPush(root, { ...options, released: release?.table })
   return {
     event: options.event,
     source: options.source ?? 'flags',

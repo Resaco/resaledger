@@ -84,14 +84,13 @@ commit(main, 'initial')
 const initialised = ok(main.cli('init', '--agents', 'none'))
 const printed = initialised.split('\n').find((line) => line.trim().startsWith('git add '))
 assert.ok(printed, initialised)
-ok(run(main.root, 'sh', ['-c', printed.trim()]))
-assert.equal(ok(main.git('config', '--get', 'core.hooksPath')).trim(), '.githooks')
-
+// The gates and the README are part of the setup commit; a later change to the rules needs a task.
 const config = JSON.parse(main.read('.resaledger.json'))
 config.gates = { commit: [GATE], verify: [GATE] }
 main.write('.resaledger.json', `${JSON.stringify(config, null, 2)}\n`)
 main.write('ledger/README.md', README)
-commit(main, 'chore: run the gates on every commit', 'Task: maintenance')
+ok(run(main.root, 'sh', ['-c', printed.trim()]))
+assert.equal(ok(main.git('config', '--get', 'core.hooksPath')).trim(), '.githooks')
 
 for (const lane of LANES) {
   const path = created(ok(main.cli('new', 'S', lane.title)))

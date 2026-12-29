@@ -18,7 +18,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { HOOK_NAMES, renderHook } from '../src/cli/hooks.mjs'
-import { agentConfigSnippet, agentHookEntries, isLedgerHookCommand, mergeAgentConfig, patchPaths, shellCommands } from '../src/guard/agents.mjs'
+import { agentConfigSnippet, agentHookEntries, isLedgerHookCommand, mergeAgentConfig } from '../src/guard/agentfiles.mjs'
+import { patchPaths, shellCommands } from '../src/guard/agents.mjs'
 import { ENV, PACKAGE, repository, run, temporary } from './helpers.mjs'
 
 const GUARD = join(temporary(), 'records.mjs')

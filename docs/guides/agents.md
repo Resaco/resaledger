@@ -152,7 +152,7 @@ echo '{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"com
 
 ### The project's own rules
 
-`agent.deny` in `.resaledger.json` adds commands for the hooks to refuse. Each rule is a regular expression and the reason the agent sees:
+`agent.deny` in `.resaledger.json` adds commands for the hooks to refuse. Each rule is a regular expression and the reason the agent sees. A change to the configuration always needs a task:
 
 ```bash
 node -e '
@@ -161,7 +161,16 @@ node -e '
   config.agent = { deny: [{ pattern: "npm\\s+publish", reason: "Only the owner publishes the shop." }] }
   fs.writeFileSync(".resaledger.json", JSON.stringify(config, null, 2) + "\n")
 '
-git commit -am "chore: only the owner publishes" -m "Task: maintenance"
+node ledger/scripts/records.mjs new T "Only the owner publishes"
+cat >> ledger/tasks/T1-only-the-owner-publishes.md <<'EOF'
+
+## Plan
+
+Done when the agent hook refuses `npm publish`.
+EOF
+node ledger/scripts/records.mjs claim T1
+git add -A
+git commit -m "chore: only the owner publishes" -m "Task: T1"
 ```
 
 <!-- exits 2 -->

@@ -40,6 +40,7 @@ test('a minimal solo configuration gets every default', () => {
   assert.equal(config.aiAttribution, 'allow')
   assert.deepEqual(config.codePaths, [])
   assert.deepEqual(config.gates, { commit: [], verify: [], land: [] })
+  assert.equal(config.small, null)
   assert.deepEqual(config.phases, [])
   assert.deepEqual(config.agent, { deny: [], pushNeedsHandoff: false })
 })
@@ -87,6 +88,7 @@ test('every key can be set', () => {
     aiAttribution: 'forbid',
     codePaths: ['scripts', 'tools'],
     gates: { commit: ['npm run lint'], verify: ['npm test', 'npm run build'], land: [{ run: 'npm run e2e', inputs: ['src/**'] }] },
+    small: { lines: 20, paths: ['src/generated/**'] },
     ci: { runGates: true },
     phases: ['S', 'API'],
     agent: { deny: [{ pattern: 'rm -rf /', reason: 'never' }, { pattern: 'deploy' }], pushNeedsHandoff: true }
@@ -103,6 +105,7 @@ test('every key can be set', () => {
   assert.deepEqual(config.codePaths, ['scripts', 'tools'])
   const gate = (run) => ({ run, inputs: null })
   assert.deepEqual(config.gates, { commit: [gate('npm run lint')], verify: [gate('npm test'), gate('npm run build')], land: [{ run: 'npm run e2e', inputs: ['src/**'] }] })
+  assert.deepEqual(config.small, { lines: 20, files: 5, paths: ['src/generated/**'] })
   assert.deepEqual(config.phases, ['S', 'API'])
   assert.equal(config.agent.deny.length, 2)
   assert.equal(config.agent.deny[1].reason, '')
@@ -129,6 +132,7 @@ test('the effective JSON has every key and no compiled regular expressions', () 
     'commitStyle',
     'aiAttribution',
     'codePaths',
+    'small',
     'gates',
     'phases',
     'agent'
@@ -204,6 +208,10 @@ test('wrong types and values are problems', () => {
     [{ codePaths: ['../out'] }, /"codePaths\[0\]" must be a relative folder inside the workspace/],
     [{ gates: [] }, /"gates" must be an object/],
     [{ gates: { commit: 'npm test' } }, /"gates\.commit" must be an array of commands/],
+    [{ small: true }, /"small" must be an object, such as \{ "lines": …, "files": …, "paths": … \}/],
+    [{ small: { lines: 0 } }, /"small\.lines" must be a positive integer, such as 40, not 0/],
+    [{ small: { file: 2 } }, /did you mean "small\.files"\?/],
+    [{ small: { paths: ['/etc'] } }, /"small\.paths\[0\]" must be a path or pattern from the repository root/],
     [{ gates: { verify: [''] } }, /"gates\.verify\[0\]" must be a non-empty string/],
     [{ ci: { runGates: 'no' } }, /"ci\.runGates" must be true or false/],
     [{ ci: { runGates: false } }, /"ci\.runGates": false is gone.*Choose how to go on: remove the key/],

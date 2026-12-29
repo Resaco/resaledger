@@ -225,7 +225,7 @@ test('--json prints one object with every section and nothing else', () => {
   const result = work(r, '--json')
   assert.equal(result.status, 0, result.out)
   const state = JSON.parse(result.out)
-  assert.deepEqual(Object.keys(state), ['lane', 'preset', 'hooks', 'goal', 'inProgress', 'waitingForOwner', 'blocked', 'ready', 'lanes', 'progress', 'verification', 'warnings', 'next'])
+  assert.deepEqual(Object.keys(state), ['lane', 'preset', 'hooks', 'goal', 'inProgress', 'waitingForOwner', 'blocked', 'ready', 'lanes', 'progress', 'unnamed', 'verification', 'warnings', 'next'])
   assert.equal(state.lane, 'main')
   assert.equal(state.preset, 'solo')
   assert.deepEqual(state.hooks, { active: true, activated: true, foreign: null })

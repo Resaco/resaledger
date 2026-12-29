@@ -275,7 +275,7 @@ describe('the guard\'s calls in husky\'s hooks', () => {
 describe('a setup from before pre-merge-commit was shipped', () => {
   const r = setUp()
   r.git('rm', '-q', '.githooks/pre-merge-commit')
-  assert.equal(r.git('commit', '-q', '-m', 'chore: an older setup', '-m', 'Task: maintenance').status, 0)
+  assert.equal(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'chore: an older setup', '-m', 'Task: maintenance').status, 0)
   const off = r.node(GUARD, 'hooks')
   const result = update(r)
 

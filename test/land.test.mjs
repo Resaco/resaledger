@@ -156,10 +156,15 @@ describe('land', () => {
 
   test('the base sets the rules: a lane that drops the gate is still judged by it', () => {
     const r = project(pricesGate(counter().file))
-    const sly = lane(r, 'sly', { '.resaledger.json': '{ "version": 2 }\n', 'src/sly.txt': 'use:z\n' })
+    const sly = lane(r, 'sly', { 'src/sly.txt': 'use:z\n' })
+    sly.write('.resaledger.json', '{ "version": 2 }\n')
+    ok(sly.git('add', '-A'))
+    // Past the hooks, which would ask for a task.
+    ok(sly.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'chore: no gates', '-m', 'Task: maintenance'))
     const result = land(sly)
     assert.equal(result.status, 1, result.out)
     assert.match(result.out, /✖ gates\.land: removed/)
+    assert.match(result.out, /"chore: no gates" is "Task: maintenance", but it changes \.resaledger\.json, which sets the rules/)
     assert.match(result.out, /the gate "node -e .*" failed with 1/)
   })
 

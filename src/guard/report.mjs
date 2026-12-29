@@ -1,6 +1,7 @@
 // The output of the CI check (spec 10): plain text for the log, Markdown for the job summary and
 // the pull request comment, and the comment itself, posted once and then updated in place.
 import { appendFileSync } from 'node:fs'
+import { smallCommitLine } from './small.mjs'
 import { plural, recordCounts } from './util.mjs'
 
 // The hidden first line of ResaLedger's pull request comment, which finds it again on later runs.
@@ -112,6 +113,7 @@ export function ciText(result) {
       continue
     }
     for (const problem of check.problems) out.push(`  ${ciProblemLine(problem)}`)
+    for (const commit of check.unnamed ?? []) out.push(`  no task: ${smallCommitLine(commit)}`)
     if (check.name === 'moved') {
       for (const task of result.moved) out.push(`  ${task.id} ${task.title}: ${ciMove(task)}${task.evidence ? ` · Evidence: ${task.evidence}` : ''}`)
     }
@@ -244,6 +246,8 @@ export function ciMarkdown(result) {
   }
   lines.push('')
   for (const line of [ciCommitsSummary(result), ciGatesSummary(result)]) if (line) lines.push(line, '')
+  const unnamed = result.checks.find(({ name }) => name === 'commits')?.unnamed ?? []
+  if (unnamed.length > 0) lines.push('**Commits without a task:**', ...unnamed.map((commit) => `- ${ciMarkdownText(smallCommitLine(commit))}`), '')
   const enforcement = ciEnforcementSummary(result)
   if (enforcement.length > 0) lines.push(...enforcement, '')
   const host = ciHostLine(result)

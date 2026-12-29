@@ -7,6 +7,8 @@ import { loadConfig } from './config.mjs'
 import { gatesFor, gatesPassed } from './gates.mjs'
 import { activateHooks, hooksActive } from './githooks.mjs'
 import { currentLane, defaultRemote, localBranches, localLanes, remoteLanes } from './lanes.mjs'
+import { unnamedCommits } from './range.mjs'
+import { smallCommitLine, smallLaneStart } from './small.mjs'
 import { fail, repositoryRoot } from './util.mjs'
 import { checkWorkspace, loadWorkspace, treeReader } from './workspace.mjs'
 
@@ -156,6 +158,16 @@ function workVerification(config, root, lane) {
   }
 }
 
+/** This lane's code commits that name no task, or [] on the base branch and when they cannot be read. */
+function workUnnamed(root, config, lane) {
+  try {
+    const start = smallLaneStart(root, config, lane, 'HEAD')
+    return start === null ? [] : unnamedCommits(root, start, 'HEAD', { config, skipGitHubMerges: false })
+  } catch {
+    return []
+  }
+}
+
 /** Computes everything work shows, as one plain object (the --json output). */
 function workState(options) {
   const { config, workspace, problems, lane, hooks, others, branches, root, verification } = options
@@ -217,6 +229,7 @@ function workState(options) {
       total: progress.reduce((sum, entry) => sum + entry.total, 0),
       byPrefix: progress
     },
+    unnamed: (options.unnamed ?? []).map(({ short, subject, kind, size }) => ({ short, subject, kind, size: size === null ? null : { lines: size.lines, files: size.files } })),
     verification,
     warnings: {
       doubleClaims: workDoubleClaims(lanes),
@@ -247,6 +260,7 @@ function workText(state) {
 
   const progressLines = state.inProgress.flatMap((task) => [line(task), ...task.handoff.map((text) => `      ${text}`)])
   section('In progress in this lane', progressLines.length > 0 ? progressLines : ['  none'])
+  section('Commits of this lane without a task', state.unnamed.map((commit) => `  ${smallCommitLine(commit)}`))
   section('Waiting for the owner', state.waitingForOwner.map((task) => line(task, task.waitingFor)))
   section('Blocked', state.blocked.map((task) => line(task, `waiting for ${task.waitingFor}`)))
   section('Ready next', state.ready.map((task) => line(task)))
@@ -368,7 +382,7 @@ export function workCommand(args) {
   const verification = workVerification(config, root, lane)
   const others = localLanes(config, branches)
   const remote = all ? remoteLanes({ root, config, local: new Set([lane, ...others.map((other) => other.branch)].filter((name) => name !== null)) }) : null
-  const state = workState({ config, workspace, problems, lane, hooks, others, branches, root, verification, remote, fetched })
+  const state = workState({ config, workspace, problems, lane, hooks, others, branches, root, verification, unnamed: workUnnamed(root, config, lane), remote, fetched })
 
   if (json) {
     // The fetch note goes to stderr, so that stdout stays one JSON object.

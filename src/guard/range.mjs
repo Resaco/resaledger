@@ -5,6 +5,7 @@
 // from git rev-list, each commit from git cat-file --batch (length-prefixed), and its paths from
 // git diff-tree --raw -z, keyed by hash. Anything that does not parse is an error, never a pass.
 import { spawnSync } from 'node:child_process'
+import { smallLaneProblem, smallReason, smallSize } from './small.mjs'
 import { parseTask, TASK_ID } from './tasks.mjs'
 import { repositoryRoot } from './util.mjs'
 import { isCode } from './workspace.mjs'
@@ -424,8 +425,9 @@ export function taskFileFor(names, id) {
  * The trailer problems of one commit, spec 5.9, as { file: commit.short, line: 0, message }.
  * checkRange calls it for each commit of a range, and commit-msg for the commit being made.
  *
- * commit is { short, parents, committer, subject, message, paths, exemption }: for a merge,
- * paths are the code paths it changes of its own (mergeOwnPaths). context is { config, lane,
+ * commit is { short, parents, committer, subject, message, paths, exemption, size }: for a merge,
+ * paths are the code paths it changes of its own (mergeOwnPaths); size() is what smallSize says of
+ * a commit that names no task, null when the limit does not judge it. context is { config, lane,
  * skipGitHubMerges, task, startLane, onLane }: task(id) is the parsed task in the commit's own
  * tree, or null when it has no file there; startLane(id) is the task's Lane where the range
  * starts (null when the task is not there, has no Lane, or there is no start); the optional
@@ -453,10 +455,16 @@ export function checkCommit(commit, context) {
     )
     return problems
   }
-  if (ids.length === 0 && !maintenance) {
-    problem(
-      'changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change'
-    )
+  if (ids.length === 0) {
+    const size = commit.size?.() ?? null
+    const large = size === null ? null : smallReason(size, config)
+    if (maintenance) {
+      if (large !== null) problem(`is "Task: maintenance", but ${large}. Give it a task: add one, claim it and name it in a "Task: <id>" line`)
+    } else if (!config.small || size === null) {
+      problem(
+        'changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change'
+      )
+    } else if (large !== null) problem(`names no task and is not small: ${large}. Add a trailer line "Task: <id>" to the message body for the task it belongs to`)
     return problems
   }
   const valid = []
@@ -540,11 +548,14 @@ function rangeOnLane(root, from, lane, naming, taskOf) {
  * Checks every commit in from..to, oldest first, and returns problems as
  * { file: <short hash>, line: 0, message }. Without `from`, every ancestor of `to` is checked.
  *
- * context is { config, lane, skipGitHubMerges, root, exempt }: the effective configuration; the
- * lane (branch) that must hold each named task, or null to skip that rule; whether commits that
- * GitHub made when merging a pull request are skipped (the CI push check); the repository, by
- * default the one of the current folder; and an optional Map that counts the code commits
- * exempted, by reason ('merge', 'revert' or 'github').
+ * context is { config, lane, skipGitHubMerges, root, exempt, laneStart, released, unnamed }: the
+ * effective configuration; the lane (branch) that must hold each named task, or null to skip that
+ * rule; whether commits that GitHub made when merging a pull request are skipped (the CI push
+ * check); the repository, by default the one of the current folder; an optional Map that counts the
+ * code commits exempted, by reason ('merge', 'revert' or 'github'); the commit where the lane's own
+ * commits start, when those that name no task are also judged together; the released texts of the
+ * managed files, when they are not this guard's own table; and an optional array that gets the
+ * commits of the range that name no task (unnamedCommits).
  *
  * Each commit is judged by checkCommit, with its own tree and the tasks at `from`: a merge
  * that changes no code of its own and a real revert are skipped (rangeCommits). A commit that
@@ -558,12 +569,7 @@ export function checkRange(from, to, context) {
   const { config } = context
   const root = context.root ?? repositoryRoot()
   const tasksFolder = `${config.dir}/tasks`
-  const commits = rangeCommits(root, config, from, to).filter((commit) => {
-    if (!commit.paths.some((path) => isCode(path, config))) return false
-    const reason = commitExemption(commit, context)
-    if (reason !== null && context.exempt) context.exempt.set(reason, (context.exempt.get(reason) ?? 0) + 1)
-    return reason === null
-  })
+  const commits = rangeJudged(root, from, to, context)
   if (commits.length === 0) return []
   const hashBytes = commits[0].hash.length / 2
 
@@ -613,7 +619,7 @@ export function checkRange(from, to, context) {
   }
 
   const onLane = rangeOnLane(root, from, context.lane ?? null, naming, (commit, id) => taskIn(entriesOf.get(commit.hash), id))
-  return commits.flatMap((commit) =>
+  const problems = commits.flatMap((commit) =>
     checkCommit(commit, {
       ...context,
       config,
@@ -622,4 +628,42 @@ export function checkRange(from, to, context) {
       onLane: (holder) => onLane(commit.hash, holder)
     })
   )
+  const unnamed = rangeUnnamed(commits)
+  context.unnamed?.push(...unnamed)
+  if (!context.laneStart) return problems
+  const inLane = context.laneStart === from ? unnamed : unnamedCommits(root, context.laneStart, to, context)
+  const together = smallLaneProblem(inLane.filter(({ size }) => size !== null), config)
+  return together === null ? problems : [...problems, { file: '', line: 0, message: together }]
+}
+
+/** The code commits of a list that name no task: [{ hash, short, subject, kind, size }], kind "maintenance" or "small". */
+function rangeUnnamed(commits) {
+  return commits
+    .map((commit) => ({ commit, ...taskTrailers(commit.message) }))
+    .filter(({ ids }) => ids.length === 0)
+    .map(({ commit, maintenance }) => ({ hash: commit.hash, short: commit.short, subject: commit.subject, kind: maintenance ? 'maintenance' : 'small', size: commit.size() }))
+}
+
+/** The commits of a range that must name a task or be small: they change code, and nothing exempts them. */
+function rangeJudged(root, from, to, context) {
+  const { config } = context
+  const commits = rangeCommits(root, config, from, to).filter((commit) => {
+    if (!commit.paths.some((path) => isCode(path, config))) return false
+    const reason = commitExemption(commit, context)
+    if (reason !== null && context.exempt) context.exempt.set(reason, (context.exempt.get(reason) ?? 0) + 1)
+    return reason === null
+  })
+  for (const commit of commits) {
+    let size
+    commit.size = () => {
+      if (size === undefined) size = smallSize(root, config, { from: commit.parents[0] ?? null, to: commit.hash, paths: commit.paths, parents: commit.parents, released: context.released })
+      return size
+    }
+  }
+  return commits
+}
+
+/** The code commits in from..to that name no task, oldest first, as rangeUnnamed gives them. */
+export function unnamedCommits(root, from, to, context) {
+  return rangeUnnamed(rangeJudged(root, from, to, { ...context, exempt: null }))
 }

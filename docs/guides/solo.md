@@ -78,7 +78,7 @@ Then commit the setup. `init` printed this command:
 git add .gitattributes .resaledger.json AGENTS.md ledger/README.md ledger/scripts/records.mjs && git add --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-merge-commit .githooks/pre-push && git commit -m "chore: set up ResaLedger" -m "Task: maintenance"
 ```
 
-The hooks already run on this commit: the commit gate passes, and `Task: maintenance` names it as a change with no behaviour change.
+The hooks already run on this commit: the commit gate passes, and `Task: maintenance` stands in for a task. After this commit, it is for small changes only.
 
 ```text
 ✔ npm run lint (0.4 s)
@@ -148,7 +148,7 @@ git commit -m "feat: show the opening hours"
 
 ```text
 ✖ This commit is refused
-"feat: show the opening hours" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change
+"feat: show the opening hours" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change
 ```
 
 With the line, it goes through. The task file and the code go in together:

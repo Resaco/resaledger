@@ -11,7 +11,8 @@ import { gateReaders } from './inputs.mjs'
 import { branchTaskFiles, idCollisions } from './ids.mjs'
 import { currentLane, localLanes } from './lanes.mjs'
 import { ownershipProblems, taskRecordsById } from './ownership.mjs'
-import { checkCommit, checkRange, commitExemption, commitPaths, isRevert, mergeOwnPaths, readCommits, taskFileFor } from './range.mjs'
+import { checkCommit, checkRange, commitExemption, commitPaths, isRevert, mergeOwnPaths, readCommits, taskFileFor, taskTrailers, unnamedCommits } from './range.mjs'
+import { smallLaneProblem, smallLaneStart, smallReason, smallSize } from './small.mjs'
 import { parseTask } from './tasks.mjs'
 import { fail, git, repositoryRoot } from './util.mjs'
 import { checkWorkspace, isCode, loadWorkspace, treeReader } from './workspace.mjs'
@@ -247,8 +248,8 @@ function githooksCommittedConfig(root, rev) {
  */
 function githooksWithRules(config, rules) {
   if (!rules) return config
-  const { base, branchPattern, branchRegex, gates } = rules
-  return { ...config, base, protected: rules.protected, branchPattern, branchRegex, gates }
+  const { base, branchPattern, branchRegex, gates, small } = rules
+  return { ...config, base, protected: rules.protected, branchPattern, branchRegex, gates, small }
 }
 
 /**
@@ -474,14 +475,15 @@ function githooksConcludedMergeHeads(root) {
  * paths are the code paths the merge changes of its own, and none exempts it. Otherwise paths
  * are the staged ones against HEAD; when nothing is staged and HEAD is not a merge (as in
  * `commit --amend` with only a new message), HEAD's own paths against its parent are judged too,
- * so dropping the trailer from a code commit is refused. A real revert is exempt.
+ * so dropping the trailer from a code commit is refused. A real revert is exempt. from and to are
+ * the commits the change lies between, to null for the index; replaced is the commit an amend replaces.
  */
 function githooksJudged(root, config, head, message) {
   const mergeHeads = head === null ? [] : githooksConcludedMergeHeads(root)
   if (mergeHeads.length > 0) {
     const parents = [head, ...mergeHeads]
     const paths = mergeOwnPaths(root, config, parents, null)
-    return { parents, paths, exemption: paths.length === 0 ? 'merge' : null }
+    return { parents, paths, from: head, to: null, exemption: paths.length === 0 ? 'merge' : null }
   }
   let paths = githooksStagedPaths()
   let parent = head
@@ -496,7 +498,7 @@ function githooksJudged(root, config, head, message) {
     }
   }
   const revert = paths.some((path) => isCode(path, config)) && isRevert(root, message, parent, target)
-  return { parents: [], paths, exemption: revert ? 'revert' : null }
+  return { parents: [], paths, from: parent, to: target, exemption: revert ? 'revert' : null }
 }
 
 /**
@@ -542,9 +544,16 @@ export function commitMsg(file) {
     })
   }
   const headReader = head === null ? null : treeReader({ kind: 'commit', rev: head, root })
+  // What may go without a task is HEAD's rule, so a commit cannot loosen what judges it.
+  const rules = githooksWithRules(config, githooksCommittedConfig(root, head)?.config ?? null)
+  try {
+    problems.push(...githooksSmallProblems(root, rules, commit, head))
+  } catch (error) {
+    fail(`${error.message}; the commit is refused`)
+  }
   problems.push(
     ...checkCommit(commit, {
-      config,
+      config: { ...config, small: rules.small },
       lane: currentLane(),
       skipGitHubMerges: false,
       task: (id) => githooksTaskIn(reader, config.dir, id),
@@ -552,6 +561,24 @@ export function commitMsg(file) {
     })
   )
   if (problems.length > 0) githooksRefuse(problems)
+}
+
+/**
+ * Measures a commit being made that names no task, for checkCommit (commit.size), and returns the
+ * problem of its lane when its commits without a task are too large together with this one.
+ */
+function githooksSmallProblems(root, rules, commit, head) {
+  if (commit.exemption !== null || taskTrailers(commit.message).ids.length > 0) return []
+  if (!commit.paths.some((path) => isCode(path, rules))) return []
+  const size = smallSize(root, rules, { from: commit.from, to: commit.to, paths: commit.paths, parents: commit.parents.length > 0 ? commit.parents : [commit.from] })
+  commit.size = () => size
+  if (size === null || smallReason(size, rules) !== null) return []
+  const lane = currentLane()
+  const start = smallLaneStart(root, rules, lane, head)
+  if (start === null) return []
+  const earlier = unnamedCommits(root, start, head, { config: rules, skipGitHubMerges: false }).filter((each) => each.size !== null && each.hash !== commit.to)
+  const together = smallLaneProblem([...earlier, { short: '', subject: commit.subject, size }], rules)
+  return together === null ? [] : [{ file: '', line: 0, message: together }]
 }
 
 /** The merge base of two revisions, or null when they have none. */
@@ -649,7 +676,7 @@ export function prePush(input, args = []) {
     if (deletion) continue
     const lane = localRef.startsWith('refs/heads/') ? localRef.slice('refs/heads/'.length) : branch
     const from = adoptionStart(root, githooksPushStart(localOid, remoteOid, remote, branch, config), localOid)
-    for (const { file, line, message } of checkRange(from, localOid, { config, lane, skipGitHubMerges: false, root })) {
+    for (const { file, line, message } of checkRange(from, localOid, { config, lane, skipGitHubMerges: false, root, laneStart: smallLaneStart(root, config, lane, localOid) })) {
       refuse(`${file}${line ? `:${line}` : ''}: ${message}`)
     }
   }

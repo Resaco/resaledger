@@ -10,6 +10,7 @@ import { gatesFor, gatesPassed, verifyGates } from './gates.mjs'
 import { hooksActive } from './githooks.mjs'
 import { currentLane } from './lanes.mjs'
 import { checkRange, readCommits, taskTrailers } from './range.mjs'
+import { smallLaneStart } from './small.mjs'
 import { readmeMarkerProblems } from './records.mjs'
 import { sharedFolder, writeWhole } from './results.mjs'
 import { fail, repositoryRoot } from './util.mjs'
@@ -210,7 +211,7 @@ export function handoffProblems(context) {
   if (lane !== null) problems.push(...handoffNoteProblems(root, config, lane, workspace.tasks, dirty))
 
   const range = handoffUnpushedRange(root, config, lane)
-  problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root }))
+  problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root, laneStart: smallLaneStart(root, config, lane, 'HEAD') }))
 
   if (config.requirePushed && lane !== null) problems.push(...handoffPushProblems(root, lane))
   const gates = handoffGates(config, lane)
