@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { chmodSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { HOOK_NAMES, renderHook } from '../src/cli/hooks.mjs'
 import { parseConfig } from '../src/guard/config.mjs'
 import { branchTaskFiles, idCollisions } from '../src/guard/ids.mjs'

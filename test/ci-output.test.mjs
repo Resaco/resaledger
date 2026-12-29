@@ -8,7 +8,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { ciMarkdown, ciText, CI_COMMENT_MARKER } from '../src/guard/report.mjs'
 import { ENV, PACKAGE, repository, run, temporary } from './helpers.mjs'
 

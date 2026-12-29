@@ -1,7 +1,7 @@
 // Task files, spec 5.3: parsing, the shape rules of one file, the rules across a set of
 // tasks, and the slugs of new file names. Every rule has a passing and a failing case.
 import assert from 'node:assert/strict'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { TASK_ID, TASK_STATUSES, parseTask, slugify, taskFileName, validateTask, validateTaskSet } from '../src/guard/tasks.mjs'
 
 const PLAN_FILE = 'ledger/plan/S-server.md'

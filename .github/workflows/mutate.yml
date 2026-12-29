@@ -1,0 +1,28 @@
+# Switches off one refusal of the guard at a time and expects a test to notice (scripts/mutate.mjs).
+# Each night takes the next forty, so a week goes round all of them.
+name: mutate
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutate
+  cancel-in-progress: true
+
+jobs:
+  mutate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node scripts/mutate.mjs --count 40 --seed "$(( $(date +%s) / 86400 ))"

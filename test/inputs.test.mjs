@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { parseConfig } from '../src/guard/config.mjs'
 import { gateKeys, gateReaders, matchesInputs } from '../src/guard/inputs.mjs'
 import { repository } from './helpers.mjs'

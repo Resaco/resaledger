@@ -16,8 +16,7 @@ The records live in [`ledger/`](ledger/README.md):
 - `ledger/tasks/`, one file per task, with its status, the lane that holds it, its plan, evidence and handoff note;
 - `ledger/decisions/`, one file per decision, written on the day it is made;
 - `ledger/log/`, one file per log entry;
-- `ledger/plan/`, the specification and the plan the tasks come from;
-- `ledger/verified/`, the stamps that `verify` writes.
+- `ledger/plan/`, the specification and the plan the tasks come from.
 
 `node ledger/scripts/records.mjs task <id>` prints one task with its plan section. New work found on the way becomes its own task: `node ledger/scripts/records.mjs new --under <id> "<title>"`. A decision: `node ledger/scripts/records.mjs new decision "<title>"`.
 
@@ -39,7 +38,9 @@ A lane is a branch with someone working on it. Each lane edits only its own task
 
 ## Tests
 
-`npm test` builds the guard and runs every test in `test/`. It needs no network.
+`npm test` builds the guard and runs every test in `test/`. It needs no network. The tests are in three groups, which are this repository's gates: `node scripts/test.mjs repository` for the files of this repository, `guides` for the documentation, and `code` for the rest. A slow test file runs in several parts at the same time, so a test may not lean on what another one did; tests that must are the steps of one `sequence` ([test/parts.mjs](test/parts.mjs)).
+
+A refusal needs a test that fails without it. `node scripts/mutate.mjs --count 5` switches off one refusal of the guard at a time in a copy, and expects a test to notice; a [nightly job](.github/workflows/mutate.yml) goes round all of them. One that no test can reach is named with its reason in `scripts/mutate-known.json`.
 
 CI runs the suite on Node 20, 22 and 24, on Linux, macOS and Windows. Before you hand off a change to the guard, the hooks or the command line, run it on all three Node versions locally, one after the other:
 
@@ -49,7 +50,7 @@ npm test            # with each of Node 20, 22 and 24 in turn
 
 With a version manager, switch versions between the runs; do not run the three at the same time, since some tests measure time.
 
-## Verify and stamps
+## Verify
 
 When the code is committed, run:
 
@@ -57,7 +58,7 @@ When the code is committed, run:
 node ledger/scripts/records.mjs verify
 ```
 
-It runs this repository's gates (`npm test`, see [.resaledger.json](.resaledger.json)) on exactly the committed code and, when they pass, writes a stamp in `ledger/verified/` named after a hash of that code. Commit the stamp. A stamp says the gates passed on this code; CI runs the gates again, so a stamp written by hand gets nothing past it.
+It runs those of this repository's gates ([.resaledger.json](.resaledger.json)) that have not passed yet on what they read, and keeps the results in your clone. There is nothing to commit. CI runs the gates again.
 
 ## Finishing a task
 
@@ -89,7 +90,7 @@ This repository is public, and history is hard to clean after publishing. Nothin
 - no internal addresses or URLs, and no e-mail addresses;
 - nothing derived from private projects, not even anonymised numbers.
 
-`test/hygiene.test.mjs` scans every tracked text file as part of `npm test`. A private deny-list of words can be kept in `.git/info/hygiene-deny`, one entry per line; it is never tracked. Before anything is pushed, scan the whole history the same way:
+`test/repository/hygiene.test.mjs` scans every tracked text file as part of `npm test`. A private deny-list of words can be kept in `.git/info/hygiene-deny`, one entry per line; it is never tracked. Before anything is pushed, scan the whole history the same way:
 
 ```sh
 node scripts/scan-history.mjs

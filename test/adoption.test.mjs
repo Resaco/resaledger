@@ -1,6 +1,6 @@
 // The shared start of a range check: never before the commit that added .resaledger.json.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test } from './parts.mjs'
 import { adoptionCommit, adoptionStart } from '../src/guard/adoption.mjs'
 import { repository } from './helpers.mjs'
 

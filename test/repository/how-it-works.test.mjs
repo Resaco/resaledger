@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
-import { PACKAGE } from './helpers.mjs'
+import { test } from '../parts.mjs'
+import { PACKAGE } from '../helpers.mjs'
 
 const FOLDER = join(PACKAGE, 'docs', 'assets', 'how-it-works')
 const FILES = ['how-it-works-dark.svg', 'how-it-works-light.svg']

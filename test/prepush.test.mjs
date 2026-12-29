@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { HOOK_NAMES, renderHook } from '../src/cli/hooks.mjs'
 import { ENV, PACKAGE, repository, run, temporary } from './helpers.mjs'
 

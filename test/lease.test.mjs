@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { beatLane, laneAtWork, laneLife, leaseFolder, leaseSpan, lifeText } from '../src/guard/lease.mjs'
 import { outranksTask, takeoverOf } from '../src/guard/tasks.mjs'
 import { PACKAGE, repository, run } from './helpers.mjs'

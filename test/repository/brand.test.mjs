@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
-import { PACKAGE } from './helpers.mjs'
+import { test } from '../parts.mjs'
+import { PACKAGE } from '../helpers.mjs'
 
 const BRAND = join(PACKAGE, 'docs', 'assets', 'brand')
 const ELEMENTS = new Set(['svg', 'g', 'path'])

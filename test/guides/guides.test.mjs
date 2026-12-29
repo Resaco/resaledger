@@ -10,9 +10,9 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { describe, test } from 'node:test'
-import { headings, relativeLinks, resolveLinkPath } from '../src/guard/markdown.mjs'
-import { ENV, PACKAGE, temporary } from './helpers.mjs'
+import { describe, test } from '../parts.mjs'
+import { headings, relativeLinks, resolveLinkPath } from '../../src/guard/markdown.mjs'
+import { ENV, PACKAGE, temporary } from '../helpers.mjs'
 
 const DOCS = join(PACKAGE, 'docs')
 const GUIDES = join(DOCS, 'guides')

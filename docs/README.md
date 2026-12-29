@@ -17,4 +17,4 @@ Start with [Concepts](guides/concepts.md), then follow the guide that fits how y
 - [The format reference](format.md): every file, field and configuration key.
 - `npx resaledger help` and `node ledger/scripts/records.mjs help` list every command and flag.
 
-Every command in the guides runs in a test, `test/guides.test.mjs`, against the code in this repository. The few that need GitHub or the network are marked in the guide's source, and the test lists them.
+Every command in the guides runs in a test, `test/guides/guides.test.mjs`, against the code in this repository. The few that need GitHub or the network are marked in the guide's source, and the test lists them.

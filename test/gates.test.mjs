@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { sharedFolder } from '../src/guard/results.mjs'
 import { PACKAGE, repository, run, temporary } from './helpers.mjs'
 

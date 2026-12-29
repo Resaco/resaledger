@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { detectCommitStyle, detectGates, gateCandidates, listedScripts, makeTargets, OFFLINE_ENV, packageManager, proveCandidate, pythonTools, scriptCommand, tomlRequirements, tomlTables } from '../src/cli/detect.mjs'
 import { initOptions, parseInitArgs, planInit } from '../src/cli/init.mjs'
 import { parseConfig } from '../src/guard/config.mjs'

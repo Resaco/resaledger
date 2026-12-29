@@ -1,7 +1,7 @@
 // Hygiene rules for a repository that will be public: no home-directory paths, no paths
 // into an agent's private memory folders, no personal email addresses, and none of the
 // words in the private deny-list (.git/info/hygiene-deny, never tracked).
-// Shared by test/hygiene.test.mjs (tracked files) and scripts/scan-history.mjs (history).
+// Shared by test/repository/hygiene.test.mjs (tracked files) and scripts/scan-history.mjs (history).
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'

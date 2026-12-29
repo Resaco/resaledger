@@ -9,7 +9,7 @@
   - The block, created, added and updated with the foreign text kept: [init.test.mjs](../../test/init.test.mjs), "the block is created, added and updated in place" and "the block holds the protocol of spec 11"; the existing init and update tests cover the same through the command line
   - The `@AGENTS.md` import in an existing `CLAUDE.md`: [init.test.mjs](../../test/init.test.mjs), "an existing CLAUDE.md imports AGENTS.md once"
   - Gemini CLI's `context.fileName`, set and merged: [agents.test.mjs](../../test/agents.test.mjs), "gemini: context.fileName gets AGENTS.md" and "update adds AGENTS.md to the context"
-  - The skill's format check and the marketplace's shape: [plugin.test.mjs](../../test/plugin.test.mjs)
+  - The skill's format check and the marketplace's shape: [plugin.test.mjs](../../test/repository/plugin.test.mjs)
 
 ## Notes
 

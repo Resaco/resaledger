@@ -6,8 +6,8 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative } from 'node:path'
-import { describe, test } from 'node:test'
-import { PACKAGE } from './helpers.mjs'
+import { describe, test } from '../parts.mjs'
+import { PACKAGE } from '../helpers.mjs'
 
 const read = (path) => readFileSync(join(PACKAGE, path), 'utf8')
 
@@ -19,10 +19,11 @@ const REACHED = [
   '.github/ISSUE_TEMPLATE/feature-request.yml',
   '.github/ISSUE_TEMPLATE/config.yml',
   '.github/pull_request_template.md',
+  '.github/workflows/mutate.yml',
   '.github/workflows/release.yml'
 ]
 const ISSUE_FORMS = ['.github/ISSUE_TEMPLATE/bug-report.yml', '.github/ISSUE_TEMPLATE/feature-request.yml']
-const YAML_FILES = [...ISSUE_FORMS, '.github/ISSUE_TEMPLATE/config.yml', '.github/workflows/release.yml']
+const YAML_FILES = [...ISSUE_FORMS, '.github/ISSUE_TEMPLATE/config.yml', '.github/workflows/mutate.yml', '.github/workflows/release.yml']
 
 /** The relative link targets of a Markdown file, without anchors, as repository paths. */
 function localLinks(path) {
@@ -301,4 +302,20 @@ test('the owner markers are listed, and none is left open', (t) => {
   for (const marker of markers) t.diagnostic(`open for the owner: ${marker}`)
   // A release candidate leaves nothing open for the owner.
   assert.deepEqual(markers, [])
+})
+
+describe('this repository checks itself', () => {
+  test('its workflow is the one init and update install', () => {
+    assert.equal(read('.github/workflows/resaledger.yml'), read('templates/workflow.yml'))
+  })
+
+  test('its gates run every group of tests, and each reads the folders of its tests and the code', () => {
+    const { gates } = JSON.parse(read('.resaledger.json'))
+    const inputs = new Map(gates.verify.map((gate) => [gate.run, gate.inputs]))
+    assert.deepEqual([...inputs.keys()].sort(), ['code', 'guides', 'repository'].map((group) => `node scripts/test.mjs ${group}`))
+    for (const [run, reads] of inputs) for (const path of ['src/', 'bin/', 'templates/']) assert.ok(reads.includes(path), `${run} does not read ${path}`)
+    assert.ok(inputs.get('node scripts/test.mjs code').includes('test/*.mjs'))
+    assert.ok(inputs.get('node scripts/test.mjs guides').includes('test/guides/'))
+    assert.ok(inputs.get('node scripts/test.mjs repository').includes('test/'))
+  })
 })

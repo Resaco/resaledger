@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { finishLine, finishText } from '../src/guard/finish.mjs'
 import { PACKAGE, repository, run, temporary } from './helpers.mjs'
 
@@ -82,6 +82,15 @@ describe('finish', () => {
     assert.equal(refused.status, 1)
     assert.match(refused.out, /T1 is not finished: uncommitted code: src\/a\.js/)
     assert.equal(dirty.task(), task())
+  })
+
+  test('writes nothing over a task that changed while the gates ran', () => {
+    const change = "node -e \"const f = require('fs'); f.writeFileSync('ledger/tasks/T1-prices.md', f.readFileSync('ledger/tasks/T1-prices.md', 'utf8').replace('doing', 'todo'))\""
+    const r = workspace({ gates: { verify: [change] } })
+    const result = r.finish('T1')
+    assert.equal(result.status, 1)
+    assert.match(result.out, /changed while the gates ran, so nothing was written/)
+    assert.equal(r.task(), task().replace('doing', 'todo'))
   })
 
   test('only the lane that holds a task finishes it', () => {

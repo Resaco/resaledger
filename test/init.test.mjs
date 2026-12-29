@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, rmSync, readdirSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, sequence, step, test } from './parts.mjs'
 import { isGitLfsHook, renderHook } from '../src/cli/hooks.mjs'
 import { GOAL_MARKER, goModuleName, initOptions, parseInitArgs, planInit, presetFromAnswer, projectName, tomlTableName } from '../src/cli/init.mjs'
 import { agentsBlock, hasHooksEolRule, HOOKS_EOL_RULE, SETUP_BRANCH, withAgentsBlock, withHooksEolRule } from '../src/cli/setup.mjs'
@@ -51,23 +51,23 @@ function printedCommit(out) {
   return line.trim()
 }
 
-describe('a solo setup off a terminal', () => {
+sequence('a solo setup off a terminal', () => {
   const r = project({ 'package.json': '{ "name": "shop-front", "private": true }\n' })
   const result = init(r)
 
-  test('runs without asking, takes the defaults and passes check', () => {
+  step('runs without asking, takes the defaults and passes check', () => {
     assert.equal(result.status, 0, result.out)
     assert.doesNotMatch(result.out, /Solo or team\?/)
     assert.match(result.out, /set up in ledger\/, with the solo preset/)
     assert.match(result.out, /✔ records valid/)
   })
 
-  test('writes the configuration, which parses, with empty gates', () => {
+  step('writes the configuration, which parses, with empty gates', () => {
     assert.deepEqual(JSON.parse(r.read('.resaledger.json')), { version: 2, preset: 'solo', gates: { commit: [], verify: [] } })
     assert.equal(r.node('ledger/scripts/records.mjs', 'config').status, 0)
   })
 
-  test('the workspace holds the README and the guard, and no empty folder', () => {
+  step('the workspace holds the README and the guard, and no empty folder', () => {
     assert.deepEqual(readdirSync(join(r.root, 'ledger')).sort(), ['README.md', 'scripts'])
     assert.deepEqual(readdirSync(join(r.root, 'ledger', 'scripts')), ['records.mjs'])
     if (process.platform !== 'win32') assert.ok(statSync(join(r.root, 'ledger', 'scripts', 'records.mjs')).mode & 0o100)
@@ -77,7 +77,7 @@ describe('a solo setup off a terminal', () => {
     assert.match(readme, /## Manual checks\n\nTODO\(resaledger\): /)
   })
 
-  test('writes the git hooks and turns them on', () => {
+  step('writes the git hooks and turns them on', () => {
     for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push', 'reference-transaction']) {
       assert.match(r.read(`.githooks/${name}`), new RegExp(`"\\$runtime" "\\$guard" ${name}`))
       if (process.platform !== 'win32') assert.ok(statSync(join(r.root, '.githooks', name)).mode & 0o100)
@@ -87,14 +87,14 @@ describe('a solo setup off a terminal', () => {
     assert.match(result.out, /✔ the git hooks run the guard in this clone/)
   })
 
-  test('creates AGENTS.md with the managed block, and no CLAUDE.md', () => {
+  step('creates AGENTS.md with the managed block, and no CLAUDE.md', () => {
     const agents = r.read('AGENTS.md')
     assert.ok(agents.startsWith(BLOCK_START))
     assert.match(agents, /node ledger\/scripts\/records\.mjs work/)
     assert.equal(lstatSync(join(r.root, 'CLAUDE.md'), { throwIfNoEntry: false }), undefined)
   })
 
-  test('prints what it did and the next steps', () => {
+  step('prints what it did and the next steps', () => {
     assert.match(result.out, /Created \(10\):\n {2}\.gitattributes\n {2}\.githooks\/commit-msg\n {2}\.githooks\/pre-commit\n {2}\.githooks\/pre-merge-commit\n {2}\.githooks\/pre-push\n {2}\.githooks\/reference-transaction\n {2}\.resaledger\.json\n {2}AGENTS\.md\n {2}ledger\/README\.md\n {2}ledger\/scripts\/records\.mjs\n/)
     assert.match(result.out, /Write the project's own text in ledger\/README\.md .*\(Goal, Environments, Manual checks\)/)
     assert.match(result.out, /3\. Start working: node ledger\/scripts\/records\.mjs work/)
@@ -104,7 +104,7 @@ describe('a solo setup off a terminal', () => {
     )
   })
 
-  test('the printed commit command commits through the installed hooks and leaves the tree clean', () => {
+  step('the printed commit command commits through the installed hooks and leaves the tree clean', () => {
     r.write('notes.txt', 'unrelated work in progress\n')
     // The hooks run: the same files with a broken task file staged are refused by pre-commit.
     r.write('ledger/tasks/X1-broken.md', '# X1 Broken\n\n- Status: nonsense\n')
@@ -126,7 +126,7 @@ describe('a solo setup off a terminal', () => {
     for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push', 'reference-transaction']) assert.match(r.git('ls-files', '-s', `.githooks/${name}`).out, /^100755 /)
   })
 
-  test('.gitattributes keeps the hooks LF in a clone that converts line ends, as Git for Windows does', () => {
+  step('.gitattributes keeps the hooks LF in a clone that converts line ends, as Git for Windows does', () => {
     assert.equal(r.read('.gitattributes'), `${HOOKS_EOL_RULE}\n`)
     const clone = join(temporary(), 'clone')
     const cloned = run(r.base, 'git', ['clone', '-q', '-c', 'core.autocrlf=true', r.root, clone])
@@ -138,7 +138,7 @@ describe('a solo setup off a terminal', () => {
     }
   })
 
-  test('a second init is refused as already set up and changes nothing', () => {
+  step('a second init is refused as already set up and changes nothing', () => {
     const before = snapshot(r.root)
     const again = init(r, '--yes')
     assert.equal(again.status, 1)

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { convertConfig, lineDiff, planMigration, UNDO_COMMAND } from '../src/cli/migrate.mjs'
 import { legacyClone, PACKAGE, repository, run, temporary } from './helpers.mjs'
 

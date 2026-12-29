@@ -1,6 +1,6 @@
 // The Markdown primitives: lines, headings and anchors, sections, links and bullet fields.
 import assert from 'node:assert/strict'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import {
   findSection,
   headings,

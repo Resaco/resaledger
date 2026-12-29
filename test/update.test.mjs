@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { compactDiff, compareVersions, guardVersion, normalizeManaged, withVersionHashes } from '../src/cli/update.mjs'
 import { PACKAGE, repository, run, temporary } from './helpers.mjs'
 

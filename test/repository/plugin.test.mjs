@@ -6,9 +6,9 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { describe, test } from 'node:test'
-import { checkText } from '../scripts/hygiene.mjs'
-import { PACKAGE } from './helpers.mjs'
+import { describe, test } from '../parts.mjs'
+import { checkText } from '../../scripts/hygiene.mjs'
+import { PACKAGE } from '../helpers.mjs'
 
 const MARKETPLACE = '.claude-plugin/marketplace.json'
 const SKILL = 'plugins/resaledger/skills/resaledger/SKILL.md'

@@ -1,6 +1,6 @@
 // Decisions, log entries, plan status lines and the workspace README.
 import assert from 'node:assert/strict'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import {
   SETUP_MARKER,
   parseDecision,

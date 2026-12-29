@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { contentHash, normalizeManaged } from '../src/guard/managed.mjs'
 import { budget, ENV, PACKAGE, repository, run, temporary } from './helpers.mjs'
 

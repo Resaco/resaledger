@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, sequence, step, test } from './parts.mjs'
 import { PACKAGE, repository, run } from './helpers.mjs'
 
 const CLI = join(PACKAGE, 'bin', 'resaledger.mjs')
@@ -225,7 +225,7 @@ describe('the lanes merge into main without a conflict', () => {
   })
 })
 
-describe('a fourth lane that edits another lane\'s task', () => {
+sequence('a fourth lane that edits another lane\'s task', () => {
   // Lane A's claim has reached main (a first part of its work merged, S1 still doing), so
   // main records that lane A holds S1. Lane D starts from main and edits S1 without --take.
   const clone = cloneOfLanes()
@@ -236,14 +236,14 @@ describe('a fourth lane that edits another lane\'s task', () => {
   clone.append(holder.task, '\n## Notes\n\nLane D thinks the bread needs more salt.\n')
   const held = new RegExp(`task S1 is held by lane "${holder.branch}"`)
 
-  test('is refused by pre-commit', () => {
+  step('is refused by pre-commit', () => {
     ok(clone.git('add', '-A'))
     const refused = clone.git('commit', '-q', '-m', 'docs: note on S1')
     assert.notEqual(refused.status, 0, refused.out)
     assert.match(refused.out, held)
   })
 
-  test('is refused by ci as a pull request into main', () => {
+  step('is refused by ci as a pull request into main', () => {
     // Committed past the hooks on purpose: ci must catch what a clone without hooks lets through.
     ok(clone.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'docs: note on S1'))
     const refused = clone.cli('ci', '--base', 'main', '--head', 'lane-d', '--lane', 'lane-d')

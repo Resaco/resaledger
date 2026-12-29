@@ -8,7 +8,18 @@
       "node scripts/bundle.mjs --check"
     ],
     "verify": [
-      "npm test"
+      {
+        "run": "node scripts/test.mjs repository",
+        "inputs": ["*.md", "LICENSE", ".gitattributes", ".gitignore", ".resaledger.json", ".claude-plugin/", ".githooks/", ".github/", "bin/", "docs/", "ledger/", "plugins/", "scripts/", "src/", "templates/", "test/"]
+      },
+      {
+        "run": "node scripts/test.mjs guides",
+        "inputs": ["CHANGELOG.md", "bin/", "docs/guides/", "docs/*.md", "ledger/plan/spec.md", "scripts/bundle.mjs", "scripts/test.mjs", "src/", "templates/", "test/guides/", "test/helpers.mjs", "test/parts.mjs"]
+      },
+      {
+        "run": "node scripts/test.mjs code",
+        "inputs": ["bin/", "docs/format.md", "scripts/", "src/", "templates/", "test/*.mjs", "test/fixtures/"]
+      }
     ]
   }
 }

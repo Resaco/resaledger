@@ -2,7 +2,7 @@
 // missing-file messages, the typo helpers and the config command through the bundle.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test } from './parts.mjs'
 import { CONFIG_FILE, DEFAULTS, PRESETS, effectiveConfigJson, loadConfig, parseConfig, unknownKeyNotices } from '../src/guard/config.mjs'
 import { editDistance, likelyTypo } from '../src/guard/util.mjs'
 import { PACKAGE, repository, run, temporary } from './helpers.mjs'

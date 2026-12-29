@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test } from './parts.mjs'
 import { parseConfig } from '../src/guard/config.mjs'
 import { recordCounts } from '../src/guard/util.mjs'
 import { checkWorkspace, isCode, loadWorkspace, treeReader } from '../src/guard/workspace.mjs'

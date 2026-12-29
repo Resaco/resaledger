@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { chmodSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test } from './parts.mjs'
 import { HOOK_NAMES, renderHook } from '../src/cli/hooks.mjs'
 import { AI_ATTRIBUTION } from '../src/guard/githooks.mjs'
 import { PACKAGE, repository, run, temporary } from './helpers.mjs'

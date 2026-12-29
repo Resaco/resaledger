@@ -2,13 +2,13 @@
 // nobody copies a command's result by hand. It runs the gates that have no result yet, exactly as
 // verify does. Evidence that is there already stays: a check made by eye is still written by hand.
 import { spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { claimSetField } from './claim.mjs'
 import { loadConfig } from './config.mjs'
 import { gateResults, gatesFor, verifyGates } from './gates.mjs'
 import { currentLane, laneTasks } from './lanes.mjs'
 import { isEmptyValue } from './markdown.mjs'
+import { writeWhole } from './results.mjs'
 import { parseTask, TASK_ID } from './tasks.mjs'
 import { fail, plural, repositoryRoot } from './util.mjs'
 import { treeReader } from './workspace.mjs'
@@ -106,11 +106,11 @@ export function finishCommand(args = []) {
   }
 
   // Read again: the gates may have taken minutes, and the file may have changed meanwhile.
-  const text = reader.read(task.file)
+  const text = treeReader({ kind: 'worktree', root }).read(task.file)
   if (text === null) finishRefuse(`${task.file} is gone`)
   const now = parseTask(task.file, text)
-  if (now.status !== 'doing' || now.lane !== lane) finishRefuse(`${task.file} changed while the gates ran, so nothing was written. Look at it and run finish again`)
-  writeFileSync(join(root, task.file), finishText(text, lines))
+  if (now.status !== 'doing' || now.lane !== lane || currentLane(root) !== lane) finishRefuse(`${task.file} changed while the gates ran, so nothing was written. Look at it and run finish again`)
+  writeWhole(join(root, task.file), finishText(text, lines))
 
   console.log(`✔ ${id} is done, with its evidence in ${task.file}`)
   for (const line of lines) console.log(`  ${line}`)

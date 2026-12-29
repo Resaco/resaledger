@@ -1,0 +1,117 @@
+# ResaLedger checks the task ledger of every pull request, merge queue group and push to the base
+# branch, and runs the gates on what the base branch will hold.
+# The guard and its rules come from the base commit, so a pull request cannot weaken the check
+# that judges it. "npx resaledger update" renews this file. A change to it by hand is listed in
+# the check and needs a decision; protect it with CODEOWNERS.
+name: resaledger
+
+on:
+  pull_request:
+  merge_group:
+  push:
+
+# Read-only by default. The job may also write one comment on its pull request.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its running check; pushes to a branch are all checked.
+concurrency:
+  group: resaledger-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  resaledger:
+    runs-on: ubuntu-latest
+    # The gates run in this job; a gate that hangs stops here, not after GitHub's six hours.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the head with its full history
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The gates test what the base will hold, not the branch alone. Put steps that install what
+      # the gates need after this one. A conflict leaves the head as it is; GitHub shows it.
+      - name: Merge the base as it is now
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # A guard from before 1.0.0-rc.5 judges the head alone.
+          if git grep -q merge_group "${BASE_SHA}" -- '*scripts/records.mjs'; then
+            git -c user.name=ResaLedger -c user.email=ci@localhost merge -q --no-edit "refs/remotes/origin/${BASE_REF}" || git merge --abort
+          fi
+
+      # Results of the gates on the base branch. Only its own pushes write them, and only they read them.
+      - name: Bring back the results of the base branch
+        if: github.event_name == 'push'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/resaledger-results
+          key: resaledger-results-${{ github.sha }}
+          restore-keys: resaledger-results-
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Check with the guard from the base
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before || github.event.merge_group.base_sha }}
+          RESALEDGER_RESULTS: ${{ github.event_name == 'push' && format('{0}/resaledger-results', runner.temp) || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          work="${RUNNER_TEMP}/resaledger"
+          mkdir -p "${work}"
+          # The rules come from the base of a pull request, or from the commit before a push or a merge group.
+          if [ "${EVENT}" = pull_request ]; then rules="${BASE_SHA}"; head="${HEAD_SHA}"; else rules="${BEFORE_SHA}"; head="${GITHUB_SHA}"; fi
+          # A new branch, or a pull request that adds ResaLedger, is judged by its own rules.
+          if ! git cat-file -e "${rules}:.resaledger.json" 2>/dev/null; then rules="${head}"; fi
+          # The folder must pass the guard's own rule before it is used in a path.
+          dir=$(git show "${rules}:.resaledger.json" | RULES="${rules}" node -e '
+            let text = ""
+            process.stdin.on("data", (chunk) => { text += chunk }).on("end", () => {
+              const dir = JSON.parse(text).dir ?? "ledger"
+              const safe = typeof dir === "string" && dir.split("/").every((name) => /^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(name) && name !== "." && name !== "..")
+              if (!safe) {
+                console.error(`::error::the "dir" of .resaledger.json in ${process.env.RULES.slice(0, 7)}, ${JSON.stringify(dir)}, is no safe folder: it must be "/"-separated names of letters, digits, ".", "_" and "-", none of them empty, "." or "..", and none starting with "-"`)
+                process.exit(1)
+              }
+              console.log(dir)
+            })')
+          git show "${rules}:${dir}/scripts/records.mjs" > "${work}/records.mjs"
+
+          # The base's guard cannot know a newer release. When the head's guard names another
+          # version, that release is fetched from npm and counted as released, so an update to it
+          # passes without a decision. Without registry access, the update needs a decision.
+          release=""
+          if [ "${EVENT}" = pull_request ] && [ "${rules}" != "${head}" ]; then
+            version=$(git show "${head}:${dir}/scripts/records.mjs" 2>/dev/null | sed -n '2s|^// ResaLedger \([0-9][0-9A-Za-z.+-]*\)$|\1|p' || true)
+            current=$(sed -n '2s|^// ResaLedger \([0-9][0-9A-Za-z.+-]*\)$|\1|p' "${work}/records.mjs")
+            if [ -n "${version}" ] && [ "${version}" != "${current}" ]; then
+              if (cd "${work}" && npm pack --silent --ignore-scripts "resaledger@${version}" > pack.txt 2>/dev/null); then
+                mkdir -p "${work}/release"
+                tar -xzf "${work}/$(tail -n 1 "${work}/pack.txt")" -C "${work}/release"
+                release="${work}/release/package"
+              else
+                echo "::warning::ResaLedger ${version} could not be fetched from npm, so the update to it needs a decision"
+              fi
+            fi
+          fi
+
+          if [ -n "${release}" ]; then
+            node "${work}/records.mjs" ci --only-base-pushes --release "${release}"
+          else
+            node "${work}/records.mjs" ci --only-base-pushes
+          fi

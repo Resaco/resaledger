@@ -1,8 +1,8 @@
 // The test helpers themselves: a repository, a commit, a worktree and a round trip
 // through a bare remote.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { repository } from './helpers.mjs'
+import { test } from '../parts.mjs'
+import { repository } from '../helpers.mjs'
 
 test('the helpers build a repository, a worktree and a remote that work together', () => {
   const r = repository()

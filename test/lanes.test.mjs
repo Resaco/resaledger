@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test } from './parts.mjs'
 import { pathToFileURL } from 'node:url'
 import { ENV, PACKAGE, repository } from './helpers.mjs'
 
