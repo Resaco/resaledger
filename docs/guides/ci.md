@@ -93,7 +93,7 @@ T1 Add a price list: new, doing
 ✔ enforcement: unchanged
 ```
 
-**4. Check a push to the base** without `--lane`. `--base` is the commit before the push and `--head` the commit after it. Run it only for pushes to the base branch; outside GitHub Actions, `--only-base-pushes` cannot tell which branch was pushed.
+**4. Check a push to the base** without `--lane`. `--base` is the commit before the push and `--head` the commit after it. It runs the gates on that commit, so have it checked out. Run it only for pushes to the base branch; outside GitHub Actions, `--only-base-pushes` cannot tell which branch was pushed.
 
 ```bash
 before=$(git rev-parse HEAD~1)

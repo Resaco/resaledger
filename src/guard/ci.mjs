@@ -479,7 +479,9 @@ function ciPush(root, options) {
   // What reached the base is tested there, by its own configuration: two pull requests that each
   // passed can break each other. The merge queue's branch holds exactly what the base becomes.
   const queued = options.event === 'merge_group'
-  if (!queued && options.ref !== `refs/heads/${config.base}`) return { from, rules, checks, moved, gates: null, enforcement: null }
+  // --base and --head name no branch; without --lane they are for a push to the base.
+  const onBase = options.source === 'flags' || options.ref === `refs/heads/${config.base}`
+  if (!queued && !onBase) return { from, rules, checks, moved, gates: null, enforcement: null }
   const own = loadConfig(treeReader({ kind: 'commit', rev: after, root })).config ?? config
   const ranOn = ciCommit(root, 'HEAD')
   const problem = ranOn === after ? null : `the working tree is at ${ciShort(ranOn)}, not at the head ${ciShort(after)}`

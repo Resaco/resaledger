@@ -295,6 +295,19 @@ describe('ci on a pull request', () => {
     assert.match(bad.out, /the gate "node -e .*existsSync.*" failed with 1 on [0-9a-f]{7}\. Fix the code; a gate is never weakened/)
   })
 
+  test('a push given with --base and --head runs the gates too', () => {
+    const r = setup({ config: { gates: { verify: ['node -e "process.exit(Number(require(\'fs\').existsSync(\'broken\')))"'] } } })
+    const push = () => run(r.root, process.execPath, [GUARD, 'ci', '--base', 'HEAD~1', '--head', 'HEAD'])
+    commit(r, { 'src/a.js': '1\n' }, 'feat: a', 'Task: maintenance')
+    const good = push()
+    assert.equal(good.status, 0, good.out)
+    assert.match(good.out, /✔ gates on [0-9a-f]{7}: node -e .* ✔ [\d.]+ s/)
+    commit(r, { broken: 'yes\n' }, 'feat: b', 'Task: maintenance')
+    const bad = push()
+    assert.equal(bad.status, 1, bad.out)
+    assert.match(bad.out, /✖ gates on [0-9a-f]{7}: .*✖/)
+  })
+
   test('the gates fail without running when the working tree is not at the head', () => {
     const marker = join(temporary(), 'gate-ran').replace(/\\/g, '/')
     const r = setup({ config: { gates: { commit: [`node -e "require('fs').appendFileSync(process.argv[1], 'x')" "${marker}"`] } } })
