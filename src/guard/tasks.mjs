@@ -257,6 +257,8 @@ export function validateTask(task, context) {
     if (path === null) report(link.line, `the link ${link.target} points outside the repository. Link to a file inside it`)
     else if (TASK_STAMP_PATH.test(path))
       report(link.line, `the link ${link.target} points to a stamp, and stamps are no longer kept, so the link breaks. Name the command and its result instead`)
+    // The folder went away with the stamps, and an old task's evidence is history: nobody has to edit it.
+    else if (path.replace(/\/$/, '') === task.file.replace(/tasks\/[^/]*$/, 'verified')) continue
     else if (!context.exists(path)) report(link.line, `the link ${link.target} points to ${path}, which does not exist. Fix the path or add the file`)
     else if (link.anchor && path.endsWith('.md') && !(planField && link.line === planField.line)) {
       // The Plan link's anchor is checked above, with a hint; every other anchor here.

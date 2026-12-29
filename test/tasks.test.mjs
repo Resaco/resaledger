@@ -335,6 +335,11 @@ describe('validateTask: links', () => {
     )
   })
 
+  test('accepts an old link to the folder the stamps were in, which update removes', () => {
+    passes(FILE, taskText('S4 Store projects', ['Status: done', 'Evidence: `npm test`: passes, stamp in [verified/](../verified/)']))
+    fails(FILE, taskText('S4 Store projects', ['Status: done', 'Evidence: [verified/](../../verified/)']), /points to verified\/?, which does not exist/)
+  })
+
   test('refuses a link that climbs out of the repository', () => {
     fails(FILE, taskText('S4 Store projects', ['Status: todo'], '\n## Notes\n\n[x](../../../outside.md)\n'), /outside the repository/)
   })
