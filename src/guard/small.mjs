@@ -18,11 +18,11 @@ const SMALL_MARK = 'SMALL_LIMIT'
 const SMALL_SHOWN = 3
 const SMALL_RUNNERS = /^(npm|pnpm|yarn|bun)$/
 const SMALL_MAKERS = /^(make|gmake|just)$/
-const SMALL_HOOK_MANAGERS = /^(\.husky\/[^/]+|\.?lefthook\.ya?ml|\.pre-commit-config\.yaml)$/
+const SMALL_HOOK_MANAGERS = /^(\.husky\/[^/]+|\.?lefthook\.ya?ml|\.pre-commit-config\.yaml|\.?simple-git-hooks\.(json|js|cjs|mjs))$/
 
 /** Runs git in a folder and returns stdout; throws when it fails, so that a change nobody could measure never passes. */
-function smallGit(root, args) {
-  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 })
+function smallGit(root, args, input) {
+  const result = spawnSync('git', args, { cwd: root, input, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.trim()}`)
   return result.stdout
@@ -44,10 +44,10 @@ function smallLines(root, from, to) {
   return lines
 }
 
-/** The scripts of a package.json, or {} when it has none that can be read. */
-function smallScripts(text) {
+/** A section of a package.json, or {} when it has none that can be read. */
+function smallSection(text, name) {
   try {
-    return JSON.parse(text)?.scripts ?? {}
+    return JSON.parse(text)?.[name] ?? {}
   } catch {
     return {}
   }
@@ -55,7 +55,7 @@ function smallScripts(text) {
 
 /** The words of every command the gates run, with the root package.json's scripts they call written out. */
 function smallGateWords(config, packageText) {
-  const scripts = smallScripts(packageText)
+  const scripts = smallSection(packageText, 'scripts')
   const words = new Set()
   const seen = new Set()
   const read = (command) => {
@@ -79,24 +79,48 @@ function smallGateWords(config, packageText) {
 function smallGateReason(path, words, before, after) {
   const name = path.slice(path.lastIndexOf('/') + 1)
   if (name === 'package.json') {
-    const [was, now] = [before.read(path), after.read(path)].map((text) => JSON.stringify([smallScripts(text), text === null]))
+    const [was, now] = [before.read(path), after.read(path)].map((text) => JSON.stringify([smallSection(text, 'scripts'), text === null]))
     return was !== now && [...words].some((word) => SMALL_RUNNERS.test(word)) ? 'whose scripts the gates run' : null
   }
   if (/^(GNUm|M|m)akefile$|^\.?justfile$/.test(name)) return [...words].some((word) => SMALL_MAKERS.test(word)) ? 'which the gates run' : null
-  for (const word of words) {
-    if (/[/.]/.test(word) && !word.startsWith('.') && /[\w-]\.\w+$|\//.test(word) && (path === word || path.endsWith(`/${word}`))) return 'which a gate runs'
-  }
+  if (words.has(path)) return 'which a gate runs'
+  // A gate that changes folder first names its script from there.
+  for (const word of words) if (/[\w-]\.\w+$|\w\//.test(word) && path.endsWith(`/${word}`)) return 'which a gate runs'
   return null
 }
 
-/** The lines of a hook manager's file that call the guard. */
-function smallGuardCalls(text) {
-  return (text ?? '').split(/\r?\n/).filter((line) => line.includes('scripts/records.mjs')).join('\n')
+/** Whether a changed path holds a hook manager's hooks that call the guard, before the change or after it. */
+function smallHookManager(path, before, after) {
+  const read = (reader) => {
+    const text = reader.read(path) ?? ''
+    return path === 'package.json' ? JSON.stringify(smallSection(text, 'simple-git-hooks')) : text
+  }
+  if (path !== 'package.json' && !SMALL_HOOK_MANAGERS.test(path)) return false
+  const [was, now] = [read(before), read(after)]
+  // The whole text counts: a line in front of the guard's call can end the hook before it.
+  return was !== now && [was, now].some((text) => text.includes('scripts/records.mjs'))
+}
+
+/** The base branch's commits in this clone, local and fetched. */
+function smallBaseRefs(root, config) {
+  return smallGit(root, ['for-each-ref', '--format=%(objectname)', `refs/heads/${config.base}`, `refs/remotes/*/${config.base}`]).split('\n').filter((line) => line !== '')
+}
+
+/**
+ * Whether a commit's history left the base branch where a test of the base's tree still holds, such as
+ * having no configuration. A lane's own commits cannot make it so: only the base's count.
+ */
+function smallForkedWhere(root, config, from, test) {
+  const refs = smallBaseRefs(root, config)
+  if (from === null) return refs.every((ref) => test(treeReader({ kind: 'commit', rev: ref, root })))
+  const forks = refs.map((ref) => spawnSync('git', ['merge-base', ref, from], { cwd: root, encoding: 'utf8' })).map(({ status, stdout }) => (status === 0 ? stdout.trim() : null))
+  return forks.every((fork) => fork !== null && test(treeReader({ kind: 'commit', rev: fork, root })))
 }
 
 /**
  * How large a change is: { lines, files, fixed }, or null when the limit does not judge it,
- * because the change adds ResaLedger or was made with a guard from before the limit. fixed holds
+ * because the change adds ResaLedger, or was made with a guard from before the limit on a branch that
+ * left the base before the base had a newer one. fixed holds
  * the paths that always need a task, as [{ path, why }]: what sets or enforces the rules, unless
  * it is a released text, and what decides what a gate runs. Those, lockfiles and the paths of
  * config.small.paths are not counted.
@@ -105,15 +129,18 @@ function smallGuardCalls(text) {
  * for the index; paths the paths to judge, and parents the parents of a merge.
  */
 export function smallSize(root, config, { from, to, paths, parents = [from], released = releasedTable() }) {
-  if (from === null) return null
-  const before = treeReader({ kind: 'commit', rev: from, root })
+  // A commit with no parent is measured against the empty tree.
+  const start = from ?? smallGit(root, ['hash-object', '-t', 'tree', '--stdin'], '').trim()
+  const before = treeReader({ kind: 'commit', rev: start, root })
   const after = treeReader(to === null ? { kind: 'index', root } : { kind: 'commit', rev: to, root })
-  const was = loadConfig(before).config
-  if (was === null) return null
+  const unadopted = (tree) => tree.read(CONFIG_FILE) === null
+  if (unadopted(before) && smallForkedWhere(root, config, from, unadopted)) return null
+  const was = loadConfig(before).config ?? config
   const now = loadConfig(after).config
   const [oldGuard, newGuard] = [`${was.dir}/scripts/records.mjs`, `${now?.dir ?? was.dir}/scripts/records.mjs`]
   const older = (text) => text !== null && !text.includes(SMALL_MARK)
-  if (older(after.read(newGuard)) && older(before.read(oldGuard))) return null
+  const outdated = (tree) => unadopted(tree) || older(tree.read(`${loadConfig(tree).config?.dir ?? was.dir}/scripts/records.mjs`))
+  if (older(after.read(newGuard)) && older(before.read(oldGuard)) && smallForkedWhere(root, config, from, outdated)) return null
 
   const settled = new Set()
   const fixed = new Map()
@@ -125,8 +152,10 @@ export function smallSize(root, config, { from, to, paths, parents = [from], rel
     else settled.add(file)
   }
   if (moved) {
-    settled.add(oldGuard)
-    if (!fixed.has(newGuard)) settled.add(newGuard)
+    // The guard moves along: a move that loses or changes it is a change to the guard.
+    const guard = after.read(newGuard)
+    if (guard === null || fixed.has(newGuard)) fixed.set(oldGuard, 'which enforces the rules and is no released version')
+    else settled.add(oldGuard).add(newGuard)
   }
   for (const [agent, { file }] of Object.entries(AGENT_CONFIGS)) {
     if (!paths.includes(file)) continue
@@ -143,12 +172,12 @@ export function smallSize(root, config, { from, to, paths, parents = [from], rel
 
   const words = smallGateWords(config, before.read('package.json'))
   const counted = paths.filter((path) => isCode(path, config) && !settled.has(path))
-  const sizes = parents.map((parent) => smallLines(root, parent, to))
+  const sizes = (parents.some((parent) => parent !== null) ? parents : [start]).map((parent) => smallLines(root, parent, to))
   const files = []
   let lines = 0
   for (const path of counted) {
     if (path === CONFIG_FILE && fixed.has(path)) continue
-    if (SMALL_HOOK_MANAGERS.test(path) && smallGuardCalls(before.read(path)) !== smallGuardCalls(after.read(path))) fixed.set(path, 'which calls the guard')
+    if (smallHookManager(path, before, after)) fixed.set(path, 'which calls the guard')
     const why = fixed.has(path) ? null : smallGateReason(path, words, before, after)
     if (why !== null) fixed.set(path, why)
     if (fixed.has(path) || SMALL_LOCKFILE.test(path) || matchesInputs(path, config.small?.paths ?? [])) continue
@@ -204,7 +233,7 @@ export function smallCommitLine({ short, subject, kind, size }) {
  */
 export function smallLaneStart(root, config, lane, to) {
   if (lane === null || lane === config.base) return null
-  const refs = smallGit(root, ['for-each-ref', '--format=%(objectname)', `refs/heads/${config.base}`, `refs/remotes/*/${config.base}`]).split('\n').filter((line) => line !== '')
+  const refs = smallBaseRefs(root, config)
   const run = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' })
   const starts = refs.map((ref) => run('merge-base', ref, to)).filter(({ status }) => status === 0).map(({ stdout }) => stdout.trim())
   const newest = starts.reduce((best, start) => (best === null || run('merge-base', '--is-ancestor', best, start).status === 0 ? start : best), null)

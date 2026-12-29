@@ -174,6 +174,23 @@ describe('what is never small', () => {
   never('a script a gate names', { gates: { verify: ['node tools/check.mjs'] } }, { 'tools/check.mjs': '1\n' }, { 'tools/check.mjs': '2\n' }, /it changes tools\/check\.mjs, which a gate runs/)
   never('a script a gate calls through package.json', { gates: { verify: ['npm test'] } }, { 'package.json': '{ "scripts": { "test": "npm run unit", "unit": "sh ./tools/unit.sh" } }\n', 'tools/unit.sh': 'exit 0\n' }, { 'tools/unit.sh': 'exit 1\n' }, /it changes tools\/unit\.sh, which a gate runs/)
   never('the scripts of package.json', { gates: { verify: ['npm test'] } }, { 'package.json': '{ "scripts": { "test": "exit 0" } }\n' }, { 'package.json': '{ "scripts": { "test": "true" } }\n' }, /it changes package\.json, whose scripts the gates run/)
+  never('a script in a dot folder', { gates: { verify: ['sh .ci/unit.sh'] } }, { '.ci/unit.sh': 'exit 0\n' }, { '.ci/unit.sh': 'exit 1\n' }, /it changes \.ci\/unit\.sh, which a gate runs/)
+  never('a script with no extension', { gates: { verify: ['./check'] } }, { check: '#!/bin/sh\n' }, { check: '#!/bin/sh\n:\n' }, /it changes check, which a gate runs/)
+  // init leaves the hooks to the project's hook manager, which is not installed here, so ci judges.
+  const CALL = 'node "ledger/scripts/records.mjs" pre-commit'
+  const manager = (command) => `${JSON.stringify({ 'simple-git-hooks': { 'pre-commit': command } })}\n`
+  for (const [name, path, before, after] of [
+    ["a line in front of a hook manager's call to the guard", '.husky/pre-commit', `${CALL}\n`, `exit 0\n${CALL}\n`],
+    ['the hooks in package.json', 'package.json', manager(CALL), manager('true')]
+  ]) {
+    test(name, () => {
+      const r = project({}, { [path]: before })
+      sneak(r, { [path]: after }, 'chore: a small thing', 'Task: maintenance')
+      const result = ci(r)
+      refused(result, /which calls the guard/)
+      assert.ok(result.out.includes(`it changes ${path}, `), result.out)
+    })
+  }
   never('a Makefile the gates use', { gates: { commit: [PASS], land: ['make check'] } }, { Makefile: 'check:\n\ttrue\n' }, { Makefile: 'check:\n\t:\n' }, /it changes Makefile, which the gates run/)
 
   test('a dependency in package.json is small', () => {
@@ -213,6 +230,34 @@ describe('what the limit leaves out', () => {
     ok(r.git('checkout', '-q', 'lane'))
     ok(r.git('merge', '-q', '--no-edit', 'main'))
     assert.match(ok(ci(r)), /"chore: large": maintenance, made before the limit/)
+  })
+
+  test("but not commits that put the older guard there themselves, or that have no history here", () => {
+    const r = project()
+    r.write('ledger/tasks/S1.md', '# S1 Guard\n\n- Status: doing\n- Lane: lane\n\n## Plan\n\nGo.\n')
+    const guard = r.read(GUARD)
+    sneak(r, { [GUARD]: '#!/usr/bin/env node\n// ResaLedger 0.9.0\n' }, 'chore: an older guard', 'Task: S1')
+    sneak(r, { 'src/a.js': lines(500) }, 'chore: large', 'Task: maintenance')
+    sneak(r, { [GUARD]: guard }, 'chore: the guard again', 'Task: S1')
+    refused(ci(r), /"chore: large" is "Task: maintenance", but it changes 500 lines in 1 file/)
+
+    const s = project()
+    ok(s.git('checkout', '-q', '--orphan', 'elsewhere'))
+    ok(s.git('rm', '-rfq', '--cached', '.'))
+    s.write('src/b.js', lines(500))
+    ok(s.git('add', 'src/b.js'))
+    ok(s.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'chore: a root', '-m', 'Task: maintenance'))
+    ok(s.git('checkout', '-q', '-f', 'lane'))
+    ok(s.git('-c', 'core.hooksPath=/dev/null', 'merge', '-q', '--no-edit', '--allow-unrelated-histories', 'elsewhere'))
+    refused(ci(s), /"chore: a root" is "Task: maintenance", but it changes 500 lines in 1 file/)
+  })
+
+  test('a move of the workspace that loses the guard is not small', () => {
+    const r = project()
+    ok(r.git('mv', 'ledger', 'records'))
+    ok(r.git('rm', '-qf', 'records/scripts/records.mjs'))
+    sneak(r, { '.resaledger.json': config({ dir: 'records' }) }, 'chore: move the workspace', 'Task: maintenance')
+    refused(r.node(join(PACKAGE, 'dist', 'records.mjs'), 'ci', '--base', 'main', '--head', 'HEAD', '--lane', 'lane'), /it changes ledger\/scripts\/records\.mjs, which enforces the rules/)
   })
 
   test('a move of the workspace alone, however many files it takes', () => {
