@@ -11,7 +11,7 @@ import { isatty } from 'node:tty'
 import { fileURLToPath } from 'node:url'
 
 const VERSION = '1.0.0-rc.4'
-const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"8b6bff6d292220d536bd149004d8b3397ac6382f704ee2427dd0668bf2c1ec3f"}}
+const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"4855bb30dbdd321de6fb6811f94e73dbc3099c2675ce8717775508f9316d13b7"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"27a766585aa1f1a381d10d5f5ff06e210d9acf9408e0809ca0642070331b7d16"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"1242540ecf85a533246b0a90426d529ccb8370c3d5757b2357f10e02879a3a22"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"ba6a53c8a8ec188900f2f6405972148fd016410342a646ae1af9e9bf1747815c"},"hooks/reference-transaction":{"1.0.0-rc.4":"edf5d9b41c05057e5db0df9ca88b99ca9acb08d4832c79f5014f60a689c65a56"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"8b6bff6d292220d536bd149004d8b3397ac6382f704ee2427dd0668bf2c1ec3f"}}
 
 // --- util.mjs ---
 // Small helpers that every part of the guard uses.
@@ -96,6 +96,7 @@ const DEFAULTS = Object.freeze({
   branchPattern: '',
   branchPrefix: '',
   wip: 3,
+  lease: 30,
   commitStyle: 'free',
   aiAttribution: 'allow',
   codePaths: Object.freeze([]),
@@ -125,6 +126,7 @@ const CONFIG_KEYS = [
   'branchPattern',
   'branchPrefix',
   'wip',
+  'lease',
   'commitStyle',
   'aiAttribution',
   'codePaths',
@@ -338,6 +340,11 @@ function parseConfig(text) {
     if (!Number.isInteger(raw.wip) || raw.wip < 1) report(['wip'], `"wip" must be a positive integer, such as ${DEFAULTS.wip}, not ${JSON.stringify(raw.wip)}`)
     else wip = raw.wip
   }
+  let lease = DEFAULTS.lease
+  if ('lease' in raw) {
+    if (!Number.isInteger(raw.lease) || raw.lease < 1) report(['lease'], `"lease" must be a positive integer, the minutes after which a quiet lane's task can be taken, such as ${DEFAULTS.lease}, not ${JSON.stringify(raw.lease)}`)
+    else lease = raw.lease
+  }
 
   const commitStyle = oneOf('commitStyle', COMMIT_STYLES, DEFAULTS.commitStyle)
   const aiAttribution = oneOf('aiAttribution', AI_ATTRIBUTIONS, DEFAULTS.aiAttribution)
@@ -467,6 +474,7 @@ function parseConfig(text) {
     branchRegex,
     branchPrefix,
     wip,
+    lease,
     commitStyle,
     aiAttribution,
     codePaths,
@@ -1319,6 +1327,37 @@ function parseTask(path, text) {
   return task
 }
 
+// More takeovers than any task sees: a higher number was written by hand, to outrank every later one.
+const TASK_TAKEOVERS = 999
+
+/**
+ * The takeover a task records, { from, number }: the words of "Taken over from", the lanes among
+ * them, and how many times the task has been taken over. number is 0 for a task never taken over,
+ * and 1 where a version from before takeovers were numbered wrote it, or where it is past the
+ * bound, so that a number written by hand outranks nothing. written is the number as it stands.
+ */
+function takeoverOf(task) {
+  if (!task.takenOverFrom) return { from: [], number: 0, written: 0 }
+  const [, lanes, number] = /^(.*?)(?:, takeover (\d+))?$/s.exec(task.takenOverFrom)
+  const written = Math.max(1, Number(number ?? 1))
+  return { from: lanes.split(/[\s,;`]+/).filter((word) => word !== ''), number: written > TASK_TAKEOVERS ? 1 : written, written }
+}
+
+/**
+ * Whether one lane's copy of a task outranks another's, both holding it: the later takeover does.
+ * Of two takeovers with the same number, made at once, the lane whose name sorts first holds the
+ * task, unless only one of them names the other as the lane it took it from. A first takeover
+ * outranks only the lane it names, and two plain claims outrank neither.
+ */
+function outranksTask(task, other) {
+  const [mine, theirs] = [takeoverOf(task), takeoverOf(other)]
+  if (mine.number === 1 && theirs.number === 0) return mine.from.includes(other.lane)
+  if (mine.number !== theirs.number) return mine.number > theirs.number
+  if (mine.number === 0 || task.lane === other.lane) return false
+  const [named, namesUs] = [mine.from.includes(other.lane), theirs.from.includes(task.lane)]
+  return named === namesUs ? task.lane < other.lane : named
+}
+
 /** Whether evidence text has a command in backticks, a Markdown link or a web URL. */
 function taskEvidenceIsConcrete(text) {
   return /`[^`\n]*\S[^`\n]*`/.test(text) || /\[[^\]]*\]\([^)\s]+[^)]*\)/.test(text) || /\bhttps?:\/\/\S+/.test(text)
@@ -1384,6 +1423,8 @@ function validateTask(task, context) {
   } else if (task.status === 'dropped' && task.reason === null) {
     report(statusLine, 'a dropped task needs "- Reason: <why>", such as "split into S7.1–S7.5", "superseded by S9" or "not needed"')
   }
+
+  if (takeoverOf(task).written > TASK_TAKEOVERS) report(taskField(task, 'Taken over from')?.line ?? headingLine, `the number of a takeover is at most ${TASK_TAKEOVERS}. "claim --take" writes the next one; never write it by hand`)
 
   // Evidence.
   const evidenceText = task.evidence ? [task.evidence.value, ...task.evidence.items].filter((part) => !isEmptyValue(part)).join('\n') : ''
@@ -1559,7 +1600,6 @@ const WORKSPACE_MARKDOWN = /\.(md|markdown)$/i
 // Files code reads or runs: inside the workspace they count as code, not as records (spec 5.10).
 const WORKSPACE_CODE = /\.(js|mjs|cjs|ts|tsx|jsx|json|ya?ml|sh|py|rb|go|rs|toml)$/i
 const WORKSPACE_STAMP = /^verified\/[0-9a-f]{16}\.json$/
-const WORKSPACE_RECORD_FOLDERS = ['tasks/', 'decisions/', 'log/', 'plan/']
 const WORKSPACE_HOOKS = '.githooks/'
 const WORKSPACE_MAX_BUFFER = 1024 * 1024 * 1024
 
@@ -1806,7 +1846,7 @@ function isCode(path, config) {
     const inside = key.slice(workspace.length)
     if (inside.startsWith('scripts/')) return true
     if (config.codePaths.some((codePath) => inside.startsWith(`${codePath}/`))) return !WORKSPACE_IMAGE.test(key)
-    if (WORKSPACE_STAMP.test(inside) || WORKSPACE_RECORD_FOLDERS.some((folder) => inside.startsWith(folder))) return false
+    if (WORKSPACE_STAMP.test(inside)) return false
     return WORKSPACE_CODE.test(key)
   }
   return !WORKSPACE_MARKDOWN.test(key)
@@ -2105,6 +2145,110 @@ function countTests(output) {
   return found
 }
 
+// --- lease.mjs ---
+// Signs of life (spec 6.5): whether a lane is still at work, so that nobody takes its task while
+// it is. A lane shows life with its commits, with the agent hooks' heartbeat and with a gate run,
+// which says how long it expects to take. The last two are kept in the clone's common git folder,
+// so only this machine sees them; another machine's lane shows its pushed commits.
+
+const LEASE_VERSION = 1
+const LEASE_MINUTE = 60 * 1000
+const LEASE_HOUR = 60 * LEASE_MINUTE
+const LEASE_DAY = 24 * LEASE_HOUR
+// A clock may be this far ahead; a time later than that is no sign of life.
+const LEASE_SKEW = 5 * LEASE_MINUTE
+const LEASE_KEPT = 30 * LEASE_DAY
+
+function leaseFile(folder, lane) {
+  return join(folder, `${createHash('sha256').update(lane).digest('hex').slice(0, 24)}.json`)
+}
+
+/** A lane's last heartbeat, { at, until } in milliseconds with until null outside a gate run, or null. */
+function leaseRead(folder, lane) {
+  try {
+    const beat = JSON.parse(readFileSync(leaseFile(folder, lane), 'utf8'))
+    const at = Date.parse(beat.at)
+    if (beat.version !== LEASE_VERSION || beat.lane !== lane || Number.isNaN(at)) return null
+    const until = Date.parse(beat.until)
+    return { at, until: Number.isNaN(until) ? null : until }
+  } catch {
+    return null
+  }
+}
+
+/** Drops the heartbeats of lanes long gone. */
+function leasePrune(folder) {
+  for (const name of readdirSync(folder)) {
+    const path = join(folder, name)
+    if (Date.now() - statSync(path).mtimeMs > LEASE_KEPT) rmSync(path, { force: true })
+  }
+}
+
+/** The folder of a clone's heartbeats. */
+function leaseFolder(root) {
+  return sharedFolder(root, 'lanes')
+}
+
+/**
+ * Notes that a lane is at work, at most once a minute. until, in milliseconds, is when a gate run
+ * expects to end, and null says that it has ended; with either, it is written at once. A
+ * heartbeat never stops the work it reports, so a folder that cannot be written is passed over.
+ */
+function beatLane(folder, lane, until) {
+  if (!lane) return
+  const now = Date.now()
+  const last = leaseRead(folder, lane)
+  if (until === undefined && last !== null && now >= last.at && now - last.at < LEASE_MINUTE) return
+  const end = until === undefined ? (last?.until ?? null) : until
+  try {
+    mkdirSync(folder, { recursive: true })
+    writeWhole(leaseFile(folder, lane), `${JSON.stringify({ version: LEASE_VERSION, lane, at: new Date(now).toISOString(), until: end !== null && end > now ? new Date(end).toISOString() : null })}\n`)
+    if (last === null) leasePrune(folder)
+  } catch {
+    // The lane then shows only its commits.
+  }
+}
+
+/**
+ * A lane's signs of life, in milliseconds: { exists, at, commit, until }. exists is whether it has a
+ * branch, local or fetched; commit the time of its newest commit; at the last sign of any kind; until
+ * when its gate run is expected to end, or null. at is null for a lane with no sign.
+ */
+function laneLife(root, lane, now = Date.now()) {
+  const listed = spawnSync('git', ['for-each-ref', '--format=%(committerdate:unix)', `refs/heads/${lane}`, `refs/remotes/*/${lane}`], { cwd: root, encoding: 'utf8' })
+  const times = listed.status === 0 ? listed.stdout.split('\n').filter((line) => line !== '').map((line) => Number(line) * 1000) : []
+  const real = (time) => time <= now + LEASE_SKEW
+  const commit = times.filter(real).reduce((best, time) => Math.max(best, time), 0) || null
+  if (times.length === 0) return { exists: false, at: null, commit: null, until: null }
+  const beat = leaseRead(leaseFolder(root), lane)
+  const at = Math.max(commit ?? 0, beat !== null && real(beat.at) ? beat.at : 0) || null
+  const until = beat !== null && real(beat.at) && beat.until !== null && beat.until > now && beat.until - beat.at <= LEASE_DAY ? beat.until : null
+  return { exists: true, at, commit, until }
+}
+
+/** Whether a lane is at work: a sign of life within the lease, or a gate run that is not overdue by it. */
+function laneAtWork(life, minutes, now = Date.now()) {
+  if (life.until !== null) return true
+  return life.at !== null && now - life.at < minutes * LEASE_MINUTE
+}
+
+/** A length of time in words, rounded down: "4 minutes", "3 hours", "2 days". */
+function leaseSpan(ms) {
+  if (ms < LEASE_MINUTE) return 'less than a minute'
+  if (ms < 2 * LEASE_HOUR) return plural(Math.floor(ms / LEASE_MINUTE), 'minute')
+  if (ms < 2 * LEASE_DAY) return plural(Math.floor(ms / LEASE_HOUR), 'hour')
+  return plural(Math.floor(ms / LEASE_DAY), 'day')
+}
+
+/** A lane's signs of life in words, the last commit named next to a later heartbeat. */
+function lifeText(life, now = Date.now()) {
+  if (life.at === null) return 'no sign of life'
+  const ago = (time) => `${leaseSpan(Math.max(0, now - time))} ago`
+  const run = life.until === null ? '' : `running its gates, for about ${leaseSpan(life.until - now)} more, `
+  if (life.commit !== null && life.at - life.commit < LEASE_MINUTE) return `${run}last commit ${ago(life.commit)}`
+  return `${run}last seen ${ago(life.at)}, ${life.commit === null ? 'no commit' : `last commit ${ago(life.commit)}`}`
+}
+
 // --- turns.mjs ---
 // Turns for heavy gate runs (spec 5.7): by default one run at a time on a machine, across its
 // repositories. A turn is a file in the user's cache folder that names the process holding it.
@@ -2189,9 +2333,9 @@ function turnsTake(path, text) {
 /**
  * Waits until one of a folder's slots, 1 to limit, is free, takes it and returns the function that
  * gives it back. onWait is called once, with the turn that is in the way as { root, pid, since },
- * when the wait begins.
+ * when the wait begins, and onPoll at every look while it lasts.
  */
-function takeSlot(folder, limit, root, onWait) {
+function takeSlot(folder, limit, root, onWait, onPoll = () => {}) {
   const text = JSON.stringify({ pid: process.pid, root, since: new Date().toISOString() })
   const pause = new Int32Array(new SharedArrayBuffer(4))
   let told = false
@@ -2207,6 +2351,7 @@ function takeSlot(folder, limit, root, onWait) {
       told = true
       onWait(JSON.parse(holder))
     }
+    onPoll()
     Atomics.wait(pause, 0, 0, TURNS_WAIT_MS)
   }
 }
@@ -2216,11 +2361,11 @@ function takeSlot(folder, limit, root, onWait) {
  * Returns at once when the limit is off, inside another gate run, and when the cache folder
  * cannot be used: turns spare the machine, and losing them must not stop the work.
  */
-function takeTurn(root, onWait = () => {}) {
+function takeTurn(root, onWait = () => {}, onPoll = () => {}) {
   const limit = turnsLimit(root)
   if (limit === 0 || process.env[TURN_VARIABLE]) return () => {}
   try {
-    return takeSlot(turnsFolder(), limit, root, onWait)
+    return takeSlot(turnsFolder(), limit, root, onWait, onPoll)
   } catch {
     return () => {}
   }
@@ -2237,6 +2382,8 @@ function turnText(turn) {
 
 const GATES_OUTPUT_LINES = 80
 const GATES_SHOWN_PATHS = 5
+// How long a gate run says it takes when it has not run here before, in seconds.
+const GATES_UNKNOWN_SECONDS = 30 * 60
 
 /** A command as the shell runs it, with a personal prefix in front of the whole of it. */
 function gatesCommandLine(run, prefix) {
@@ -2430,7 +2577,10 @@ function verifyGates(root, config, gates, { force = false, env } = {}) {
   const missing = () => gateResults(root, 'HEAD', config, gates).filter(({ result }) => force || result === null)
   if (missing().length === 0) return { ok: true, problem: null, passed: [], failure: null, kept: gates }
 
-  const release = takeTurn(root, (turn) => console.log(`… waiting: gates are running in ${turnText(turn)}`))
+  // The run is a sign of life of its lane, so that nobody takes its tasks meanwhile.
+  const lane = gatesBranch(root)
+  const beats = leaseFolder(root)
+  const release = takeTurn(root, (turn) => console.log(`… waiting: gates are running in ${turnText(turn)}`), () => beatLane(beats, lane))
   try {
     // Another worktree may have run the same gates on the same content meanwhile.
     const todo = missing()
@@ -2441,6 +2591,7 @@ function verifyGates(root, config, gates, { force = false, env } = {}) {
     const prefix = gatePrefix(root)
     if (prefix !== null) console.log(`… each gate runs behind "${prefix}" (git config resaledger.gatePrefix)`)
     if (todo.length > 0 && total !== null && total >= 5) console.log(`… running ${plural(todo.length, 'gate')}, about ${total} s when last run`)
+    if (todo.length > 0) beatLane(beats, lane, Date.now() + (total ?? GATES_UNKNOWN_SECONDS) * 1000)
     const base = gatesBaseTests(root, config, gates)
     const { passed, failure } = runGates(todo.map(({ gate }) => gate), {
       root,
@@ -2465,6 +2616,7 @@ function verifyGates(root, config, gates, { force = false, env } = {}) {
     for (const { command, tests } of fewer) console.log(`! ${command} ran ${plural(tests.passed, 'test')}, fewer than the ${base.get(command).passed} on ${config.base}. If tests were removed on purpose, say so in the task`)
     return { ok: failure === null, problem: null, passed, failure, kept: gates.filter((gate) => !keys.has(gate)) }
   } finally {
+    beatLane(beats, lane, null)
     release()
   }
 }
@@ -3037,10 +3189,26 @@ function ownershipHolder(task) {
   return null
 }
 
-/** Whether a task is a takeover by a lane: doing, that Lane, and Taken over from naming the holder. */
-function ownershipIsTakeover(task, lane, holder) {
-  if (task.status !== 'doing' || task.lane !== lane || !task.takenOverFrom) return false
-  return task.takenOverFrom.split(/[\s,;`]+/).includes(holder)
+/** Whether a task is a takeover by a lane that holds against another lane's copy. */
+function ownershipIsTakeover(task, lane, held) {
+  return task.status === 'doing' && task.lane === lane && outranksTask(task, held)
+}
+
+/** Who holds a task whose copy another lane's outranks, for a message. */
+function ownershipTakenText(id, lane, held) {
+  return `task ${id} is held by lane "${held.lane}", which took it over (takeover ${takeoverOf(held).number}), and no longer by "${lane}". Stop work on it here; what this lane still has, merge into "${held.lane}"`
+}
+
+/**
+ * The tasks a lane holds that a visible copy of another lane outranks, as [{ id, file, lane, holder,
+ * message }]. others is a list of parsed tasks, such as the other worktrees'.
+ */
+function takenTasks(tasks, lane, others) {
+  return tasks.flatMap((task) => {
+    if (!task.id || lane === null || ownershipHolder(task) !== lane) return []
+    const held = others.find((other) => other.id === task.id && ownershipHolder(other) && other.lane !== lane && outranksTask(other, task))
+    return held ? [{ id: task.id, file: task.file, lane, holder: held.lane, message: ownershipTakenText(task.id, lane, held) }] : []
+  })
 }
 
 /**
@@ -3058,7 +3226,7 @@ function ownershipIsTakeover(task, lane, holder) {
  * - baseName: how messages name the base branch.
  *
  * A task that `after` changes (or adds) and another lane holds in `before` or in a `holders`
- * Map is a problem, unless `after` records a takeover from that lane. A task that `after` no
+ * Map is a problem, unless `after` records a later takeover by this lane. A task that `after` no
  * longer has (deleted, or its id renamed) is a problem when it is in `kept`, or when another
  * lane holds it in `before`, as after merging that lane in, whatever `kept` says.
  */
@@ -3098,12 +3266,15 @@ function ownershipProblems(context) {
       if (!held) continue
       const holder = ownershipHolder(held)
       if (!holder || holder === lane || reported.has(holder)) continue
-      if (ownershipIsTakeover(task, lane, holder)) continue
+      if (ownershipIsTakeover(task, lane, held)) continue
       reported.add(holder)
       problems.push({
         file: task.file,
         line: 0,
-        message: `task ${id} is held by lane "${holder}" (Status: ${held.status}), so only that lane changes it. To take it over, run "${guard} claim ${id} --take"`
+        message:
+          ownershipHolder(task) === lane && outranksTask(held, task)
+            ? ownershipTakenText(id, lane, held)
+            : `task ${id} is held by lane "${holder}" (Status: ${held.status}), so only that lane changes it. To take it over, run "${guard} claim ${id} --take"`
       })
     }
   }
@@ -3165,7 +3336,7 @@ function heldTasks(tasks, lane) {
 
 /**
  * The double claims of a lane (spec 6.3): a task the lane holds that another open branch holds
- * under a different lane, unless this lane records a takeover from that lane. held is from
+ * under a different lane, unless this lane's takeover is the later one. held is from
  * heldTasks; copies is [{ id, branch, task }], the copies of those tasks on the other branches.
  * One problem per task and other lane, naming the first branch.
  */
@@ -3177,13 +3348,15 @@ function doubleClaimProblems(held, copies, lane, config) {
   for (const { id, branch, task: copy } of copies) {
     const task = ours.get(id)
     const holder = ownershipHolder(copy)
-    if (!task || !holder || holder === lane || ownershipIsTakeover(task, lane, holder)) continue
+    if (!task || !holder || holder === lane || ownershipIsTakeover(task, lane, copy)) continue
     if (seen.has(`${id}\0${holder}`)) continue
     seen.add(`${id}\0${holder}`)
     problems.push({
       file: task.file,
       line: 0,
-      message: `task ${id} is claimed twice: this lane "${lane}" holds it, and branch "${branch}" holds it as lane "${holder}". One lane gives it up, or this one takes it over with "${guard} claim ${id} --take"`
+      message: outranksTask(copy, task)
+        ? ownershipTakenText(id, lane, copy)
+        : `task ${id} is claimed twice: this lane "${lane}" holds it, and branch "${branch}" holds it as lane "${holder}". One lane gives it up, or this one takes it over with "${guard} claim ${id} --take"`
     })
   }
   return problems
@@ -3266,6 +3439,26 @@ function mergeReleased(first, second) {
   const table = Object.fromEntries(Object.entries(first).map(([key, versions]) => [key, { ...versions }]))
   for (const [key, versions] of Object.entries(second)) table[key] = { ...(table[key] ?? {}), ...versions }
   return table
+}
+
+/** The file where `resaledger update` leaves the hashes of the release it installed, in the clone's common git folder. */
+function rememberedReleaseFile(root) {
+  return sharedFolder(root, 'released.json')
+}
+
+/**
+ * The released hashes this clone knows: this guard's own, and those of the releases that update
+ * installed here. The hooks run the committed guard, which is older than the update it judges.
+ * CI does not read the clone's file: it asks the package itself (ci --release).
+ */
+function cloneReleasedTable(root) {
+  try {
+    const { version, table } = JSON.parse(readFileSync(rememberedReleaseFile(root), 'utf8'))
+    if (version === 1) return mergeReleased(releasedTable(), table)
+  } catch {
+    // No release was installed here.
+  }
+  return releasedTable()
 }
 
 /** The text of a file in a folder, or null. */
@@ -3439,6 +3632,7 @@ function configChanges(before, after) {
     ),
     ...enforcementValue('branchPrefix', before.branchPrefix, after.branchPrefix, false, `branchPrefix changed from ${pattern(before.branchPrefix)} to ${pattern(after.branchPrefix)}`),
     ...enforcementValue('wip', before.wip, after.wip, after.wip > before.wip, `wip ${after.wip > before.wip ? 'raised' : 'lowered'} from ${before.wip} to ${after.wip}`),
+    ...enforcementValue('lease', before.lease, after.lease, after.lease < before.lease, `lease ${after.lease < before.lease ? 'shortened' : 'lengthened'} from ${before.lease} to ${after.lease} minutes`),
     ...enforcementValue(
       'commitStyle',
       before.commitStyle,
@@ -3643,11 +3837,11 @@ const SMALL_MARK = 'SMALL_LIMIT'
 const SMALL_SHOWN = 3
 const SMALL_RUNNERS = /^(npm|pnpm|yarn|bun)$/
 const SMALL_MAKERS = /^(make|gmake|just)$/
-const SMALL_HOOK_MANAGERS = /^(\.husky\/[^/]+|\.?lefthook\.ya?ml|\.pre-commit-config\.yaml)$/
+const SMALL_HOOK_MANAGERS = /^(\.husky\/[^/]+|\.?lefthook\.ya?ml|\.pre-commit-config\.yaml|\.?simple-git-hooks\.(json|js|cjs|mjs))$/
 
 /** Runs git in a folder and returns stdout; throws when it fails, so that a change nobody could measure never passes. */
-function smallGit(root, args) {
-  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 })
+function smallGit(root, args, input) {
+  const result = spawnSync('git', args, { cwd: root, input, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.trim()}`)
   return result.stdout
@@ -3669,10 +3863,10 @@ function smallLines(root, from, to) {
   return lines
 }
 
-/** The scripts of a package.json, or {} when it has none that can be read. */
-function smallScripts(text) {
+/** A section of a package.json, or {} when it has none that can be read. */
+function smallSection(text, name) {
   try {
-    return JSON.parse(text)?.scripts ?? {}
+    return JSON.parse(text)?.[name] ?? {}
   } catch {
     return {}
   }
@@ -3680,7 +3874,7 @@ function smallScripts(text) {
 
 /** The words of every command the gates run, with the root package.json's scripts they call written out. */
 function smallGateWords(config, packageText) {
-  const scripts = smallScripts(packageText)
+  const scripts = smallSection(packageText, 'scripts')
   const words = new Set()
   const seen = new Set()
   const read = (command) => {
@@ -3704,24 +3898,45 @@ function smallGateWords(config, packageText) {
 function smallGateReason(path, words, before, after) {
   const name = path.slice(path.lastIndexOf('/') + 1)
   if (name === 'package.json') {
-    const [was, now] = [before.read(path), after.read(path)].map((text) => JSON.stringify([smallScripts(text), text === null]))
+    const [was, now] = [before.read(path), after.read(path)].map((text) => JSON.stringify([smallSection(text, 'scripts'), text === null]))
     return was !== now && [...words].some((word) => SMALL_RUNNERS.test(word)) ? 'whose scripts the gates run' : null
   }
   if (/^(GNUm|M|m)akefile$|^\.?justfile$/.test(name)) return [...words].some((word) => SMALL_MAKERS.test(word)) ? 'which the gates run' : null
-  for (const word of words) {
-    if (/[/.]/.test(word) && !word.startsWith('.') && /[\w-]\.\w+$|\//.test(word) && (path === word || path.endsWith(`/${word}`))) return 'which a gate runs'
-  }
+  if (words.has(path)) return 'which a gate runs'
+  // A gate that changes folder first names its script from there.
+  for (const word of words) if (/[\w-]\.\w+$|\w\//.test(word) && path.endsWith(`/${word}`)) return 'which a gate runs'
   return null
 }
 
-/** The lines of a hook manager's file that call the guard. */
-function smallGuardCalls(text) {
-  return (text ?? '').split(/\r?\n/).filter((line) => line.includes('scripts/records.mjs')).join('\n')
+/** Whether a change to a path changes a hook manager's hooks, whatever they call: one file of it can override another. */
+function smallHookManager(path, before, after) {
+  if (path !== 'package.json') return SMALL_HOOK_MANAGERS.test(path)
+  const [was, now] = [before, after].map((reader) => JSON.stringify(smallSection(reader.read(path), 'simple-git-hooks')))
+  return was !== now
+}
+
+/** The base branch's commits in this clone, local and fetched. */
+function smallBaseRefs(root, config) {
+  return smallGit(root, ['for-each-ref', '--format=%(objectname)', `refs/heads/${config.base}`, `refs/remotes/*/${config.base}`]).split('\n').filter((line) => line !== '')
+}
+
+/**
+ * Whether a commit's history left the base branch where a test of the base's tree still holds, such as
+ * having no configuration. A lane's own commits cannot make it so: only the base's count. Without a
+ * base branch to ask, only a commit being made (to null) is let off, as the first one of a repository.
+ */
+function smallForkedWhere(root, config, { from, to }, test) {
+  const refs = smallBaseRefs(root, config)
+  if (refs.length === 0) return to === null
+  if (from === null) return refs.every((ref) => test(treeReader({ kind: 'commit', rev: ref, root })))
+  const forks = refs.map((ref) => spawnSync('git', ['merge-base', ref, from], { cwd: root, encoding: 'utf8' })).map(({ status, stdout }) => (status === 0 ? stdout.trim() : null))
+  return forks.every((fork) => fork !== null && test(treeReader({ kind: 'commit', rev: fork, root })))
 }
 
 /**
  * How large a change is: { lines, files, fixed }, or null when the limit does not judge it,
- * because the change adds ResaLedger or was made with a guard from before the limit. fixed holds
+ * because the change adds ResaLedger, or was made with a guard from before the limit on a branch that
+ * left the base before the base had a newer one. fixed holds
  * the paths that always need a task, as [{ path, why }]: what sets or enforces the rules, unless
  * it is a released text, and what decides what a gate runs. Those, lockfiles and the paths of
  * config.small.paths are not counted.
@@ -3729,16 +3944,19 @@ function smallGuardCalls(text) {
  * config is the rules' configuration; from the commit before the change; to a commit, or null
  * for the index; paths the paths to judge, and parents the parents of a merge.
  */
-function smallSize(root, config, { from, to, paths, parents = [from], released = releasedTable() }) {
-  if (from === null) return null
-  const before = treeReader({ kind: 'commit', rev: from, root })
+function smallSize(root, config, { from, to, paths, parents = [from], released = cloneReleasedTable(root) }) {
+  // A commit with no parent is measured against the empty tree.
+  const start = from ?? smallGit(root, ['hash-object', '-t', 'tree', '--stdin'], '').trim()
+  const before = treeReader({ kind: 'commit', rev: start, root })
   const after = treeReader(to === null ? { kind: 'index', root } : { kind: 'commit', rev: to, root })
-  const was = loadConfig(before).config
-  if (was === null) return null
+  const unadopted = (tree) => tree.read(CONFIG_FILE) === null
+  if (unadopted(before) && smallForkedWhere(root, config, { from, to }, unadopted)) return null
+  const was = loadConfig(before).config ?? config
   const now = loadConfig(after).config
   const [oldGuard, newGuard] = [`${was.dir}/scripts/records.mjs`, `${now?.dir ?? was.dir}/scripts/records.mjs`]
   const older = (text) => text !== null && !text.includes(SMALL_MARK)
-  if (older(after.read(newGuard)) && older(before.read(oldGuard))) return null
+  const outdated = (tree) => unadopted(tree) || older(tree.read(`${loadConfig(tree).config?.dir ?? was.dir}/scripts/records.mjs`))
+  if (older(after.read(newGuard)) && older(before.read(oldGuard)) && smallForkedWhere(root, config, { from, to }, outdated)) return null
 
   const settled = new Set()
   const fixed = new Map()
@@ -3750,8 +3968,10 @@ function smallSize(root, config, { from, to, paths, parents = [from], released =
     else settled.add(file)
   }
   if (moved) {
-    settled.add(oldGuard)
-    if (!fixed.has(newGuard)) settled.add(newGuard)
+    // The guard moves along: a move that loses or changes it is a change to the guard.
+    const guard = after.read(newGuard)
+    if ((guard === null && before.read(oldGuard) !== null) || fixed.has(newGuard)) fixed.set(CONFIG_FILE, 'which moves the workspace away from its guard')
+    else settled.add(oldGuard).add(newGuard)
   }
   for (const [agent, { file }] of Object.entries(AGENT_CONFIGS)) {
     if (!paths.includes(file)) continue
@@ -3768,12 +3988,12 @@ function smallSize(root, config, { from, to, paths, parents = [from], released =
 
   const words = smallGateWords(config, before.read('package.json'))
   const counted = paths.filter((path) => isCode(path, config) && !settled.has(path))
-  const sizes = parents.map((parent) => smallLines(root, parent, to))
+  const sizes = (parents.some((parent) => parent !== null) ? parents : [start]).map((parent) => smallLines(root, parent, to))
   const files = []
   let lines = 0
   for (const path of counted) {
     if (path === CONFIG_FILE && fixed.has(path)) continue
-    if (SMALL_HOOK_MANAGERS.test(path) && smallGuardCalls(before.read(path)) !== smallGuardCalls(after.read(path))) fixed.set(path, 'which calls the guard')
+    if (smallHookManager(path, before, after)) fixed.set(path, "which holds a hook manager's hooks")
     const why = fixed.has(path) ? null : smallGateReason(path, words, before, after)
     if (why !== null) fixed.set(path, why)
     if (fixed.has(path) || SMALL_LOCKFILE.test(path) || matchesInputs(path, config.small?.paths ?? [])) continue
@@ -3829,7 +4049,7 @@ function smallCommitLine({ short, subject, kind, size }) {
  */
 function smallLaneStart(root, config, lane, to) {
   if (lane === null || lane === config.base) return null
-  const refs = smallGit(root, ['for-each-ref', '--format=%(objectname)', `refs/heads/${config.base}`, `refs/remotes/*/${config.base}`]).split('\n').filter((line) => line !== '')
+  const refs = smallBaseRefs(root, config)
   const run = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' })
   const starts = refs.map((ref) => run('merge-base', ref, to)).filter(({ status }) => status === 0).map(({ stdout }) => stdout.trim())
   const newest = starts.reduce((best, start) => (best === null || run('merge-base', '--is-ancestor', best, start).status === 0 ? start : best), null)
@@ -4182,8 +4402,8 @@ function rangeLaneReach(root, from, branches) {
  * exemption is 'merge' for a merge with none, 'revert' for a real revert (isRevert), or null.
  * Without `from` the range is every ancestor of `to`.
  */
-function rangeCommits(root, config, from, to) {
-  const commits = readCommits(root, ['--reverse', '--topo-order', from ? `${from}..${to}` : to])
+function rangeCommits(root, config, from, to, known) {
+  const commits = readCommits(root, ['--reverse', '--topo-order', from ? `${from}..${to}` : to, ...known])
   const paths = rangePaths(
     root,
     commits.filter((commit) => commit.parents.length < 2).map((commit) => commit.hash)
@@ -4388,8 +4608,9 @@ function rangeOnLane(root, from, lane, naming, taskOf) {
  * check); the repository, by default the one of the current folder; an optional Map that counts the
  * code commits exempted, by reason ('merge', 'revert' or 'github'); the commit where the lane's own
  * commits start, when those that name no task are also judged together; the released texts of the
- * managed files, when they are not this guard's own table; and an optional array that gets the
- * commits of the range that name no task (unnamedCommits).
+ * managed files, when they are not this guard's own table; an optional array that gets the commits
+ * of the range that name no task (unnamedCommits); and `known`, more arguments of git rev-list that
+ * leave out commits judged before.
  *
  * Each commit is judged by checkCommit, with its own tree and the tasks at `from`: a merge
  * that changes no code of its own and a real revert are skipped (rangeCommits). A commit that
@@ -4459,13 +4680,17 @@ function checkRange(from, to, context) {
       config,
       task: (id) => taskIn(entriesOf.get(commit.hash) ?? new Map(), id),
       startLane,
-      onLane: (holder) => onLane(commit.hash, holder)
+      onLane: (holder) => {
+        const found = onLane(commit.hash, holder)
+        // A commit just made is judged as commit-msg judges it: a squash of another lane's work may name its task.
+        return context.known && found !== null && !found.reachable ? null : found
+      }
     })
   )
   const unnamed = rangeUnnamed(commits)
   context.unnamed?.push(...unnamed)
   if (!context.laneStart) return problems
-  const inLane = context.laneStart === from ? unnamed : unnamedCommits(root, context.laneStart, to, context)
+  const inLane = context.laneStart === from && !context.known ? unnamed : unnamedCommits(root, context.laneStart, to, context)
   const together = smallLaneProblem(inLane.filter(({ size }) => size !== null), config)
   return together === null ? problems : [...problems, { file: '', line: 0, message: together }]
 }
@@ -4481,7 +4706,7 @@ function rangeUnnamed(commits) {
 /** The commits of a range that must name a task or be small: they change code, and nothing exempts them. */
 function rangeJudged(root, from, to, context) {
   const { config } = context
-  const commits = rangeCommits(root, config, from, to).filter((commit) => {
+  const commits = rangeCommits(root, config, from, to, context.known ?? []).filter((commit) => {
     if (!commit.paths.some((path) => isCode(path, config))) return false
     const reason = commitExemption(commit, context)
     if (reason !== null && context.exempt) context.exempt.set(reason, (context.exempt.get(reason) ?? 0) + 1)
@@ -4499,7 +4724,7 @@ function rangeJudged(root, from, to, context) {
 
 /** The code commits in from..to that name no task, oldest first, as rangeUnnamed gives them. */
 function unnamedCommits(root, from, to, context) {
-  return rangeUnnamed(rangeJudged(root, from, to, { ...context, exempt: null }))
+  return rangeUnnamed(rangeJudged(root, from, to, { ...context, exempt: null, known: null }))
 }
 
 // --- githooks.mjs ---
@@ -4511,6 +4736,8 @@ const HOOKS_PATH = '.githooks'
 // The git hooks that call the guard. git runs pre-merge-commit, not pre-commit, for a merge
 // that commits by itself; a fast-forward makes no commit, so only pre-push sees it.
 const GIT_HOOKS = Object.freeze(['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push'])
+// The hooks in .githooks/: these, and the one that sees a branch move, which not every hook manager can run.
+const OWN_GIT_HOOKS = Object.freeze([...GIT_HOOKS, 'reference-transaction'])
 
 // The YAML files of the hook managers whose installed hooks do not name the guard themselves.
 const MANAGER_FILES = ['lefthook.yml', 'lefthook.yaml', '.lefthook.yml', '.lefthook.yaml', '.pre-commit-config.yaml']
@@ -4551,7 +4778,8 @@ function githooksHookActive(root, folder, name) {
 }
 
 /**
- * True when git runs each of the guard's hooks (GIT_HOOKS) in this clone: for each, the
+ * True when git runs each of the guard's hooks in this clone (OWN_GIT_HOOKS from .githooks/, and
+ * GIT_HOOKS from a hook manager): for each, the
  * effective hooks folder (core.hooksPath or the git folder's hooks, per worktree) holds the
  * ResaLedger hook, or a hook manager's hook is installed and its configuration calls the guard.
  * A clone set up before pre-merge-commit was shipped is not active until it is updated.
@@ -4559,7 +4787,8 @@ function githooksHookActive(root, folder, name) {
 function hooksActive(root = repositoryRoot()) {
   let folder = git('-C', root, 'rev-parse', '--git-path', 'hooks')
   if (!isAbsolute(folder)) folder = join(root, folder)
-  return GIT_HOOKS.every((name) => githooksHookActive(root, folder, name))
+  const own = resolve(folder) === resolve(root, HOOKS_PATH)
+  return (own ? OWN_GIT_HOOKS : GIT_HOOKS).every((name) => githooksHookActive(root, folder, name))
 }
 
 /**
@@ -4603,7 +4832,7 @@ function githooksBranchProblems(branch, config) {
       {
         file: '',
         line: 0,
-        message: `"${branch}" is a protected branch, so nothing is committed on it, not even a merge. Work in a lane branch, for example with "${guard} claim <id>", which creates one, and open a pull request. A fast-forward merge makes no commit, so no commit hook sees it; pre-push refuses it`
+        message: `"${branch}" is a protected branch, so nothing is committed on it, not even a merge. Work in a lane branch, for example with "${guard} claim <id>", which creates one, and open a pull request. A fast-forward merge makes no commit, so reference-transaction or pre-push refuses it`
       }
     ]
   }
@@ -5430,7 +5659,11 @@ function handoffProblems(context) {
     return problems
   }
 
-  if (lane !== null) problems.push(...handoffNoteProblems(root, config, lane, workspace.tasks, dirty))
+  if (lane !== null) {
+    const taken = takenTasks(workspace.tasks, lane, localLanes(config).flatMap(({ tasks }) => tasks))
+    problems.push(...taken.map(({ file, message }) => ({ file, line: 0, message })))
+    problems.push(...handoffNoteProblems(root, config, lane, workspace.tasks.filter((task) => !taken.some(({ id }) => id === task.id)), dirty))
+  }
 
   const range = handoffUnpushedRange(root, config, lane)
   problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root, laneStart: smallLaneStart(root, config, lane, 'HEAD') }))
@@ -5982,7 +6215,10 @@ function agentsRenderCommand(command) {
 // The rules.
 
 const AGENTS_NO_VERIFY = /^--no-veri(?:fy?)?$/
-const AGENTS_HOOKS_PATH = /^core\.hookspath$/i
+// Settings of git that turn the hooks off or change what the guard allows.
+const AGENTS_SETTINGS = /^(?:core\.hookspath|resaledger\..+)$/i
+const AGENTS_SETTINGS_IN_TEXT = /hookspath|resaledger\./i
+const AGENTS_SETTINGS_REASON = 'It turns the git hooks off or changes how they judge, and only a person decides that. Fix what they report instead'
 
 // Options of git subcommands that take the next word as their value, so it is never read as an option.
 const AGENTS_GIT_VALUE_OPTIONS = {
@@ -6143,9 +6379,8 @@ function agentsSwitchTarget(sub, rest, options, positionals, folder) {
 /** The refusal for a git command, or null. context holds the configuration and the folder it runs in. */
 function agentsGitRefusal(args, context, cwd) {
   const { folder, settings, sub, rest } = agentsGitInvocation(args, cwd)
-  if (settings.some((setting) => AGENTS_HOOKS_PATH.test(setting.split('=')[0]))) {
-    return 'this git command changes core.hooksPath for its run, which turns the git hooks off. The hooks stay on; fix what they report instead'
-  }
+  const setting = settings.map((text) => text.split('=')[0]).find((name) => AGENTS_SETTINGS.test(name))
+  if (setting !== undefined) return `this git command sets ${setting} for its run. ${AGENTS_SETTINGS_REASON}`
   if (sub === undefined) return null
   const { options, positionals } = agentsGitArguments(sub, rest)
 
@@ -6167,12 +6402,12 @@ function agentsGitRefusal(args, context, cwd) {
 
   if (sub === 'config') {
     const words = positionals.map((item) => item.value)
-    const key = words.findIndex((word) => AGENTS_HOOKS_PATH.test(word))
+    const key = words.findIndex((word) => AGENTS_SETTINGS.test(word) || /^resaledger$/i.test(word))
     if (key === -1) return null
     const reading = options.some((option) => /^--(?:get|get-all|get-regexp|get-urlmatch|list)$|^-l$/.test(option)) || ['get', 'list'].includes(words[0])
     const writing = options.some((option) => /^--(?:unset|unset-all|replace-all|add|remove-section|rename-section)$/.test(option)) || ['set', 'unset'].includes(words[0])
     if (!writing && (reading || key === words.length - 1)) return null
-    return 'changing core.hooksPath turns the ResaLedger git hooks off. They stay on; fix what they report instead'
+    return `this command changes ${words[key]}. ${AGENTS_SETTINGS_REASON}`
   }
 
   if (sub === 'commit') {
@@ -6414,6 +6649,7 @@ function agentsEditRefusal(paths, context) {
     const real = agentsRealPath(path)
     const worktree = agentsWorktreeOf(context, resolve(real, '..'))
     const branch = worktree ? agentsBranchOf(context, worktree) : null
+    if (branch) context.edited.add(branch)
     if (!branch || !context.config.protected.includes(branch)) continue
     const inside = relative(worktree.top, real).replace(/\\/g, '/')
     if (inside === '' || inside.startsWith('../') || inside === '..' || inside === '.git' || inside.startsWith('.git/')) continue
@@ -6433,12 +6669,15 @@ function agentsShellRefusal(text, context, folder = context.cwd) {
   for (const command of commands) {
     const program = agentsProgram(command.args[0] ?? '')
     for (const assignment of command.assignments) {
-      if (/^GIT_CONFIG_(?:PARAMETERS|KEY_\d+|COUNT)=/.test(assignment) && /hookspath/i.test(assignment)) {
-        return 'this command changes core.hooksPath through the environment, which turns the git hooks off. The hooks stay on; fix what they report instead'
+      if (/^GIT_CONFIG_(?:PARAMETERS|KEY_\d+|COUNT)=/.test(assignment) && AGENTS_SETTINGS_IN_TEXT.test(assignment)) {
+        return `this command changes core.hooksPath or a resaledger setting through the environment. ${AGENTS_SETTINGS_REASON}`
       }
     }
-    if (program === 'export' && command.args.some((word) => /^GIT_CONFIG_/.test(word) && /hookspath/i.test(word))) {
-      return 'this command changes core.hooksPath through the environment, which turns the git hooks off. The hooks stay on; fix what they report instead'
+    if (program === 'export' && command.args.some((word) => /^GIT_CONFIG_/.test(word) && AGENTS_SETTINGS_IN_TEXT.test(word))) {
+      return `this command changes core.hooksPath or a resaledger setting through the environment. ${AGENTS_SETTINGS_REASON}`
+    }
+    if (['claim', '--take', '--anyway'].every((word) => command.args.includes(word))) {
+      return `claim --take --anyway takes a task from a lane that is at work, and only a person decides that. Tell the user what you found, and that they can run it: "${agentsRenderCommand(command)}"`
     }
     if (program === 'git') {
       const reason = agentsGitRefusal(command.args, context, cwd)
@@ -6585,6 +6824,19 @@ function agentsCommittedFile(root) {
   return (path) => agentsGit(root, ['show', `HEAD:${path}`])
 }
 
+/**
+ * The newest valid configuration among the commits of HEAD that changed it, for a HEAD whose own is
+ * not valid: a mistake in the file lifts no rule. Null when there is none, or none was ever committed.
+ */
+function agentsLastConfig(root) {
+  const commits = agentsGit(root, ['log', '--max-count=50', '--format=%H', '--', CONFIG_FILE]) ?? ''
+  for (const commit of commits.split('\n').filter((line) => line !== '')) {
+    const { config } = loadConfig((path) => agentsGit(root, ['show', `${commit}:${path}`]))
+    if (config) return config
+  }
+  return null
+}
+
 /** The repository, its configuration and the session, for one hook call; null outside a repository. */
 function agentsContext(session, adapter) {
   const cwd = typeof session.cwd === 'string' && session.cwd !== '' && existsSync(session.cwd) ? resolve(session.cwd) : process.cwd()
@@ -6595,7 +6847,7 @@ function agentsContext(session, adapter) {
   process.chdir(root)
   const loaded = loadConfig(agentsCommittedFile(root))
   const config = loaded.config
-  const effective = config ?? { dir: DEFAULTS.dir, protected: [], agent: { deny: [], pushNeedsHandoff: false } }
+  const effective = config ?? agentsLastConfig(root) ?? { dir: DEFAULTS.dir, protected: [], agent: { deny: [], pushNeedsHandoff: false } }
   const key = typeof session.id === 'string' ? session.id.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120) : ''
   return {
     root,
@@ -6612,9 +6864,16 @@ function agentsContext(session, adapter) {
     adapter,
     worktrees: new Map(),
     switched: new Map(),
+    // The branches whose files this call edits.
+    edited: new Set(),
     // The last git command so far in this command line that changes the commits, the index or the checkout.
     changedBy: null
   }
+}
+
+/** A sign of life of the session's lane, and of each lane whose files this call edits. */
+function agentsBeat(context) {
+  for (const branch of context.edited) beatLane(join(context.commonDir, 'resaledger', 'lanes'), branch)
 }
 
 /**
@@ -6640,6 +6899,8 @@ function hookCommand(agent, event, text = '') {
     const session = adapter.session ? adapter.session(input) : { id: input.session_id, cwd: input.cwd }
     const context = agentsContext(session, adapter)
     if (context === null) return
+    context.edited.add(agentsBranchAt(context, context.cwd))
+    if (event !== 'pre-tool') agentsBeat(context)
     if (event === 'session-start') return agentsSessionStart(context)
     if (event === 'stop') {
       context.config = context.loadedConfig
@@ -6649,9 +6910,10 @@ function hookCommand(agent, event, text = '') {
     if (adapter.turnsOnHooks?.(input) && !existsSync(agentsSessionFile(context, 'start') ?? '')) activateHooks()
     agentsRecordStart(context)
     const action = adapter.tool(input)
-    if (action === null) return
+    if (action === null) return agentsBeat(context)
     if (action.kind === 'shell') refusal = agentsShellRefusal(action.command, context, action.cwd ? resolve(context.cwd, agentsExpandHome(action.cwd)) : context.cwd)
     else if (action.kind === 'edit') refusal = agentsEditRefusal(action.paths.map((path) => resolve(context.cwd, agentsExpandHome(path))), context)
+    agentsBeat(context)
   } catch {
     return
   }
@@ -6747,11 +7009,6 @@ function workHeldBy(lane) {
     .sort(compareTaskIds)
 }
 
-/** The lane named first in a "Taken over from" value, such as "s4-old at 1a2b3c4". */
-function workTakenFrom(task) {
-  return task.takenOverFrom ? task.takenOverFrom.split(/\s+/)[0] : null
-}
-
 /** Ids that are doing in more than one lane, as [{ id, lanes }], across every visible tree. */
 function workDoubleClaims(lanes) {
   const claims = new Map() // id → Map of lane → the tasks that name it
@@ -6766,9 +7023,9 @@ function workDoubleClaims(lanes) {
   }
   const doubles = []
   for (const [id, byLane] of claims) {
-    // A lane that took the task over with claim --take replaces the lane it names.
-    const replaced = new Set([...byLane.values()].flat().map(workTakenFrom).filter(Boolean))
-    const holders = [...byLane.keys()].filter((lane) => !replaced.has(lane))
+    // A lane that took the task over with claim --take outranks the one it took it from.
+    const copies = [...byLane.values()].flat()
+    const holders = [...byLane].filter(([, own]) => !copies.some((copy) => own.every((task) => outranksTask(copy, task)))).map(([lane]) => lane)
     if (holders.length > 1) doubles.push({ id, lanes: holders.sort() })
   }
   return doubles.sort((a, b) => compareTaskIds(a.id, b.id))
@@ -6892,6 +7149,10 @@ function workState(options) {
       const shown = { branch: each.branch, path: each.path, source: each.source, holds: each.branch === null ? [] : workHeldBy(each) }
       if (each.lastCommit) shown.lastCommit = each.lastCommit
       if (each.pushed !== undefined) shown.pushed = each.pushed
+      if (each.source === 'worktree' && shown.holds.length > 0) {
+        const life = laneLife(root, each.branch)
+        shown.life = { atWork: laneAtWork(life, config.lease), lastSeen: life.at === null ? null : new Date(life.at).toISOString(), text: lifeText(life) }
+      }
       if (each.source === 'remote') {
         Object.assign(shown, { pushed: true, remote: each.remote, ref: each.ref, commit: each.commit, ahead: each.ahead, verification: each.verification })
       }
@@ -6906,6 +7167,7 @@ function workState(options) {
     verification,
     warnings: {
       doubleClaims: workDoubleClaims(lanes),
+      takenOver: takenTasks(tasks, lane, lanes.filter((each) => each.source !== 'this').flatMap((each) => each.tasks)).map(({ id, holder, message }) => ({ id, holder, message })),
       staleClaims: workStaleClaims([...lanes.map((each) => each.tasks), remote?.baseTasks ?? []], known, merged),
       problems
     },
@@ -6940,7 +7202,7 @@ function workText(state) {
   const holds = (lane) => (lane.holds.length > 0 ? lane.holds.join(', ') : 'holds nothing')
   section(
     'Other lanes',
-    state.lanes.filter((lane) => lane.source === 'worktree').map((lane) => `  ${lane.branch}: ${holds(lane)}${lane.pushed ? ' · pushed' : ''}`)
+    state.lanes.filter((lane) => lane.source === 'worktree').map((lane) => `  ${lane.branch}: ${holds(lane)}${lane.pushed ? ' · pushed' : ''}${lane.life ? ` · ${lane.life.atWork ? '' : 'quiet: '}${lane.life.text}` : ''}`)
   )
   if ('base' in state) {
     // Only this clone's results are known, so nothing is said about a lane verified elsewhere.
@@ -6960,6 +7222,7 @@ function workText(state) {
   }
 
   const warnings = [
+    ...state.warnings.takenOver.map((claim) => `  ${claim.message}`),
     ...state.warnings.doubleClaims.map((claim) => `  ${claim.id} is doing in ${claim.lanes.length} lanes: ${claim.lanes.join(', ')}. One of them sets it back or takes it over with claim --take`),
     ...state.warnings.staleClaims.map((claim) => {
       const why = claim.reason === 'merged' ? `is merged into ${state.base}` : claim.reason === 'gone' ? 'is gone' : 'is no branch here'
@@ -7317,7 +7580,7 @@ function ciChangeText(change, text) {
 /** The line of one change to enforcement: its id, what changed, and why it passes or fails. */
 function ciChangeLine(change, check) {
   if (change.kind === 'listed') return ciChangeText(change, change.what)
-  if (change.decidedBy) return `${ciChangeText(change, change.what)} · weakening, decided in ${change.decidedBy.file}${change.decidedBy.by ? ` by ${change.decidedBy.by}` : ''}`
+  if (change.decidedBy) return `${ciChangeText(change, change.what)} · weakening, decided in the same change: ${change.decidedBy.file}${change.decidedBy.by ? ` by ${change.decidedBy.by}` : ''}`
   const problem = check.problems.find(({ id }) => id === change.id)
   return `✖ ${ciChangeText(change, problem ? problem.message : change.what)}`
 }
@@ -7996,7 +8259,7 @@ function ciPullRequest(root, options) {
     checks[0].problems.push(...more)
     checks[0].ok = checks[0].problems.length === 0
   }
-  checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, { skipGitHubMerges: false, released: options.released, note: null }))
+  checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, { skipGitHubMerges: false, released: options.released ?? releasedTable(), note: null }))
 
   // A release pull request: the head is the base branch itself (develop → main). Every task change in it came
   // through a lane's own pull request into the base and was judged there, so the lanes that hold those tasks
@@ -8081,7 +8344,7 @@ function ciPush(root, options) {
   if (skipped) return { from: null, rules, checks: [], moved: [], gates: null, enforcement: null, skipped }
   const checks = [ciRecordsCheck(root, after, ciTreeConfig(root, after, config))]
   const note = newBranch ? 'a new branch: its commits are checked in their pull request' : null
-  checks.push(ciCommitsCheck(root, from, after, config, null, { skipGitHubMerges: true, released: options.released, note }))
+  checks.push(ciCommitsCheck(root, from, after, config, null, { skipGitHubMerges: true, released: options.released ?? releasedTable(), note }))
   const tasksAt = (commit) => taskRecordsById(treeReader({ kind: 'commit', rev: commit, root }), ciTreeConfig(root, commit, config).dir)
   const moved = from === null ? [] : ciMovedTasks(tasksAt(from), tasksAt(after))
   checks.push({ name: 'moved', ok: true, problems: [], counts: { moved: moved.length }, note: null })
@@ -8271,7 +8534,8 @@ async function ciCommand(args, env = process.env) {
 // --- claim.mjs ---
 // claim (spec 6.3 and 6.5): take a task safely. It refuses a task that another visible lane
 // holds (this worktree, the other local worktrees and the pushed branches as last fetched; the
-// team preset fetches first) unless --take records the takeover. On a protected base, or with
+// team preset fetches first) unless --take records the takeover. A lane that is still at work keeps
+// its task, and a takeover starts from the old lane's commits, so that its work is not lost. On a protected base, or with
 // --branch or --worktree, it creates the lane first. It sets Status and Lane, keeping the rest of
 // the file byte for byte, after checking the WIP limit and the plan. With claimPush or --push it
 // commits the claim on its own, through the hooks, and pushes the branch.
@@ -8299,12 +8563,13 @@ function claimGitReason(result) {
   return lines.find((line) => line !== '') ?? `git exited with ${result.status}`
 }
 
-/** The arguments of claim, as { id, take, branch, worktree, push }. */
+/** The arguments of claim, as { id, take, anyway, branch, worktree, push }. */
 function claimParseArgs(args) {
-  const options = { id: null, take: false, branch: null, worktree: null, push: false }
+  const options = { id: null, take: false, anyway: false, branch: null, worktree: null, push: false }
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     if (arg === '--take') options.take = true
+    else if (arg === '--anyway') options.anyway = true
     else if (arg === '--push') options.push = true
     else if (arg === '--branch' || arg === '--worktree') {
       const value = args[index + 1]
@@ -8312,11 +8577,12 @@ function claimParseArgs(args) {
         claimRefuse(`${arg} needs a value, such as ${arg === '--branch' ? '--branch s4-store-documents' : '--worktree ../s4'}`)
       options[arg.slice(2)] = value
       index += 1
-    } else if (arg.startsWith('--')) claimRefuse(`unknown option "${arg}" for claim; use --take, --branch <name>, --worktree <path> or --push`)
+    } else if (arg.startsWith('--')) claimRefuse(`unknown option "${arg}" for claim; use --take, --anyway, --branch <name>, --worktree <path> or --push`)
     else if (options.id === null) options.id = arg
     else claimRefuse(`claim takes one task id, not "${options.id}" and "${arg}"`)
   }
   if (options.id === null) claimRefuse('claim needs a task id, as in claim S4')
+  if (options.anyway && !options.take) claimRefuse('--anyway goes with --take')
   if (!TASK_ID.test(options.id)) claimRefuse(`"${options.id}" is not a task id: write one to four capital letters and a number, such as S4 or S4.1`)
   return options
 }
@@ -8348,29 +8614,43 @@ function claimHolder(task) {
 
 /**
  * The lanes other than `lane` (null for none) that hold the task anywhere visible, as [{ lane, where, commit }],
- * the first sighting of each lane. A lane that some visible copy says was taken over from (with
- * claim --take) no longer holds the task. sources is [{ where, tasks, commit }].
+ * the first sighting of each lane. A lane whose copy another lane's outranks, having taken the task
+ * over with claim --take, no longer holds it. sources is [{ where, tasks, commit }].
  */
 function claimOtherHolders(id, lane, sources) {
   const copies = sources.flatMap((source) => source.tasks.filter((task) => task.id === id).map((task) => ({ task, source })))
-  const replaced = new Set(copies.flatMap(({ task }) => (task.takenOverFrom ? task.takenOverFrom.split(/[\s,;`]+/) : [])))
+  const held = copies.filter(({ task }) => claimHolder(task))
+  const outranked = (holder) => held.some(({ task }) => held.every((each) => each.task.lane !== holder || outranksTask(task, each.task)))
   const holders = new Map()
-  for (const { task, source } of copies) {
+  for (const { task, source } of held) {
     const holder = claimHolder(task)
-    if (!holder || holder === lane || replaced.has(holder) || holders.has(holder)) continue
+    if (holder === lane || holders.has(holder) || outranked(holder)) continue
     holders.set(holder, { lane: holder, where: source.where, commit: source.commit ?? null })
   }
   return [...holders.values()]
 }
 
-/** The short id of a holder's newest commit: its local branch, else where the claim was seen. */
-function claimHolderCommit(root, holder) {
-  for (const rev of [`refs/heads/${holder.lane}`, holder.commit]) {
-    if (!rev) continue
-    const result = claimGit(root, ['rev-parse', '--verify', '-q', '--short', `${rev}^{commit}`])
-    if (result.status === 0 && result.stdout !== '') return result.stdout
+/**
+ * A holder's newest commit, as { commit, name }: the tip of its branch, local or fetched, whichever
+ * has the other; name is what git merge takes. null when the lane has no branch here.
+ */
+function claimHolderTip(root, remote, lane) {
+  const read = (ref) => {
+    const result = claimGit(root, ['rev-parse', '--verify', '-q', `${ref}^{commit}`])
+    return result.status === 0 && result.stdout !== '' ? result.stdout : null
   }
-  return null
+  const local = read(`refs/heads/${lane}`)
+  const fetched = remote === null ? null : read(`refs/remotes/${remote}/${lane}`)
+  if (fetched !== null && (local === null || claimGit(root, ['merge-base', '--is-ancestor', local, fetched]).status === 0)) return { commit: fetched, name: `${remote}/${lane}` }
+  return local === null ? null : { commit: local, name: lane }
+}
+
+/** How many commits of a tip neither HEAD nor the base branch has. */
+function claimMissingCommits(root, config, remote, tip) {
+  const bases = [`refs/heads/${config.base}`, `refs/remotes/${remote}/${config.base}`].filter((ref) => claimGit(root, ['rev-parse', '--verify', '-q', ref]).status === 0)
+  const counted = claimGit(root, ['rev-list', '--count', tip, '^HEAD', ...bases.map((ref) => `^${ref}`)])
+  if (counted.status !== 0) claimRefuse(`could not compare the lanes: ${claimGitReason(counted)}`)
+  return Number(counted.stdout)
 }
 
 /**
@@ -8425,8 +8705,17 @@ function claimCommit(cwd, file, id) {
   }
 }
 
+/** Whether a commit has a symbolic link at a path or at one of its folders: what is written there lands elsewhere. */
+function claimThroughLink(root, commit, path) {
+  const parts = path.split('/')
+  const prefixes = parts.map((_, index) => parts.slice(0, index + 1).join('/'))
+  const listed = claimGit(root, ['ls-tree', commit, '--', ...prefixes])
+  return listed.status !== 0 || listed.stdout.split('\n').some((line) => line.startsWith('120000 '))
+}
+
 /**
- * claim <id> [--take] [--branch <name>] [--worktree <path>] [--push]: takes a task for a lane.
+ * claim <id> [--take [--anyway]] [--branch <name>] [--worktree <path>] [--push]: takes a task for a
+ * lane. --anyway, for a person, takes it from a lane at work or without that lane's commits.
  * Prints one line saying what happened, then the next step.
  */
 function claimCommand(args) {
@@ -8475,9 +8764,6 @@ function claimCommand(args) {
   if (mode === 'worktree') {
     worktreePath = resolve(options.worktree)
     if (existsSync(worktreePath)) claimRefuse(`${options.worktree} already exists; give --worktree a new folder`)
-    const committed = treeReader({ kind: 'commit', rev: 'HEAD', root }).read(task.file)
-    if (committed !== reader.read(task.file))
-      claimRefuse(`${task.file} has changes that are not committed, and the new worktree starts from the last commit. Commit the task file first, then claim it`)
   }
 
   const remote = defaultRemote(root, config.base)
@@ -8502,7 +8788,7 @@ function claimCommand(args) {
   } catch (error) {
     notes.push(`could not read the pushed branches: ${error.message}`)
   }
-  for (const note of notes) console.error(`! ${note}`)
+  for (const note of notes.splice(0)) console.error(`! ${note}`)
 
   // A new branch holds nothing yet: a lane of the same name elsewhere is another lane.
   const holders = claimOtherHolders(id, mode === 'here' ? lane : null, sources)
@@ -8515,15 +8801,54 @@ function claimCommand(args) {
       ]
     )
   }
+  // A lane that is at work keeps its task. The lane of this worktree may give its own away.
+  const lives = holders.map((holder) => ({ holder, life: laneLife(root, holder.lane) }))
+  // The committed lease counts: an edit to the configuration that is not committed shortens nothing.
+  const lease = loadConfig(treeReader({ kind: 'commit', rev: 'HEAD', root })).config?.lease ?? config.lease
+  const busy = lives.find(({ holder, life }) => holder.lane !== here && laneAtWork(life, lease))
+  if (busy && !options.anyway) {
+    claimRefuse(`${id} is held by lane "${busy.holder.lane}", which is at work: ${lifeText(busy.life)}`, [
+      `A task can be taken over once its lane has been quiet for ${plural(lease, 'minute')}.`,
+      `Someone who knows that the lane has stopped can add --anyway. An agent asks its user first.`
+    ])
+  }
+
+  // The new lane starts from the old one's commits, so that its work comes along.
+  const tips = holders.map((holder) => ({ holder, tip: claimHolderTip(root, remote, holder.lane) }))
+  const missing = tips.filter(({ tip }) => tip !== null).map(({ holder, tip }) => ({ holder, tip, count: claimMissingCommits(root, config, remote, tip.commit) })).filter(({ count }) => count > 0)
+  let start = null
+  if (missing.length > 0 && !options.anyway) {
+    if (mode === 'here') {
+      const [{ holder, tip, count }] = missing
+      claimRefuse(`lane "${holder.lane}" has ${plural(count, 'commit')} that this branch does not have, so taking ${id} here would leave its work behind`, [
+        `Bring them along with "git merge ${tip.name}" and claim again, or start from them: "${guard} claim ${id} --take --branch <name>".`,
+        `Someone who wants to start over without them can add --anyway.`
+      ])
+    }
+    start = missing[0].tip.commit
+    for (const { holder, tip, count } of missing.slice(1)) notes.push(`the new lane does not have ${plural(count, 'commit')} of lane "${holder.lane}": merge ${tip.name} for them`)
+  }
+  if (mode !== 'here' && (mode === 'worktree' || start !== null)) {
+    const committed = treeReader({ kind: 'commit', rev: 'HEAD', root }).read(task.file)
+    if (committed !== reader.read(task.file))
+      claimRefuse(`${task.file} has changes that are not committed, and the new ${mode} starts from ${start === null ? 'the last commit' : `lane "${missing[0].holder.lane}"`}. Commit the task file first, then claim it`)
+  }
+  for (const { holder } of tips) {
+    const at = others.find((other) => other.branch === holder.lane)?.path
+    const dirty = at === undefined ? '' : claimGit(at, ['status', '--porcelain']).stdout
+    if (dirty !== '') notes.push(`the worktree of lane "${holder.lane}" at ${at} has ${plural(dirty.split('\n').length, 'uncommitted path')}, which stay there`)
+  }
+  for (const note of notes) console.error(`! ${note}`)
   if (mode === 'here' && holders.length === 0 && task.status === 'doing' && task.lane === lane) {
     console.log(`✔ ${id} is already claimed in lane ${lane}; nothing changed`)
     console.log(`Next: ${guard} task ${id} for the plan, then work; run ${guard} handoff before you stop.`)
     return
   }
-  const takenOver = holders.map((holder) => {
-    const commit = claimHolderCommit(root, holder)
-    return commit ? `${holder.lane} at ${commit}` : holder.lane
+  const takenOver = tips.map(({ holder, tip }) => {
+    const commit = tip?.commit ?? holder.commit
+    return commit ? `${holder.lane} at ${claimGit(root, ['rev-parse', '--short', commit]).stdout}` : holder.lane
   })
+  const number = 1 + Math.max(0, ...sources.flatMap((source) => source.tasks.filter((each) => each.id === id).map((each) => takeoverOf(each).number)))
 
   // The claim, checked before anything changes: the WIP limit, then the plan and the file's shape.
   const doing = tasks.filter((each) => each.id !== id && each.status === 'doing' && each.lane === lane).map((each) => each.id)
@@ -8531,19 +8856,23 @@ function claimCommand(args) {
     claimRefuse(
       `the lane ${lane} already has ${doing.length} task${doing.length === 1 ? '' : 's'} doing (${doing.join(', ')}), and the limit is ${config.wip}. Finish one, or set it back to todo or blocked, then claim ${id}`
     )
-  const text = reader.read(task.file) ?? ''
-  const claimed = claimText(text, lane, takenOver.length > 0 ? takenOver.join(', ') : null)
+  // The task as the new lane has it: the old lane's copy when it starts from there.
+  const from = start === null ? reader : treeReader({ kind: 'commit', rev: start, root })
+  const copy = start === null ? task : (laneTasks(from, config.dir).find((each) => each.id === id) ?? task)
+  if (start !== null && claimThroughLink(root, start, copy.file)) claimRefuse(`lane "${missing[0].holder.lane}" has a symbolic link in the path of ${copy.file}, so the claim could be written outside the repository. Nothing was changed`)
+  const text = from.read(copy.file) ?? reader.read(task.file) ?? ''
+  const claimed = claimText(text, lane, takenOver.length > 0 ? `${takenOver.join(', ')}, takeover ${number}` : null)
   const context = {
-    exists: (path) => reader.exists(path),
-    read: (path) => reader.read(path),
+    exists: (path) => from.exists(path),
+    read: (path) => from.read(path),
     planStatus: (path) => {
-      const plan = reader.read(path)
+      const plan = from.read(path)
       return plan === null ? null : planStatus(plan)
     },
     taskIds: new Set(tasks.map((each) => each.id).filter(Boolean)),
     config
   }
-  const problems = validateTask(parseTask(task.file, claimed), context)
+  const problems = validateTask(parseTask(copy.file, claimed), context)
   if (problems.length > 0) {
     const planMissing = problems.some((problem) => /needs a plan|is a proposal|^Plan /.test(problem.message))
     claimRefuse(
@@ -8560,19 +8889,20 @@ function claimCommand(args) {
     claimRefuse(`a branch named "${lane}" is already pushed to ${remote}. Name a new branch with --branch <name>`)
   let target = root
   if (mode === 'branch') {
-    const created = claimGit(root, ['checkout', '-q', '-b', lane])
+    const created = claimGit(root, ['checkout', '-q', '--no-track', '-b', lane, ...(start === null ? [] : [start])])
     if (created.status !== 0) claimRefuse(`could not create the branch ${lane}: ${claimGitReason(created)}`)
   } else if (mode === 'worktree') {
-    const created = claimGit(root, ['worktree', 'add', '-q', '-b', lane, worktreePath])
+    const created = claimGit(root, ['worktree', 'add', '-q', '--no-track', '-b', lane, worktreePath, ...(start === null ? [] : [start])])
     if (created.status !== 0) claimRefuse(`could not create the worktree ${options.worktree}: ${claimGitReason(created)}`)
     target = worktreePath
   }
-  writeFileSync(join(target, task.file), claimed)
+  writeFileSync(join(target, copy.file), claimed)
+  beatLane(leaseFolder(root), lane)
 
   let pushedTo = null
   let unpushed = null
   if (push) {
-    claimCommit(target, task.file, id)
+    claimCommit(target, copy.file, id)
     if (remote === null) unpushed = 'there is no remote, so the claim commit is not pushed. Add a remote and push the branch'
     else {
       const result = spawnSync('git', ['push', '-q', '-u', remote, lane], { cwd: target, encoding: 'utf8', stdio: ['inherit', 'pipe', 'pipe'] })
@@ -8590,6 +8920,7 @@ function claimCommand(args) {
   else if (mode === 'worktree') how.push(`on the new branch ${lane} in the worktree ${options.worktree}`)
   else how.push(`in lane ${lane}`)
   if (takenOver.length > 0) how.push(`taken over from ${takenOver.join(', ')}`)
+  if (start !== null) how.push('starting from its commits')
   if (pushedTo !== null) how.push(`committed and pushed to ${pushedTo}/${lane}`)
   else if (push) how.push('committed')
   console.log(`✔ ${id} claimed ${how.join(', ')}`)
@@ -9087,6 +9418,104 @@ function landCommand(args = []) {
   if (refused.length > 0) process.exit(1)
 }
 
+// --- moves.mjs ---
+// Where a branch moves (spec 9): the reference-transaction hook. git runs it for every change of a
+// branch, whatever made it: a commit with --no-verify, an alias, update-ref or a fast-forward
+// merge. It judges the commits that are on no branch yet, and a protected branch's every move.
+
+const MOVES_BRANCH = 'refs/heads/'
+const MOVES_REMOTE = 'refs/remotes/'
+const MOVES_ZERO = /^0+$/
+
+function movesGit(root, ...args) {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 })
+  if (result.error) throw result.error
+  return { ok: result.status === 0, out: result.stdout.trimEnd() }
+}
+
+/** The changes git lists on stdin, as [{ to, ref }]: old values are left out, since git may give none. */
+function movesParse(input) {
+  return String(input)
+    .split(/\r?\n/)
+    .map((line) => line.split(' '))
+    .filter((parts) => parts.length === 3 && /^[0-9a-f]+$/.test(parts[1]))
+    .map(([, to, ref]) => ({ to, ref }))
+}
+
+/** Every branch and remote branch as it is before the change, as a Map from its full name to its commit. */
+function movesRefs(root) {
+  const { out } = movesGit(root, 'for-each-ref', '--format=%(refname) %(objectname)', MOVES_BRANCH, MOVES_REMOTE)
+  return new Map(out.split('\n').filter((line) => line !== '').map((line) => line.split(' ')))
+}
+
+/** Whether a protected branch may move to a commit: one its remote copy has, or one it has itself. */
+function movesProtected(root, branch, from, to, refs) {
+  const remotes = movesGit(root, 'remote').out.split('\n').filter((name) => name !== '')
+  const copies = remotes.map((remote) => refs.get(`${MOVES_REMOTE}${remote}/${branch}`)).filter((commit) => commit !== undefined)
+  // A new branch with no remote copy, such as a release branch being made, is judged as any other.
+  if (from === null && copies.length === 0) return null
+  return [...copies, ...(from === null ? [] : [from])].some((commit) => movesGit(root, 'merge-base', '--is-ancestor', to, commit).ok)
+}
+
+/** The problems with one branch moving to a commit, as lines. */
+function movesProblems(root, { ref, to }, refs) {
+  const branch = ref.slice(MOVES_BRANCH.length)
+  const from = refs.get(ref) ?? null
+  if (from === to) return []
+  const known = ['--not', ...new Set(refs.values())]
+  const adds = movesGit(root, 'rev-list', '--max-count=1', to, ...known).out !== ''
+  const own = githooksCommittedConfig(root, to)
+  // The rules are those of the branch before it moves, or for a new branch those of HEAD.
+  const head = movesGit(root, 'rev-parse', '--verify', '-q', 'HEAD^{commit}')
+  const before = from ?? (head.ok ? head.out : null)
+  const rules = githooksCommittedConfig(root, before)?.config ?? null
+  const guard = `node ${(rules ?? own?.config)?.dir ?? DEFAULTS.dir}/scripts/records.mjs`
+  if ((rules ?? own?.config)?.protected.includes(branch)) {
+    const allowed = movesProtected(root, branch, from, to, refs)
+    if (allowed === true) return []
+    if (allowed === false) return [`"${branch}" is a protected branch, so it moves only to commits that its remote copy has. Work in a lane branch: "${guard} claim <id>" creates one. Changes reach "${branch}" through a pull request, and "git pull" brings them here`]
+  }
+  if (!adds) return []
+  if (own && !own.config) return own.problems.map(({ file, line, message }) => `${file}${line ? `:${line}` : ''}: ${message}`)
+  if (!own) return rules && movesGit(root, 'log', '--max-count=1', '--format=%H', to, '--', CONFIG_FILE).out !== '' ? [`the commit removes ${CONFIG_FILE}, so nothing would judge the work in this branch`] : []
+  const config = githooksWithRules(own.config, rules)
+  const start = adoptionStart(root, from ?? githooksPushStart(to, '0'.repeat(to.length), null, branch, config), to)
+  const problems = [...githooksBranchProblems(branch, { ...config, protected: [] }), ...checkRange(start, to, { config, lane: branch, skipGitHubMerges: false, root, known, laneStart: smallLaneStart(root, config, branch, to) })]
+  if (from === null || movesGit(root, 'diff', '--name-only', from, to, '--', own.config.dir, CONFIG_FILE).out !== '') {
+    const reader = treeReader({ kind: 'commit', rev: to, root })
+    problems.push(...checkWorkspace(loadWorkspace(reader, own.config), reader, own.config))
+  }
+  return problems.map(({ file, line, message }) => `${file ? `${file}${line ? `:${line}` : ''}: ` : ''}${message}`)
+}
+
+/**
+ * The reference-transaction hook, given the state git names and its lines on stdin. Only the
+ * "prepared" state can refuse. A deletion is not judged, and a branch that moves to commits other
+ * branches have, here or as last fetched, adds nothing new, so a fetch or a sync stays quiet.
+ */
+function referenceTransaction(state, input) {
+  if (state !== 'prepared') return
+  const changes = movesParse(input)
+  const moves = changes.filter(({ ref, to }) => ref.startsWith(MOVES_BRANCH) && !MOVES_ZERO.test(to))
+  if (moves.length === 0) return
+  // Inside the git folder there is no work tree, and update-ref works there all the same.
+  const top = movesGit(process.cwd(), 'rev-parse', '--show-toplevel')
+  const root = top.ok && top.out !== '' ? resolve(top.out) : process.cwd()
+  let refused = []
+  try {
+    const refs = movesRefs(root)
+    // "git fetch origin main:main" moves the branch and its remote copy at once.
+    for (const { ref, to } of changes) if (ref.startsWith(MOVES_REMOTE) && !MOVES_ZERO.test(to)) refs.set(ref, to)
+    refused = moves.flatMap((move) => movesProblems(root, move, refs).map((problem) => `${move.ref.slice(MOVES_BRANCH.length)}: ${problem}`))
+  } catch (error) {
+    fail(`${error.message}; the branch is not moved`)
+  }
+  if (refused.length === 0) return
+  console.error('✖ The branch is not moved')
+  for (const problem of refused) console.error(`  ${problem}`)
+  process.exit(1)
+}
+
 // --- main.mjs ---
 // The command line of the guard. This module runs last in the bundle.
 // VERSION is defined by scripts/bundle.mjs from package.json.
@@ -9110,11 +9539,13 @@ Commands:
             a decision file with today's date
   new log "<title>"
             a log entry with today's date and this lane
-  claim <id> [--take] [--branch <name>] [--worktree <path>] [--push]
+  claim <id> [--take [--anyway]] [--branch <name>] [--worktree <path>] [--push]
             take a task: refuses one another lane holds (here, in another
             worktree or on a pushed branch; team fetches first), sets
             Status: doing and Lane, and checks the WIP limit and the plan;
-            --take takes it over and records where from; on a protected
+            --take takes it over from a lane that has gone quiet, starts
+            from its commits and records where from; --anyway, for a
+            person, takes it from a lane at work too; on a protected
             base, or with --branch, it creates the lane branch first;
             --worktree creates it in a new worktree; with claimPush or
             --push it commits the claim alone and pushes the branch
@@ -9287,6 +9718,7 @@ function main(argv) {
     if (!argv[1]) fail('commit-msg needs the message file, as git passes it: commit-msg <file>')
     commitMsg(argv[1])
   } else if (command === 'pre-push') prePush(readStdin(), argv.slice(1))
+  else if (command === 'reference-transaction') referenceTransaction(argv[1], readStdin())
   else if (command === 'hook') hookCommand(argv[1], argv[2], readStdin())
   else fail(`unknown command "${command}"; run "help" for the list`)
 }

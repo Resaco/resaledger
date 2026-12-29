@@ -22,4 +22,18 @@ if [ -z "$runtime" ]; then
   echo "resaledger: neither node nor bun was found, so this commit cannot be checked; install Node 20 or newer" >&2
   exit 1
 fi
-exec "$runtime" 'ledger/scripts/records.mjs' pre-commit
+guard='ledger/scripts/records.mjs'
+# The committed guard judges, so a change to it in the working tree counts only once it is committed.
+# Before ResaLedger's configuration is committed, there is none.
+committed=$(git cat-file -e HEAD:.resaledger.json 2>/dev/null && git rev-parse -q --verify "HEAD:$guard" 2>/dev/null)
+if [ -n "$committed" ]; then
+  kept=$(git rev-parse --git-common-dir)/resaledger/guards/$committed.mjs
+  if [ "$(git hash-object --no-filters "$kept" 2>/dev/null)" != "$committed" ]; then
+    if ! { mkdir -p "${kept%/*}" && git cat-file blob "$committed" >"$kept.$$" && mv -f "$kept.$$" "$kept"; }; then
+      echo "resaledger: the committed guard could not be read, so this commit cannot be checked" >&2
+      exit 1
+    fi
+  fi
+  guard=$kept
+fi
+exec "$runtime" "$guard" pre-commit
