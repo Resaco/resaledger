@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ResaLedger 1.0.0-rc.4
+// ResaLedger 1.0.0-rc.5
 // The ResaLedger guard: one file with no dependencies, run by the git hooks, the agent
 // hooks and CI. Built from its source modules by scripts/bundle.mjs; do not edit it here.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -10,8 +10,8 @@ import { dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { isatty } from 'node:tty'
 import { fileURLToPath } from 'node:url'
 
-const VERSION = '1.0.0-rc.4'
-const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"4855bb30dbdd321de6fb6811f94e73dbc3099c2675ce8717775508f9316d13b7"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"27a766585aa1f1a381d10d5f5ff06e210d9acf9408e0809ca0642070331b7d16"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"1242540ecf85a533246b0a90426d529ccb8370c3d5757b2357f10e02879a3a22"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"ba6a53c8a8ec188900f2f6405972148fd016410342a646ae1af9e9bf1747815c"},"hooks/reference-transaction":{"1.0.0-rc.4":"db5fe2f2d47843282cf6a9c73cbcd52d79130c379de34d5946f1770841f17b70"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"8b6bff6d292220d536bd149004d8b3397ac6382f704ee2427dd0668bf2c1ec3f"}}
+const VERSION = '1.0.0-rc.5'
+const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00","1.0.0-rc.4":"9c3432927f282b014f8d3c44cb04dcd7dc2b6577e9b6ca273d01aa2efa5a5e27"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.5":"4855bb30dbdd321de6fb6811f94e73dbc3099c2675ce8717775508f9316d13b7"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.5":"27a766585aa1f1a381d10d5f5ff06e210d9acf9408e0809ca0642070331b7d16"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.5":"1242540ecf85a533246b0a90426d529ccb8370c3d5757b2357f10e02879a3a22"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.5":"ba6a53c8a8ec188900f2f6405972148fd016410342a646ae1af9e9bf1747815c"},"hooks/reference-transaction":{"1.0.0-rc.5":"db5fe2f2d47843282cf6a9c73cbcd52d79130c379de34d5946f1770841f17b70"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.5":"8b6bff6d292220d536bd149004d8b3397ac6382f704ee2427dd0668bf2c1ec3f"}}
 
 // --- util.mjs ---
 // Small helpers that every part of the guard uses.
@@ -9338,11 +9338,11 @@ function finishCommand(args = []) {
   }
 
   // Read again: the gates may have taken minutes, and the file may have changed meanwhile.
-  const text = reader.read(task.file)
+  const text = treeReader({ kind: 'worktree', root }).read(task.file)
   if (text === null) finishRefuse(`${task.file} is gone`)
   const now = parseTask(task.file, text)
-  if (now.status !== 'doing' || now.lane !== lane) finishRefuse(`${task.file} changed while the gates ran, so nothing was written. Look at it and run finish again`)
-  writeFileSync(join(root, task.file), finishText(text, lines))
+  if (now.status !== 'doing' || now.lane !== lane || currentLane(root) !== lane) finishRefuse(`${task.file} changed while the gates ran, so nothing was written. Look at it and run finish again`)
+  writeWhole(join(root, task.file), finishText(text, lines))
 
   console.log(`✔ ${id} is done, with its evidence in ${task.file}`)
   for (const line of lines) console.log(`  ${line}`)
