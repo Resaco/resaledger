@@ -118,6 +118,9 @@ export function parseTask(path, text) {
   return task
 }
 
+// More takeovers than any task sees: a higher number was written by hand, to outrank every later one.
+const TASK_TAKEOVERS = 999
+
 /**
  * The takeover a task records, { from, number }: the words of "Taken over from", the lanes among
  * them, and how many times the task has been taken over. number is 0 for a task never taken over,
@@ -125,7 +128,7 @@ export function parseTask(path, text) {
  */
 export function takeoverOf(task) {
   if (!task.takenOverFrom) return { from: [], number: 0 }
-  const [, lanes, number] = /^(.*?)(?:, takeover (\d{1,6}))?$/s.exec(task.takenOverFrom)
+  const [, lanes, number] = /^(.*?)(?:, takeover (\d+))?$/s.exec(task.takenOverFrom)
   return { from: lanes.split(/[\s,;`]+/).filter((word) => word !== ''), number: Math.max(1, Number(number ?? 1)) }
 }
 
@@ -209,6 +212,8 @@ export function validateTask(task, context) {
   } else if (task.status === 'dropped' && task.reason === null) {
     report(statusLine, 'a dropped task needs "- Reason: <why>", such as "split into S7.1–S7.5", "superseded by S9" or "not needed"')
   }
+
+  if (takeoverOf(task).number > TASK_TAKEOVERS) report(taskField(task, 'Taken over from')?.line ?? headingLine, `the number of a takeover is at most ${TASK_TAKEOVERS}. "claim --take" writes the next one; never write it by hand`)
 
   // Evidence.
   const evidenceText = task.evidence ? [task.evidence.value, ...task.evidence.items].filter((part) => !isEmptyValue(part)).join('\n') : ''

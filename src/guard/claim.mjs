@@ -181,6 +181,14 @@ function claimCommit(cwd, file, id) {
   }
 }
 
+/** Whether a commit has a symbolic link at a path or at one of its folders: what is written there lands elsewhere. */
+function claimThroughLink(root, commit, path) {
+  const parts = path.split('/')
+  const prefixes = parts.map((_, index) => parts.slice(0, index + 1).join('/'))
+  const listed = claimGit(root, ['ls-tree', commit, '--', ...prefixes])
+  return listed.status !== 0 || listed.stdout.split('\n').some((line) => line.startsWith('120000 '))
+}
+
 /**
  * claim <id> [--take [--anyway]] [--branch <name>] [--worktree <path>] [--push]: takes a task for a
  * lane. --anyway, for a person, takes it from a lane at work or without that lane's commits.
@@ -294,6 +302,7 @@ export function claimCommand(args) {
       ])
     }
     start = missing[0].tip.commit
+    if (claimThroughLink(root, start, task.file)) claimRefuse(`lane "${missing[0].holder.lane}" has a symbolic link in the path of ${task.file}, so the claim could be written outside the repository. Nothing was changed`)
     for (const { holder, tip, count } of missing.slice(1)) notes.push(`the new lane does not have ${plural(count, 'commit')} of lane "${holder.lane}": merge ${tip.name} for them`)
   }
   if (mode !== 'here' && (mode === 'worktree' || start !== null)) {

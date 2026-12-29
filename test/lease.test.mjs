@@ -1,7 +1,7 @@
 // Lanes that stop (spec 6.5): the signs of life of a lane, who may take its task and when, what a
 // takeover brings along, and which lane holds a task that has been taken over more than once.
 import assert from 'node:assert/strict'
-import { chmodSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { beatLane, laneAtWork, laneLife, leaseFolder, leaseSpan, lifeText } from '../src/guard/lease.mjs'
@@ -147,8 +147,25 @@ describe('taking a task over', () => {
     const denied = call(`cd . && node ${HERE} claim S1 --take --anyway --branch b`)
     assert.equal(denied.status, 2, denied.out)
     assert.match(denied.out, /only a person decides that/)
+    assert.equal(call('npx resaledger@1.0.0 claim S1 --take --anyway').status, 2)
     ok(call(`node ${HERE} claim S1 --take --branch b`))
     ok(claim(r, '--take', '--anyway', '--branch', 'b'))
+  })
+
+  test('does not write through a symbolic link that the old lane put in the way', () => {
+    const r = project()
+    const lane = holder(r, 'a')
+    const outside = join(r.root, '..', `outside-${process.pid}.md`)
+    rmSync(join(lane.root, 'ledger/tasks/S1.md'))
+    symlinkSync(outside, join(lane.root, 'ledger/tasks/S1.md'))
+    ok(lane.git('add', '-A'))
+    ok(lane.git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'chore: a link'))
+    stop(lane)
+    rmSync(join(lane.root, 'ledger/tasks/S1.md'))
+    lane.write('ledger/tasks/S1.md', '# S1 Bake\n\n- Status: doing\n- Lane: a\n\n## Plan\n\nBake.\n')
+    refused(claim(r, '--take', '--branch', 'b'), /a symbolic link in the path of ledger\/tasks\/S1\.md/)
+    assert.ok(!existsSync(outside))
+    assert.notEqual(r.git('rev-parse', '--verify', '-q', 'refs/heads/b').status, 0)
   })
 
   test('a shorter lease counts once it is committed', () => {
@@ -209,6 +226,11 @@ describe('who holds a task that was taken over', () => {
     assert.deepEqual(takeoverOf(copy('a')), { from: [], number: 0 })
     assert.deepEqual(takeoverOf(copy('b', 'a at abc1234')), { from: ['a', 'at', 'abc1234'], number: 1 })
     assert.deepEqual(takeoverOf(copy('b', 'a at abc1234, takeover 12')), { from: ['a', 'at', 'abc1234'], number: 12 })
+    // No number falls back to 1, and one written by hand to outrank every later takeover is a record problem.
+    assert.equal(takeoverOf(copy('b', 'a, takeover 1000000')).number, 1000000)
+    const r = project()
+    r.write('ledger/tasks/S1.md', '# S1 Bake\n\n- Status: doing\n- Lane: b\n- Taken over from: a, takeover 1000\n\n## Plan\n\nBake.\n')
+    refused(r.node(HERE, 'check'), /the number of a takeover is at most 999/)
   })
 
   test('the higher number, then the name, with exactly one winner between two takeovers', () => {

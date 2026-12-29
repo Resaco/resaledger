@@ -942,7 +942,7 @@ function agentsShellRefusal(text, context, folder = context.cwd) {
     if (program === 'export' && command.args.some((word) => /^GIT_CONFIG_/.test(word) && /hookspath/i.test(word))) {
       return 'this command changes core.hooksPath through the environment, which turns the git hooks off. The hooks stay on; fix what they report instead'
     }
-    if (command.args.includes('--anyway') && command.args.includes('claim') && command.args.some((word) => /(^|[/\\])(records\.mjs|resaledger(\.mjs)?)$/.test(word))) {
+    if (command.args.includes('--anyway') && command.args.includes('claim') && command.args.some((word) => /(^|[/\\])(records\.mjs|resaledger(\.mjs)?(@[^/\\]*)?)$/.test(word))) {
       return `claim --take --anyway takes a task from a lane that is at work, and only a person decides that. Tell the user what you found, and that they can run it: "${agentsRenderCommand(command)}"`
     }
     if (program === 'git') {
