@@ -3,7 +3,12 @@
 # Checks the new commits of a branch before the branch moves to them, whatever moves it. Never bypass it; fix the cause instead.
 # git runs this for every change of a reference; only a branch of this clone about to move matters.
 [ "$1" = prepared ] || exit 0
-moves=$(cat)
+# One line for each reference. git also calls this for a single branch at a time, many times in a
+# row, so a single line is read without starting a process.
+IFS= read -r moves
+if IFS= read -r line; then
+  moves=$(printf '%s\n' "$moves" "$line"; cat)
+fi
 # A deletion is not judged. git also reports one for each branch it packs, on its own after a
 # commit, so Node must not start for those.
 judged=
@@ -40,9 +45,11 @@ guard='ledger/scripts/records.mjs'
 # The guard committed on the branch as it is before the move judges, so no commit brings its own judge.
 # A new branch has none yet, so HEAD's does. Before ResaLedger's configuration is committed, there is none.
 branch=$(printf '%s\n' "$moves" | sed -n 's|^[^ ]* [^ ]* \(refs/heads/.*\)$|\1|p' | head -n 1)
+# The commit is named by its id: Git for Windows takes refs/heads/<name>:<path> for a list of paths.
 committed=
-for at in "$branch" HEAD; do
-  if [ -z "$committed" ] && git cat-file -e "$at:.resaledger.json" 2>/dev/null; then
+for name in "$branch" HEAD; do
+  at=$(git rev-parse -q --verify "$name" 2>/dev/null)
+  if [ -z "$committed" ] && [ -n "$at" ] && git cat-file -e "$at:.resaledger.json" 2>/dev/null; then
     committed=$(git rev-parse -q --verify "$at:$guard" 2>/dev/null)
   fi
 done
