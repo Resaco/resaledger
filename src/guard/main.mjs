@@ -12,6 +12,7 @@ import { newCommand, taskCommand } from './create.mjs'
 import { gatesCommand, verifyCommand } from './gates.mjs'
 import { handoffCommand } from './handoff.mjs'
 import { landCommand } from './land.mjs'
+import { referenceTransaction } from './moves.mjs'
 import { activateHooks, commitMsg, hooksActive, preCommit, prePush } from './githooks.mjs'
 import { checkRange } from './range.mjs'
 import { fail, repositoryRoot } from './util.mjs'
@@ -216,6 +217,7 @@ export function main(argv) {
     if (!argv[1]) fail('commit-msg needs the message file, as git passes it: commit-msg <file>')
     commitMsg(argv[1])
   } else if (command === 'pre-push') prePush(readStdin(), argv.slice(1))
+  else if (command === 'reference-transaction') referenceTransaction(argv[1], readStdin())
   else if (command === 'hook') hookCommand(argv[1], argv[2], readStdin())
   else fail(`unknown command "${command}"; run "help" for the list`)
 }

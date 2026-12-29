@@ -32,7 +32,8 @@ ledger/                                  the workspace ("dir"; default "ledger")
   plan/                                  plans that tasks link to (optional)
   evidence/                              files that evidence links to (a convention)
   scripts/records.mjs                    the guard: one file, no dependencies
-.githooks/                               pre-commit, pre-merge-commit, commit-msg, pre-push
+.githooks/                               pre-commit, pre-merge-commit, commit-msg, pre-push,
+                                         reference-transaction
 .gitattributes                           a line that keeps the hooks LF: .githooks/* text eol=lf
 AGENTS.md                                a managed block with the protocol
 .github/workflows/resaledger.yml         the CI check (installed in the team preset, offered in solo)
@@ -463,9 +464,8 @@ Code needs a task to commit and changes the fingerprint. Everything else does no
 | `.resaledger.json` and `.githooks/` | always |
 | `<dir>/scripts/` | everything |
 | A `codePaths` folder | everything except images (`.avif .gif .jpg .jpeg .png .svg .webp`) |
-| `<dir>/tasks/`, `decisions/`, `log/`, `plan/` | nothing |
 | A stamp that 1.0.0-rc.4 or older wrote, `<dir>/verified/<16 hex digits>.json` | no |
-| Anywhere else in the workspace | files with a code extension: `.js .mjs .cjs .ts .tsx .jsx .json .yml .yaml .sh .py .rb .go .rs .toml`, in any case |
+| Anywhere else in the workspace, `tasks/`, `decisions/`, `log/` and `plan/` too | files with a code extension: `.js .mjs .cjs .ts .tsx .jsx .json .yml .yaml .sh .py .rb .go .rs .toml`, in any case |
 
 Examples, with `"codePaths": ["fixtures"]`:
 
@@ -480,7 +480,8 @@ yes  ledger/fixtures/orders.csv
 no   ledger/fixtures/oven.png
 yes  ledger/evidence/run.json
 no   ledger/evidence/run.txt
-no   ledger/plan/data.json
+yes  ledger/plan/data.json
+no   ledger/plan/S-server.md
 no   ledger/tasks/S4-store-documents.md
 no   ledger/verified/3f2a9c1e5b7d4a60.json
 no   ledger/README.md

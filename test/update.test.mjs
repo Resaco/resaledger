@@ -37,7 +37,7 @@ function printedCommit(out) {
 
 /** A copy of the package with another version, its guard built, and optionally changes to its files. */
 function packageCopy(version, change = () => {}) {
-  const copy = join(temporary('resaledger-package-'), 'package')
+  const copy = join(temporary('resaledger-package-'), 'node_modules', 'resaledger')
   for (const part of ['bin', 'src', 'templates', 'scripts']) cpSync(join(PACKAGE, part), join(copy, part), { recursive: true })
   const manifest = JSON.parse(readFileSync(join(PACKAGE, 'package.json'), 'utf8'))
   writeFileSync(join(copy, 'package.json'), `${JSON.stringify({ ...manifest, version }, null, 2)}\n`)
@@ -57,7 +57,7 @@ describe('a clean update', () => {
 
   test('finds every managed file unchanged and writes nothing', () => {
     assert.equal(result.status, 0, result.out)
-    assert.match(result.out, /Unchanged \(7\):\n {2}ledger\/scripts\/records\.mjs\n {2}\.githooks\/pre-commit\n {2}\.githooks\/pre-merge-commit\n {2}\.githooks\/commit-msg\n {2}\.githooks\/pre-push\n {2}\.gitattributes\n {2}AGENTS\.md \(managed block\)\n/)
+    assert.match(result.out, /Unchanged \(8\):\n {2}ledger\/scripts\/records\.mjs\n {2}\.githooks\/pre-commit\n {2}\.githooks\/pre-merge-commit\n {2}\.githooks\/commit-msg\n {2}\.githooks\/pre-push\n {2}\.githooks\/reference-transaction\n {2}\.gitattributes\n {2}AGENTS\.md \(managed block\)\n/)
     assert.match(result.out, /Nothing to change\./)
     assert.equal(r.git('status', '--porcelain').out, '')
   })
@@ -120,7 +120,7 @@ describe('an update from a released version', () => {
   test('the release script records the older version', () => {
     assert.equal(released.status, 0, released.out)
     const table = JSON.parse(readFileSync(join(old, 'templates', 'released.json'), 'utf8'))
-    assert.deepEqual(Object.keys(table).sort(), ['agents-block', 'guard', 'hooks/commit-msg', 'hooks/pre-commit', 'hooks/pre-merge-commit', 'hooks/pre-push', 'workflow'])
+    assert.deepEqual(Object.keys(table).sort(), ['agents-block', 'guard', 'hooks/commit-msg', 'hooks/pre-commit', 'hooks/pre-merge-commit', 'hooks/pre-push', 'hooks/reference-transaction', 'workflow'])
     for (const versions of Object.values(table)) assert.deepEqual(Object.keys(versions), ['0.9.0'])
     const check = run(old, process.execPath, [join(old, 'scripts', 'release-hashes.mjs'), '--check'])
     assert.equal(check.status, 0, check.out)
@@ -129,7 +129,7 @@ describe('an update from a released version', () => {
   test('replaces the files that are the older release and keeps the rest', () => {
     assert.equal(result.status, 0, result.out)
     assert.match(result.out, /Replaced \(3\):\n {2}ledger\/scripts\/records\.mjs \(was 0\.9\.0\)\n {2}\.githooks\/pre-commit \(was 0\.9\.0\)\n {2}AGENTS\.md \(managed block\) \(was 0\.9\.0\)\n/)
-    assert.match(result.out, /Unchanged \(4\):\n {2}\.githooks\/pre-merge-commit\n {2}\.githooks\/commit-msg\n {2}\.githooks\/pre-push\n {2}\.gitattributes\n/)
+    assert.match(result.out, /Unchanged \(5\):\n {2}\.githooks\/pre-merge-commit\n {2}\.githooks\/commit-msg\n {2}\.githooks\/pre-push\n {2}\.githooks\/reference-transaction\n {2}\.gitattributes\n/)
     assert.equal(r.read(GUARD), readFileSync(join(current, 'dist', 'records.mjs'), 'utf8'))
     assert.ok(executable(r, GUARD))
     assert.doesNotMatch(r.read('.githooks/pre-commit'), /an older wording/)
@@ -159,7 +159,7 @@ describe('an update from a released version', () => {
     assert.equal(committed.status, 0, committed.out)
     const again = r.node(join(current, 'bin', 'resaledger.mjs'), 'update')
     assert.equal(again.status, 0, again.out)
-    assert.match(again.out, /Unchanged \(7\)/)
+    assert.match(again.out, /Unchanged \(8\)/)
     assert.match(again.out, /Nothing to change\./)
   })
 })

@@ -237,14 +237,15 @@ describe('isCode', () => {
     ['work/top.toml', true],
     ['work/evidence/report.csv', false],
     ['work/evidence/screen.svg', false],
-    // ... except a stamp, and anything under the record folders.
+    // ... a record folder too, except a stamp.
     ['work/verified/0123456789abcdef.json', false],
     ['work/verified/notes.json', true],
     ['work/verified/nested/0123456789abcdef.json', true],
-    ['work/tasks/S1-data.json', false],
-    ['work/decisions/schema.yml', false],
-    ['work/log/run.sh', false],
-    ['work/plan/model.ts', false]
+    ['work/tasks/S1-data.json', true],
+    ['work/decisions/schema.yml', true],
+    ['work/log/run.sh', true],
+    ['work/plan/model.ts', true],
+    ['work/plan/sketch.png', false]
   ]
   for (const [path, expected] of table) {
     test(`${path} is ${expected ? '' : 'not '}code`, () => assert.equal(isCode(path, config), expected))

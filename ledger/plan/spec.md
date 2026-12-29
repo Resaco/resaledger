@@ -106,7 +106,8 @@ ledger/                                  the workspace ("dir"; default "ledger")
   plan/                                  plans that tasks link to (optional)
   evidence/                              files that evidence links to (convention)
   scripts/records.mjs                    the guard: one file, no dependencies
-.githooks/                               pre-commit, pre-merge-commit, commit-msg, pre-push
+.githooks/                               pre-commit, pre-merge-commit, commit-msg, pre-push,
+                                         reference-transaction
 .gitattributes                           one line that keeps the hooks LF on Windows
 AGENTS.md                                a managed block with the protocol
 .github/workflows/resaledger.yml         the CI check (team preset; offered in solo)
@@ -315,7 +316,7 @@ Task: S4
 
 ### 5.10 What counts as code
 
-Code is every tracked file outside the workspace that is not Markdown, plus `.resaledger.json` and the git hooks (`.githooks/`). Inside the workspace, code is everything under `scripts/`; everything under a `codePaths` folder except images; and every other file with a code extension (`.js .mjs .cjs .ts .tsx .jsx .json .yml .yaml .sh .py .rb .go .rs .toml`, in any case), except a stamp of rc.4 or older (`verified/<16 hex digits>.json`) and anything under `tasks/`, `decisions/`, `log/` and `plan/`. Everything else in the workspace is a record, and Markdown elsewhere is documentation. A commit that changes only records or Markdown needs no task, and neither makes a gate run again, unless the gate declares the Markdown it reads. Evidence is best kept as `.txt`, `.log` or Markdown: an evidence file with a code extension counts as code, so it needs a task and makes the gates run again.
+Code is every tracked file outside the workspace that is not Markdown, plus `.resaledger.json` and the git hooks (`.githooks/`). Inside the workspace, code is everything under `scripts/`; everything under a `codePaths` folder except images; and every other file with a code extension (`.js .mjs .cjs .ts .tsx .jsx .json .yml .yaml .sh .py .rb .go .rs .toml`, in any case), except a stamp of rc.4 or older (`verified/<16 hex digits>.json`). `tasks/`, `decisions/`, `log/` and `plan/` are no exception: a script there runs like any other. Everything else in the workspace is a record, and Markdown elsewhere is documentation. A commit that changes only records or Markdown needs no task, and neither makes a gate run again, unless the gate declares the Markdown it reads. Evidence is best kept as `.txt`, `.log` or Markdown: an evidence file with a code extension counts as code, so it needs a task and makes the gates run again.
 
 ## 6. Lanes
 
@@ -397,7 +398,7 @@ The starting hypothesis gave each lane its own status file. Measured against the
 | CI workflow | offered | installed |
 | How lanes merge | ordinary merges, locally or by pull request | pull requests |
 
-A fast-forward merge makes no commit, so no commit hook sees it; pre-push and the agent hooks refuse it when it reaches the remote base.
+A fast-forward merge makes no commit, so no commit hook sees it; `reference-transaction`, pre-push and the agent hooks refuse it.
 
 Switching is one line in the configuration, and the format does not change. A solo developer who starts parallel agents does not need to switch: lanes are branches in both presets.
 
@@ -424,7 +425,7 @@ The guard in the repository runs as `node ledger/scripts/records.mjs <command>`;
 | `ci [--base <ref> --head <ref> [--lane <branch>]]` | The CI check ([section 10](#10-ci)). |
 | `changes [--since <ref>] [--json]` | The tasks finished since a tag, as a draft for the changelog and the release notes. Read-only. |
 | `gates`, `config`, `version` | The gates, the effective configuration, the version. |
-| `pre-commit`, `pre-merge-commit`, `commit-msg <file>`, `pre-push`, `hook <agent> <event>` | Called by git and by agent hooks. |
+| `pre-commit`, `pre-merge-commit`, `commit-msg <file>`, `pre-push`, `reference-transaction <state>`, `hook <agent> <event>` | Called by git and by agent hooks. |
 
 The package adds `init`, `update` and `migrate` ([sections 13–15](#13-installation-and-distribution)) and passes every other command to the repository's own guard, so the committed version always decides.
 
@@ -436,20 +437,24 @@ The package adds `init`, `update` and `migrate` ([sections 13–15](#13-installa
 
 ## 9. What runs where
 
-| Check | pre-commit, pre-merge-commit | commit-msg | pre-push | handoff | CI, pull request | CI, push to base |
-| --- | --- | --- | --- | --- | --- | --- |
-| Records are valid | ✓ | | | ✓ | ✓ | ✓ |
-| No change to another lane's task, no held task deleted | ✓ with the local worktrees' claims | | | | ✓ | |
-| No commit or push on a protected branch; branch name | ✓ | | ✓ | | | |
-| A code commit names a task held by its lane | | ✓ | ✓ range | ✓ range | ✓ range | ✓ new commits |
-| Commit gates pass | ✓ on code commits | | | | ✓ | |
-| Verify gates passed on this exact code | | | | ✓ runs what is missing | ✓ on the merged result | ✓ on the base |
-| A finished task has evidence | ✓ | | | ✓ | ✓ | ✓ |
-| Ids are unique across the base and open branches | ✓ locally visible | | | | ✓ | |
-| Enforcement is not weakened | | | | | ✓ | |
-| Tree clean, handoff notes current, lane pushed (team) | | | | ✓ | | |
+| Check | pre-commit, pre-merge-commit | commit-msg | reference-transaction | pre-push | handoff | CI, pull request | CI, push to base |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Records are valid | ✓ | | ✓ | | ✓ | ✓ | ✓ |
+| No change to another lane's task, no held task deleted | ✓ with the local worktrees' claims | | | | | ✓ | |
+| No commit or push on a protected branch; branch name | ✓ | | ✓ | ✓ | | | |
+| A code commit names a task held by its lane | | ✓ | ✓ new commits | ✓ range | ✓ range | ✓ range | ✓ new commits |
+| Commit gates pass | ✓ on code commits | | | | | ✓ | |
+| Verify gates passed on this exact code | | | | | ✓ runs what is missing | ✓ on the merged result | ✓ on the base |
+| A finished task has evidence | ✓ | | ✓ | | ✓ | ✓ | ✓ |
+| Ids are unique across the base and open branches | ✓ locally visible | | | | | ✓ | |
+| Enforcement is not weakened | | | | | | ✓ | |
+| Tree clean, handoff notes current, lane pushed (team) | | | | | ✓ | | |
 
 One implementation serves every column. A hook calls the same functions as `ci`.
+
+**A branch that moves.** git runs `reference-transaction` whenever a branch is about to move, whatever moves it: a commit with `--no-verify`, an alias, `update-ref`, a fast-forward merge or a rebase. The guard judges the commits that are on no branch yet, local or fetched, as commit-msg and pre-push do, and the records of the new tip as pre-commit does. The rules are those of the branch before it moves, and for a new branch HEAD's. A protected branch moves only to commits that its own remote copy has, or back. Gates are not run here; `handoff`, `land` and CI see that they passed. Nothing is judged when no commit is new, and a deletion never is. Only `.githooks/` holds this hook, since not every hook manager can run it. `core.hooksPath` set to another folder still turns every hook off.
+
+**The committed guard.** The hooks in `.githooks/` run the guard as committed at HEAD, from a copy in the clone's common git folder that is compared with its object id each time. The working tree's runs only before the configuration is committed. `update` leaves the hashes of the release it installs in the clone, so that the older committed guard recognises the update it judges; CI does not read them.
 
 **Git LFS.** In a repository that uses Git LFS, where `filter=lfs` appears in a `.gitattributes` file of the index or of a pushed commit, or in the repository's own attributes (`.git/info/attributes`, `core.attributesFile`), `pre-push` also runs `git lfs pre-push` after its own checks pass, for the refs git gave it, with the same arguments and the same refs on its input, because the managed `pre-push` takes the place of the hook that Git LFS would write. A refused push uploads no LFS objects. When `git-lfs` is not installed, the push is refused with Git LFS's own advice. The hook files are the same in every repository; the guard decides ([decision](../decisions/2026-10-16-the-guard-runs-git-lfs-s-pre-push-and.md)).
 
@@ -529,7 +534,7 @@ Three layers, from what every agent has to what only some have.
 | GitHub Copilot, cloud agent and CLI | `.github/hooks/resaledger.json` | `sessionStart` | `preToolUse` | `agentStop` |
 
 - **Session start** turns on the git hooks in the clone and gives the agent the output of `work`.
-- **Before a tool** refuses `--no-verify`, a change to `core.hooksPath`, a forced push, a push to a protected branch, the project's `agent.deny` commands, and file edits on a protected branch. It also refuses the commands that throw work away (`git reset --hard`, `git clean -f`, `git checkout` of paths or with `-f`, `git restore` of the worktree, `git switch -f`) when they would hit a protected branch's checkout or a worktree other than the one the session started in, reached by `cd` or `git -C`; on the session's own lane they stay allowed. A `git checkout` or `git switch` earlier in the same command counts, so `git checkout main; git reset --hard HEAD~1` on a lane is refused. With `agent.pushNeedsHandoff`, it also refuses a `git push` while `handoff` fails in the worktree the push runs in, leaving out the check that the lane is pushed, which the push itself does; the message is handoff's own. The check runs before the command, so a push that follows a commit, a switch or another change of the checkout in the same command is refused with the advice to push in a command of its own; a dry run is not judged. Cursor's `preToolUse` sees its edit tools, and its shell check catches the redirections it can see.
+- **Before a tool** refuses `--no-verify`, a change to `core.hooksPath` or a `resaledger.*` git setting, a forced push, a push to a protected branch, the project's `agent.deny` commands, and file edits on a protected branch. It also refuses the commands that throw work away (`git reset --hard`, `git clean -f`, `git checkout` of paths or with `-f`, `git restore` of the worktree, `git switch -f`) when they would hit a protected branch's checkout or a worktree other than the one the session started in, reached by `cd` or `git -C`; on the session's own lane they stay allowed. A `git checkout` or `git switch` earlier in the same command counts, so `git checkout main; git reset --hard HEAD~1` on a lane is refused. With `agent.pushNeedsHandoff`, it also refuses a `git push` while `handoff` fails in the worktree the push runs in, leaving out the check that the lane is pushed, which the push itself does; the message is handoff's own. The check runs before the command, so a push that follows a commit, a switch or another change of the checkout in the same command is refused with the advice to push in a command of its own; a dry run is not judged. Cursor's `preToolUse` sees its edit tools, and its shell check catches the redirections it can see.
 - **End of turn** reminds once per session, and only if the session changed the repository and `handoff` fails: finish the work, or tell the user exactly what is left.
 
 Rules taken from how the five agents behave today. Hooks stay fast, because the Copilot hook lets a tool run when it times out and a Cursor hook lets it run when it crashes unless `failClosed` is set. The command line in each configuration never changes between versions, because Codex asks the user to trust each hook entry again when its command changes; new behaviour arrives in the script. The guard finds the repository root itself, because Codex runs hooks in the session's directory. A reminder fires at most once even when two configurations call it, because the Copilot CLI also reads `.claude/settings.json`, and Gemini's `AfterAgent` runs after every turn. Input an adapter does not recognise is allowed, never blocked; git hooks and CI still hold.
@@ -554,7 +559,7 @@ An agent without plugins takes the folder `plugins/resaledger/skills/resaledger/
 
 | Layer | Stops | Does not stop |
 | --- | --- | --- |
-| Git hooks | forgetting, habit, an agent that does not know the rules | `--no-verify`, a changed hooks path, a clone where they are off |
+| Git hooks | forgetting, habit, `--no-verify`, an agent that does not know the rules | a changed hooks path, an edited hook, a clone where they are off, a hook manager that lacks `reference-transaction` |
 | Agent hooks | an agent reaching for `--no-verify`, a forced push or a push to the base | agents without hooks; a determined workaround |
 | `handoff` | bypassed commits that are not pushed yet | anything already pushed |
 | CI with the base's rules | everything above, for everything that reaches a pull request | an administrator; a workflow file changed in the same pull request, unless CODEOWNERS protects it |

@@ -78,8 +78,8 @@ describe('a solo setup off a terminal', () => {
   })
 
   test('writes the git hooks and turns them on', () => {
-    for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push']) {
-      assert.match(r.read(`.githooks/${name}`), new RegExp(`'ledger/scripts/records\\.mjs' ${name}`))
+    for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push', 'reference-transaction']) {
+      assert.match(r.read(`.githooks/${name}`), new RegExp(`"\\$runtime" "\\$guard" ${name}`))
       if (process.platform !== 'win32') assert.ok(statSync(join(r.root, '.githooks', name)).mode & 0o100)
     }
     assert.equal(r.git('config', '--get', 'core.hooksPath').out.trim(), '.githooks')
@@ -95,12 +95,12 @@ describe('a solo setup off a terminal', () => {
   })
 
   test('prints what it did and the next steps', () => {
-    assert.match(result.out, /Created \(9\):\n {2}\.gitattributes\n {2}\.githooks\/commit-msg\n {2}\.githooks\/pre-commit\n {2}\.githooks\/pre-merge-commit\n {2}\.githooks\/pre-push\n {2}\.resaledger\.json\n {2}AGENTS\.md\n {2}ledger\/README\.md\n {2}ledger\/scripts\/records\.mjs\n/)
+    assert.match(result.out, /Created \(10\):\n {2}\.gitattributes\n {2}\.githooks\/commit-msg\n {2}\.githooks\/pre-commit\n {2}\.githooks\/pre-merge-commit\n {2}\.githooks\/pre-push\n {2}\.githooks\/reference-transaction\n {2}\.resaledger\.json\n {2}AGENTS\.md\n {2}ledger\/README\.md\n {2}ledger\/scripts\/records\.mjs\n/)
     assert.match(result.out, /Write the project's own text in ledger\/README\.md .*\(Goal, Environments, Manual checks\)/)
     assert.match(result.out, /3\. Start working: node ledger\/scripts\/records\.mjs work/)
     assert.equal(
       printedCommit(result.out),
-      'git add .gitattributes .resaledger.json AGENTS.md ledger/README.md ledger/scripts/records.mjs && git add --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-merge-commit .githooks/pre-push && git commit -m "chore: set up ResaLedger" -m "Task: maintenance"'
+      'git add .gitattributes .resaledger.json AGENTS.md ledger/README.md ledger/scripts/records.mjs && git add --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-merge-commit .githooks/pre-push .githooks/reference-transaction && git commit -m "chore: set up ResaLedger" -m "Task: maintenance"'
     )
   })
 
@@ -123,7 +123,7 @@ describe('a solo setup off a terminal', () => {
     assert.equal(r.git('status', '--porcelain').out, '?? notes.txt\n')
     assert.match(r.git('log', '-1', '--format=%B').out, /^chore: set up ResaLedger\n\nTask: maintenance\n/)
     // The hooks are committed as executable on every platform, Windows included.
-    for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push']) assert.match(r.git('ls-files', '-s', `.githooks/${name}`).out, /^100755 /)
+    for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push', 'reference-transaction']) assert.match(r.git('ls-files', '-s', `.githooks/${name}`).out, /^100755 /)
   })
 
   test('.gitattributes keeps the hooks LF in a clone that converts line ends, as Git for Windows does', () => {
@@ -133,7 +133,7 @@ describe('a solo setup off a terminal', () => {
     assert.equal(cloned.status, 0, cloned.out)
     // The conversion is on: an ordinary text file comes out with CRLF.
     assert.match(readFileSync(join(clone, 'AGENTS.md'), 'utf8'), /\r\n/)
-    for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push']) {
+    for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push', 'reference-transaction']) {
       assert.doesNotMatch(readFileSync(join(clone, '.githooks', name), 'utf8'), /\r/, name)
     }
   })
@@ -162,7 +162,7 @@ describe('the team preset and --dir', () => {
     assert.equal(result.status, 0, result.out)
     assert.deepEqual(JSON.parse(r.read('.resaledger.json')), { version: 2, preset: 'solo', dir: 'records', gates: { commit: [], verify: [] } })
     assert.deepEqual(readdirSync(join(r.root, 'records')).sort(), ['README.md', 'scripts'])
-    assert.match(r.read('.githooks/pre-commit'), /'records\/scripts\/records\.mjs' pre-commit/)
+    assert.match(r.read('.githooks/pre-commit'), /^guard='records\/scripts\/records\.mjs'$/m)
     assert.match(r.read('AGENTS.md'), /node records\/scripts\/records\.mjs work/)
     assert.match(result.out, /Start working: node records\/scripts\/records\.mjs work/)
   })
@@ -506,7 +506,7 @@ describe('a workspace folder that would break out of the hooks', () => {
     const { guardCall, renderHook } = await import('../src/cli/hooks.mjs')
     assert.throws(() => renderHook('pre-commit', HOSTILE[0]), /is not '\/'-separated names/)
     assert.throws(() => guardCall('pre-commit', HOSTILE[0]), /is not '\/'-separated names/)
-    assert.match(renderHook('pre-commit', 'docs/ledger'), /^exec "\$runtime" 'docs\/ledger\/scripts\/records\.mjs' pre-commit$/m)
+    assert.match(renderHook('pre-commit', 'docs/ledger'), /^guard='docs\/ledger\/scripts\/records\.mjs'$/m)
   })
 
   test('a committed configuration with such a dir is refused by check and by the pre-commit hook', () => {
@@ -534,7 +534,7 @@ describe('a workspace folder that would break out of the hooks', () => {
     const result = init(r, '--dir', 'docs/ledger', '--yes')
     assert.equal(result.status, 0, result.out)
     assert.deepEqual(JSON.parse(r.read('.resaledger.json')).dir, 'docs/ledger')
-    assert.match(r.read('.githooks/pre-commit'), /'docs\/ledger\/scripts\/records\.mjs' pre-commit/)
+    assert.match(r.read('.githooks/pre-commit'), /^guard='docs\/ledger\/scripts\/records\.mjs'$/m)
     const committed = r.run('sh', ['-c', printedCommit(result.out)])
     assert.equal(committed.status, 0, committed.out)
     assert.equal(r.git('status', '--porcelain').out, '')
@@ -610,7 +610,7 @@ describe('the setup commit in the team preset', () => {
     assert.equal(r.git('symbolic-ref', '--short', 'HEAD').out.trim(), SETUP_BRANCH)
     assert.equal(r.git('status', '--porcelain').out, '')
     assert.match(r.git('log', '-1', '--format=%B').out, /^chore: set up ResaLedger\n\nTask: maintenance\n/)
-    for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push']) assert.match(r.git('ls-files', '-s', `.githooks/${name}`).out, /^100755 /)
+    for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push', 'reference-transaction']) assert.match(r.git('ls-files', '-s', `.githooks/${name}`).out, /^100755 /)
     const pushed = r.run('sh', ['-c', push])
     assert.equal(pushed.status, 0, pushed.out)
     assert.equal(r.git('rev-parse', `origin/${SETUP_BRANCH}`).out, r.git('rev-parse', 'HEAD').out)
@@ -662,7 +662,7 @@ describe("Git LFS's own hooks in .githooks/", () => {
     const r = project(lfsFiles())
     const result = init(r)
     assert.equal(result.status, 0, result.out)
-    assert.match(r.read('.githooks/pre-push'), /records\.mjs' pre-push/)
+    assert.match(r.read('.githooks/pre-push'), /# resaledger: pre-push hook/)
     for (const name of LFS_HOOKS.slice(1)) assert.equal(r.read(`.githooks/${name}`), lfsHook(name))
     assert.match(result.out, /Changed \(\d+\):[\s\S]*\n {2}\.githooks\/pre-push\n/)
     assert.match(result.out, /\.githooks\/pre-push was Git LFS's own hook; ResaLedger's pre-push replaces it, and the guard runs "git lfs pre-push" after its own checks/)
@@ -676,7 +676,7 @@ describe("Git LFS's own hooks in .githooks/", () => {
     for (const [path, text] of Object.entries(lfsFiles())) r.write(path, text)
     const result = init(r)
     assert.equal(result.status, 0, result.out)
-    assert.match(r.read('.githooks/pre-push'), /records\.mjs' pre-push/)
+    assert.match(r.read('.githooks/pre-push'), /# resaledger: pre-push hook/)
     assert.match(result.out, /\.githooks\/pre-push was Git LFS's own hook/)
     assert.doesNotMatch(printedCommit(result.out), /post-/)
     const committed = r.run('sh', ['-c', printedCommit(result.out)])
@@ -731,7 +731,7 @@ describe("Git LFS's own hooks in .githooks/", () => {
     const r = project()
     r.write('.gitignore', '.githooks/\n')
     r.write('.githooks/pre-push', lfsHook('pre-push'))
-    for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg']) r.write(`.githooks/${name}`, renderHook(name, 'ledger'))
+    for (const name of ['pre-commit', 'pre-merge-commit', 'commit-msg', 'reference-transaction']) r.write(`.githooks/${name}`, renderHook(name, 'ledger'))
     assert.equal(r.git('add', '-f', '.githooks').status, 0)
     assert.equal(r.commit('chore: hooks').status, 0)
     const result = init(r)

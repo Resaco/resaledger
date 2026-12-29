@@ -7,7 +7,7 @@ import { AGENT_CONFIGS, mergeAgentConfig } from './agentfiles.mjs'
 import { CONFIG_FILE, loadConfig, SMALL_LIMIT } from './config.mjs'
 import { configChanges, ENFORCEMENT_ATTRIBUTES, fileChanges } from './enforcement.mjs'
 import { allGates, matchesInputs } from './inputs.mjs'
-import { releasedTable } from './managed.mjs'
+import { cloneReleasedTable } from './managed.mjs'
 import { plural } from './util.mjs'
 import { isCode, treeReader } from './workspace.mjs'
 
@@ -125,7 +125,7 @@ function smallForkedWhere(root, config, { from, to }, test) {
  * config is the rules' configuration; from the commit before the change; to a commit, or null
  * for the index; paths the paths to judge, and parents the parents of a merge.
  */
-export function smallSize(root, config, { from, to, paths, parents = [from], released = releasedTable() }) {
+export function smallSize(root, config, { from, to, paths, parents = [from], released = cloneReleasedTable(root) }) {
   // A commit with no parent is measured against the empty tree.
   const start = from ?? smallGit(root, ['hash-object', '-t', 'tree', '--stdin'], '').trim()
   const before = treeReader({ kind: 'commit', rev: start, root })

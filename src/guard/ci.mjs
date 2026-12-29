@@ -387,7 +387,7 @@ function ciPullRequest(root, options) {
     checks[0].problems.push(...more)
     checks[0].ok = checks[0].problems.length === 0
   }
-  checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, { skipGitHubMerges: false, released: options.released, note: null }))
+  checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, { skipGitHubMerges: false, released: options.released ?? releasedTable(), note: null }))
 
   // A release pull request: the head is the base branch itself (develop → main). Every task change in it came
   // through a lane's own pull request into the base and was judged there, so the lanes that hold those tasks
@@ -472,7 +472,7 @@ function ciPush(root, options) {
   if (skipped) return { from: null, rules, checks: [], moved: [], gates: null, enforcement: null, skipped }
   const checks = [ciRecordsCheck(root, after, ciTreeConfig(root, after, config))]
   const note = newBranch ? 'a new branch: its commits are checked in their pull request' : null
-  checks.push(ciCommitsCheck(root, from, after, config, null, { skipGitHubMerges: true, released: options.released, note }))
+  checks.push(ciCommitsCheck(root, from, after, config, null, { skipGitHubMerges: true, released: options.released ?? releasedTable(), note }))
   const tasksAt = (commit) => taskRecordsById(treeReader({ kind: 'commit', rev: commit, root }), ciTreeConfig(root, commit, config).dir)
   const moved = from === null ? [] : ciMovedTasks(tasksAt(from), tasksAt(after))
   checks.push({ name: 'moved', ok: true, problems: [], counts: { moved: moved.length }, note: null })

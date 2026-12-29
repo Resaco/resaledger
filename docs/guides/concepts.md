@@ -89,9 +89,11 @@ Switching is one line in `.resaledger.json`, and the records do not change. A pe
 Four layers enforce the ledger, from the one every agent reads to the one nobody can skip.
 
 1. **`AGENTS.md`** holds a block that teaches the protocol: run `work`, claim a task, commit each step with its `Task:` line, never use `--no-verify`, run `verify`, update the task, run `handoff`. Every agent reads it at the start of a session. It stops nothing by itself.
-2. **Agent hooks** run inside agents that have them: Claude Code, Codex, Cursor, Gemini CLI and GitHub Copilot. Before a tool runs, they refuse `--no-verify`, a change to `core.hooksPath`, a forced push, a push to a protected branch, an edit on a protected branch, and commands that throw work away in another lane's worktree. [Agents](agents.md) has the details.
-3. **Git hooks** run for every person and every agent. They refuse a commit with no task, invalid records, a change to another lane's task, a commit on a protected branch and, before a push, unrecorded commits.
+2. **Agent hooks** run inside agents that have them: Claude Code, Codex, Cursor, Gemini CLI and GitHub Copilot. Before a tool runs, they refuse `--no-verify`, a change to `core.hooksPath` or to ResaLedger's git settings, a forced push, a push to a protected branch, an edit on a protected branch, and commands that throw work away in another lane's worktree. [Agents](agents.md) has the details.
+3. **Git hooks** run for every person and every agent. They refuse a commit with no task, invalid records, a change to another lane's task, a commit on a protected branch and, before a push, unrecorded commits. One of them, `reference-transaction`, runs whenever a branch is about to move, whatever moves it, so a commit made with `--no-verify` or placed with `git update-ref` does not get onto a branch either. The hooks run the guard as it is committed, so an edit to it in the working tree loosens nothing.
 4. **CI** checks every pull request with the rules of the base branch, so a pull request cannot weaken the check that judges it. It reruns the gates and lists every change to the enforcement files. [CI](ci.md) has the details.
+
+With husky, lefthook, pre-commit or simple-git-hooks, the guard is called from the hook manager's own hooks: `reference-transaction` is not installed, and the working tree's guard runs. There `--no-verify` still skips the hooks, and `handoff`, `land` and CI see the commit.
 
 In a repository that uses Git LFS, the pre-push hook takes the place of the one Git LFS would write. Git LFS counts as in use when `filter=lfs` appears outside a comment in a `.gitattributes` file of the index or of a pushed commit, so a branch that adds Git LFS counts even while another branch is checked out, or in the repository's own attributes, `.git/info/attributes` and the file `core.attributesFile` names, or, when that is unset, git's default `$XDG_CONFIG_HOME/git/attributes` or `~/.config/git/attributes`. Once its own checks pass, the hook runs `git lfs pre-push` with the same remote, URL and refs, so the LFS objects are uploaded, and the push fails when Git LFS fails. A refused push uploads nothing, and a hook that receives no refs, as when a hook manager has already run `git lfs pre-push`, runs nothing of Git LFS. When `git-lfs` is not installed, the push is refused with Git LFS's advice. A repository without `filter=lfs` runs nothing of Git LFS.
 
@@ -99,7 +101,7 @@ Each layer has a gap that the next one covers:
 
 | Layer | Stops | Does not stop |
 | --- | --- | --- |
-| Git hooks | forgetting, habit, an agent that does not know the rules | `--no-verify`, a changed hooks path, a clone where they are off |
+| Git hooks | forgetting, habit, `--no-verify`, an agent that does not know the rules | a changed hooks path, an edited hook, a clone where they are off |
 | Agent hooks | an agent reaching for `--no-verify`, a forced push or a push to the base | agents without hooks; a determined workaround |
 | `handoff` | bypassed commits that are not pushed yet | anything already pushed |
 | CI with the base's rules | everything above, for everything that reaches a pull request | an administrator; a workflow file changed in the same pull request, unless CODEOWNERS protects it |

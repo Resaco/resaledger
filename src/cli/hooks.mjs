@@ -3,10 +3,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isSafeFolderPath, SAFE_FOLDER_RULE } from '../guard/config.mjs'
-import { GIT_HOOKS } from '../guard/githooks.mjs'
+import { GIT_HOOKS, OWN_GIT_HOOKS } from '../guard/githooks.mjs'
 
 // pre-merge-commit runs pre-commit's checks for a merge that commits by itself, which runs no pre-commit.
-export const HOOK_NAMES = GIT_HOOKS
+// reference-transaction is only in .githooks/: husky and pre-commit cannot run it.
+export const HOOK_NAMES = OWN_GIT_HOOKS
+export const MANAGER_HOOKS = GIT_HOOKS
 
 const TEMPLATES = new URL('../../templates/hooks/', import.meta.url)
 const LEFTHOOK_FILES = ['lefthook.yml', 'lefthook.yaml', '.lefthook.yml', '.lefthook.yaml']
@@ -102,7 +104,7 @@ export function detectHookManager(root) {
 function integrateHusky(root, dir) {
   const changed = []
   mkdirSync(join(root, '.husky'), { recursive: true })
-  for (const name of HOOK_NAMES) {
+  for (const name of MANAGER_HOOKS) {
     const file = `.husky/${name}`
     const path = join(root, file)
     const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
@@ -121,7 +123,7 @@ function integrateSimpleGitHooks(root, dir) {
   const manifest = JSON.parse(text)
   const hooks = manifest['simple-git-hooks'] && typeof manifest['simple-git-hooks'] === 'object' ? manifest['simple-git-hooks'] : {}
   let modified = false
-  for (const name of HOOK_NAMES) {
+  for (const name of MANAGER_HOOKS) {
     const call = guardCall(name, dir)
     const current = typeof hooks[name] === 'string' ? hooks[name].trim() : ''
     if (current.includes(`/scripts/records.mjs" ${name}`)) continue

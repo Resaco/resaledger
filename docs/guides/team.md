@@ -53,7 +53,7 @@ Local only.
 
 None.
 EOF
-git switch -c resaledger-setup && git add .gitattributes .github/pull_request_template.md .github/workflows/resaledger.yml .resaledger.json AGENTS.md ledger/README.md ledger/scripts/records.mjs && git add --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-merge-commit .githooks/pre-push && git commit -m "chore: set up ResaLedger" -m "Task: maintenance"
+git switch -c resaledger-setup && git add .gitattributes .github/pull_request_template.md .github/workflows/resaledger.yml .resaledger.json AGENTS.md ledger/README.md ledger/scripts/records.mjs && git add --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-merge-commit .githooks/pre-push .githooks/reference-transaction && git commit -m "chore: set up ResaLedger" -m "Task: maintenance"
 git push -u origin resaledger-setup
 ```
 

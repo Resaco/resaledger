@@ -176,6 +176,7 @@ describe('text inside quotes never triggers a refusal', () => {
     'git log --grep="--no-verify" --oneline',
     'git config --get core.hooksPath',
     'git config core.hooksPath',
+    'git config --get resaledger.gateRuns',
     'echo "$HOME" "tee src/app.js"',
     'cat <<\'EOF\' | node -\nconsole.log("git push --force > src/app.js")\nEOF'
   ]
@@ -192,11 +193,16 @@ describe('each refusal kind', () => {
     ['git push --no-verify origin S1-lane', /--no-verify/],
     ['git merge --no-verify S1-lane', /--no-verify/],
     ['git -c core.hooksPath=/dev/null commit -m x', /core\.hooksPath/],
-    ['git -c core.hookspath= commit -m x', /core\.hooksPath/],
+    ['git -c core.hookspath= commit -m x', /core\.hookspath/],
     ['git config core.hooksPath .git/hooks', /core\.hooksPath/],
     ['git config --unset core.hooksPath', /core\.hooksPath/],
     ['git config set --local core.hooksPath x', /core\.hooksPath/],
     ['GIT_CONFIG_PARAMETERS="\'core.hooksPath\'=\'\'" git commit -m x', /core\.hooksPath/],
+    ['git config --global resaledger.gateRuns 9', /this command changes resaledger\.gateRuns\. It turns the git hooks off or changes how they judge/],
+    ['git config --remove-section resaledger', /changes resaledger\./],
+    ['git -c resaledger.gatePrefix=true push origin S1-lane', /sets resaledger\.gatePrefix for its run/],
+    ['git --config-env=resaledger.gatePrefix=X status', /sets resaledger\.gatePrefix for its run/],
+    ['GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=resaledger.gateRuns GIT_CONFIG_VALUE_0=9 git status', /through the environment/],
     ['git push --force origin S1-lane', /forced push/],
     ['git push -f origin S1-lane', /forced push/],
     ['git push -uf origin S1-lane', /forced push/],
@@ -239,6 +245,15 @@ describe('each refusal kind', () => {
     for (const command of ['git push origin main', 'echo x > src/app.js', 'git commit -m x']) allowed(bash(solo, command))
     refused(bash(solo, 'git push --force'), /forced push/)
     refused(bash(solo, 'git commit --no-verify'), /--no-verify/)
+  })
+
+  test('a committed configuration that is not valid lifts no rule: the last valid one holds', () => {
+    const r = workspace({ protected: ['main'], agent: { deny: [{ pattern: 'deploy', reason: 'ask first' }] } })
+    r.write('.resaledger.json', '{ "version": 2, \n')
+    r.git('add', '-A')
+    assert.equal(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'chore: a slip').status, 0)
+    refused(bash(r, 'git push origin main'), /"main" is a protected branch/)
+    refused(bash(r, 'npm run deploy'), /ask first/)
   })
 
   test('on a protected branch, ignored files, the null device and folders outside the repository may be written', () => {

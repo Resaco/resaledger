@@ -102,13 +102,13 @@ test('a clean git merge onto a protected branch is refused by pre-merge-commit',
   r.git('checkout', '-q', 'main')
   // A merge that commits by itself runs pre-merge-commit, never pre-commit.
   const noFf = r.git('merge', '-q', '--no-ff', '-m', 'Merge lane', 'lane')
-  refused(noFf, /"main" is a protected branch, so nothing is committed on it, not even a merge.*A fast-forward merge makes no commit, so no commit hook sees it; pre-push refuses it/)
+  refused(noFf, /"main" is a protected branch, so nothing is committed on it, not even a merge.*A fast-forward merge makes no commit, so reference-transaction or pre-push refuses it/)
   assert.equal(r.git('rev-parse', 'HEAD').out.trim(), setup, 'no merge commit was made')
   r.git('merge', '--abort')
   // A true merge of diverged branches, with main moved on past the hooks.
   r.write('notes.md', 'Notes.\n')
   r.git('add', '-A')
-  assert.equal(r.git('commit', '-q', '--no-verify', '-m', 'docs: notes').status, 0)
+  assert.equal(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'docs: notes').status, 0)
   const diverged = r.git('rev-parse', 'HEAD').out.trim()
   refused(r.git('merge', '-q', '-m', 'Merge lane', 'lane'), /"main" is a protected branch/)
   assert.equal(r.git('rev-parse', 'HEAD').out.trim(), diverged, 'no merge commit was made')
@@ -135,7 +135,7 @@ test('a clean merge onto a lane passes pre-merge-commit, and a bad merge is refu
   r.git('checkout', '-q', '-b', 'broken', 'main')
   r.write('ledger/tasks/S2.md', '# S2 Broken\n\n- Status: baking\n')
   r.git('add', '-A')
-  assert.equal(r.git('commit', '-q', '--no-verify', '-m', 'docs: S2').status, 0)
+  assert.equal(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'docs: S2').status, 0)
   r.git('checkout', '-q', 'mine')
   const head = r.git('rev-parse', 'HEAD').out.trim()
   refused(r.git('merge', '-q', '--no-ff', '-m', 'Merge broken', 'broken'), /ledger\/tasks\/S2\.md:3: .*baking/)
@@ -326,7 +326,7 @@ test("a staged configuration does not lift the protection of its own commit; HEA
   r.write('.resaledger.json', '{ "version": 2, "preset": "solo" }\n')
   refused(r.commit('chore: loosen', 'Task: maintenance'), /"main" is a protected branch/)
   // Once the looser rules are committed (here past the hooks), they judge the next commit.
-  assert.equal(r.git('commit', '-q', '--no-verify', '-m', 'chore: loosen', '-m', 'Task: maintenance').status, 0)
+  assert.equal(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'chore: loosen', '-m', 'Task: maintenance').status, 0)
   r.write('notes.md', 'Notes.\n')
   passed(r.commit('docs: notes'))
 })

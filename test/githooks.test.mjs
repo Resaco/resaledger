@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { detectHookManager, HOOK_NAMES, integrateHookManager, renderHook } from '../src/cli/hooks.mjs'
+import { detectHookManager, HOOK_NAMES, integrateHookManager, MANAGER_HOOKS, renderHook } from '../src/cli/hooks.mjs'
 import { activateHooks, hooksActive } from '../src/guard/githooks.mjs'
 import { ENV, PACKAGE, repository, run, temporary } from './helpers.mjs'
 
@@ -65,7 +65,7 @@ test('the rendered hooks carry the marker, call the guard in the workspace folde
       assert.equal(lines[0], '#!/bin/sh')
       assert.equal(lines[1], `# resaledger: ${name} hook, managed by ResaLedger; do not edit`)
       // Single quotes: nothing in dir is expanded, even if a check upstream missed it.
-      assert.match(text, new RegExp(`exec "\\$runtime" '${dir}/scripts/records\\.mjs' ${name}`))
+      assert.match(text, new RegExp(`\nguard='${dir}/scripts/records\\.mjs'\n[^]*"\\$runtime" "\\$guard" ${name}`))
     }
   }
   assert.match(renderHook('commit-msg', 'ledger'), /commit-msg "\$1"\n$/)
@@ -262,6 +262,9 @@ test('activation from a worktree turns the hooks on for every worktree', () => {
   assert.equal(inside(join(lane.root, 'deep', 'er'), hooksActive), true)
 
   install(lane, RECORDER)
+  lane.git('add', '-A')
+  assert.equal(lane.git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'chore: a guard that records its calls').status, 0)
+  lane.write('note.txt', 'one\n')
   const committed = lane.commit('chore: record the calls')
   assert.equal(committed.status, 0, committed.out)
   assert.deepEqual(
@@ -383,7 +386,7 @@ test('the lefthook and pre-commit integrations change nothing and return the sni
 
   const preCommit = integrateHookManager(root, 'pre-commit', 'tools/ledger')
   assert.deepEqual(preCommit.changed, [])
-  for (const name of HOOK_NAMES) assert.match(preCommit.instructions, new RegExp(`stages: \\[${name}\\]`))
+  for (const name of MANAGER_HOOKS) assert.match(preCommit.instructions, new RegExp(`stages: \\[${name}\\]`))
   assert.match(preCommit.instructions, /entry: node "tools\/ledger\/scripts\/records\.mjs" pre-push/)
 
   assert.deepEqual(snapshot(root), before)

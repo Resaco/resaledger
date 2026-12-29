@@ -120,7 +120,7 @@ Switching is one line in `.resaledger.json`. [Working in a team](docs/guides/tea
 | A commit with no task | goes in | refused by the hooks and by CI |
 | "The tests pass" | the agent's word | a result for the exact code, and a run in CI |
 | Two agents, one status file | a merge conflict | no shared file: each record has one owner |
-| `--no-verify` | skips every hook | blocked by the agent hooks, caught by CI |
+| `--no-verify` | skips every hook | the branch still refuses a commit with no task |
 | The next session | starts from scratch | reads the task's Handoff |
 
 ## Commands

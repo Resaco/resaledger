@@ -89,11 +89,11 @@ function lane(r, name = 'lane') {
   must(r.commit('feat: app', 'Task: S1'))
 }
 
-/** A code commit without a trailer, made with --no-verify. */
+/** A code commit without a trailer, made with the hooks off. */
 function unrecorded(r, file = 'src/sneak.js') {
   r.write(file, `console.log(${Math.random()})\n`)
   r.git('add', '-A')
-  must(r.git('commit', '-q', '--no-verify', '-m', 'feat: sneak'))
+  must(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'feat: sneak'))
   return r.git('log', '-1', '--format=%h').out.trim()
 }
 
@@ -124,7 +124,7 @@ test('deleting a protected branch is refused', () => {
   passed(r.push(':old'))
 })
 
-test('a commit made with --no-verify and no trailer is refused when it is pushed', () => {
+test('a commit made with the hooks off and no trailer is refused when it is pushed', () => {
   const r = workspace()
   lane(r)
   passed(r.push('lane'))
@@ -178,7 +178,7 @@ test("a task another lane holds before the push is refused, with the local branc
   r.git('checkout', '-q', '-b', 'mine')
   r.write('src/app.js', 'console.log(1)\n')
   r.git('add', '-A')
-  must(r.git('commit', '-q', '--no-verify', '-m', 'feat: app', '-m', 'Task: S1'))
+  must(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'feat: app', '-m', 'Task: S1'))
   refused(r.push('mine:elsewhere'), /elsewhere: [0-9a-f]+: "feat: app" names task S1, which is held by lane "other" before this range, not by "mine"/)
 })
 
@@ -235,12 +235,15 @@ function teamWorkspace() {
   return r
 }
 
-test('a fast-forward merge onto the protected base makes no commit, and pre-push refuses it', () => {
+test('a fast-forward merge onto the protected base is refused, and so is its push from a clone with the hooks off', () => {
   const r = teamWorkspace()
   const setup = r.git('rev-parse', 'HEAD').out.trim()
   lane(r)
   r.git('checkout', '-q', 'main')
-  must(r.git('merge', '-q', 'lane'))
+  const merged = r.git('merge', '-q', 'lane')
+  assert.notEqual(merged.status, 0, merged.out)
+  assert.match(merged.out, /main: "main" is a protected branch, so it moves only to commits that its remote copy has/)
+  must(r.git('-c', 'core.hooksPath=/dev/null', 'merge', '-q', 'lane'))
   assert.notEqual(r.git('rev-parse', 'HEAD').out.trim(), setup, 'main moved without a commit hook')
   refused(r.push('main'), /main: "main" is a protected branch, so nothing is pushed to it directly, not even a fast-forward merge, which no commit hook sees/)
 })
@@ -254,7 +257,7 @@ test("a pushed configuration does not lift the remote base's protection", () => 
   must(r.git('add', '-A'))
   must(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'chore: loosen', '-m', 'Task: maintenance'))
   r.git('checkout', '-q', 'main')
-  must(r.git('merge', '-q', 'loosen'))
+  must(r.git('-c', 'core.hooksPath=/dev/null', 'merge', '-q', 'loosen'))
   refused(r.push('main'), /main: "main" is a protected branch/)
   refused(r.push('loosen:main'), /main: "main" is a protected branch/)
 })
@@ -275,7 +278,7 @@ test('a pushed commit without a configuration is judged by the rules, never skip
   r.git('rm', '-q', '.resaledger.json')
   r.write('src/sneak.js', 'console.log(1)\n')
   r.git('add', '-A')
-  must(r.git('commit', '-q', '--no-verify', '-m', 'feat: sneak'))
+  must(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'feat: sneak'))
   const sneak = r.git('log', '-1', '--format=%h').out.trim()
   refused(r.push('lane'), new RegExp(`lane: ${sneak}: "feat: sneak" changes code but names no task`))
 })
@@ -286,7 +289,7 @@ test('a push with no configuration anywhere is refused', () => {
   r.git('rm', '-q', '-r', '--cached', '.')
   r.write('.gitignore', '*\n')
   r.git('add', '-f', '.gitignore')
-  must(r.git('commit', '-q', '--no-verify', '-m', 'start'))
+  must(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'start'))
   refused(r.push('bare'), /bare: the pushed commit has no \.resaledger\.json, and neither has HEAD, so there are no rules to judge it by/)
 })
 

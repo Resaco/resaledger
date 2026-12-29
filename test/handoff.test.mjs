@@ -1,6 +1,6 @@
 // handoff: the end-of-session check, in real repositories with the bundled guard and its
 // hooks installed. Each failure has its own test with its exact output; commits the hooks
-// would refuse are made with the hooks off or with --no-verify where that is the point.
+// would refuse are made with the hooks off.
 import assert from 'node:assert/strict'
 import { chmodSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -181,7 +181,7 @@ test('on a base with no upstream the checked commits start at the last handoff t
   // An unrecorded commit that was let through before: handoff names it until the mark is past it.
   r.write('src/old.js', 'export const old = true\n')
   committed(r.git('add', '-A'))
-  committed(r.git('commit', '-q', '--no-verify', '-m', 'feat: an old secret'))
+  committed(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'feat: an old secret'))
   verify(r)
   const line = `${short(r)}: "feat: an old secret" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change`
   refused(r, line)
@@ -238,7 +238,7 @@ test('a byte 0x01 in a message neither hides the commit that names the task nor 
   r.write('src/orders.js', 'export const orders = [2]\n')
   committed(r.git('add', '-A'))
   r.write('.git/HANDOFF_MSG', 'feat: hide me\n\n\x01')
-  committed(r.git('commit', '-q', '--no-verify', '--cleanup=verbatim', '-F', '.git/HANDOFF_MSG'))
+  committed(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--cleanup=verbatim', '-F', '.git/HANDOFF_MSG'))
   verify(r)
   refused(
     r,
@@ -246,11 +246,11 @@ test('a byte 0x01 in a message neither hides the commit that names the task nor 
   )
 })
 
-test('a commit made with --no-verify that names no task fails', () => {
+test('a commit made with the hooks off that names no task fails', () => {
   const r = verifiedSession()
   r.write('src/orders.js', 'export const orders = [2]\n')
   committed(r.git('add', '-A'))
-  committed(r.git('commit', '-q', '--no-verify', '-m', 'feat: sneak a change in'))
+  committed(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'feat: sneak a change in'))
   verify(r)
   refused(
     r,
@@ -289,7 +289,7 @@ test('team: an unrecorded commit on a lane with no upstream is found from the ba
   const r = teamLane()
   r.write('src/orders.js', 'export const orders = [3]\n')
   committed(r.git('add', '-A'))
-  committed(r.git('commit', '-q', '--no-verify', '-m', 'feat: untracked change'))
+  committed(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'feat: untracked change'))
   refused(
     r,
     `${short(r)}: "feat: untracked change" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change`,
@@ -346,7 +346,7 @@ test('adoption: an unrecorded commit made after adopting is still found', () => 
   const r = adoptedRepository(10)
   r.write('app.js', 'console.log(11)\n')
   committed(r.git('add', '-A'))
-  committed(r.git('commit', '-q', '--no-verify', '-m', 'feat: version 11'))
+  committed(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'feat: version 11'))
   refused(
     r,
     `${short(r)}: "feat: version 11" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change`

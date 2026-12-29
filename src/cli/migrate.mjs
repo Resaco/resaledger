@@ -43,7 +43,7 @@ const WAITING_PHRASE = /(?:^|[.;]\s+)(?:waits? (?:for|on)|waiting (?:for|on)|blo
 
 // The hooks are staged as executable, so a migration committed on Windows still runs on Linux and macOS.
 export const COMMIT_COMMAND =
-  'git add -A && git add --chmod=+x .githooks/pre-commit .githooks/pre-merge-commit .githooks/commit-msg .githooks/pre-push && git commit -m "chore: migrate to ResaLedger 1.0" -m "Task: maintenance"'
+  'git add -A && git add --chmod=+x .githooks/pre-commit .githooks/pre-merge-commit .githooks/commit-msg .githooks/pre-push .githooks/reference-transaction && git commit -m "chore: migrate to ResaLedger 1.0" -m "Task: maintenance"'
 
 /** The commit command, leaving out the untracked files in left, such as Git LFS's other hooks. */
 export function commitCommand(left = []) {

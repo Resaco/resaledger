@@ -22,7 +22,7 @@ Gates: trying 2 checks once each, offline; only those that pass are kept.
 ✔ npm test passed in 0.2 s
 resaledger init: ResaLedger is set up in ledger/, with the solo preset
 Gates: 1 commit, 1 verify; "node ledger/scripts/records.mjs gates" lists them.
-Created (9):
+Created (10):
 .githooks/pre-commit
 .resaledger.json
 AGENTS.md
@@ -75,7 +75,7 @@ EOF
 Then commit the setup. `init` printed this command:
 
 ```bash
-git add .gitattributes .resaledger.json AGENTS.md ledger/README.md ledger/scripts/records.mjs && git add --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-merge-commit .githooks/pre-push && git commit -m "chore: set up ResaLedger" -m "Task: maintenance"
+git add .gitattributes .resaledger.json AGENTS.md ledger/README.md ledger/scripts/records.mjs && git add --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-merge-commit .githooks/pre-push .githooks/reference-transaction && git commit -m "chore: set up ResaLedger" -m "Task: maintenance"
 ```
 
 The hooks already run on this commit: the commit gate passes, and `Task: maintenance` stands in for a task. After this commit, it is for small changes only.
@@ -385,7 +385,7 @@ Each line it prints says what to do. Other lines you may see ask you to write th
 
 Some refusals come from your own setup:
 
-- `--no-verify` skips the git hooks. Do not use it. `handoff` catches unpushed commits made with it, and the agent hooks refuse it for agents ([agents](agents.md)).
+- `--no-verify` skips the hooks that judge a commit, but the branch does not move to a commit without a task: the `reference-transaction` hook refuses it, and the staged work stays. It does not run the gates; `handoff` does. The agent hooks refuse the flag before the command runs ([agents](agents.md)).
 - A fresh clone has the hooks off until `work` turns them on. Run `work` first.
 
 ## Git LFS

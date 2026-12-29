@@ -25,7 +25,7 @@ npx resaledger init --agents claude,codex,cursor,gemini,copilot
 ```
 
 ```text
-Created (14):
+Created (15):
 .claude/settings.json
 .codex/hooks.json
 .cursor/hooks.json
@@ -60,7 +60,7 @@ Commit the setup as `init` printed it. To add an agent later, `update --agents` 
 
 ```bash
 git add -A
-git add --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-merge-commit .githooks/pre-push
+git add --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-merge-commit .githooks/pre-push .githooks/reference-transaction
 git commit -m "chore: set up ResaLedger" -m "Task: maintenance"
 ```
 
@@ -105,7 +105,7 @@ none
 **Before a tool runs**, the hook refuses, with exit code 2 and the reason on stderr:
 
 - `--no-verify`, which skips the git hooks;
-- a change to `core.hooksPath`;
+- a change to `core.hooksPath` or to a `resaledger.*` setting of git, also for one command;
 - a forced push;
 - a push to a protected branch, and file edits on a protected branch;
 - commands that throw work away (`git reset --hard`, `git clean -f`, `git checkout` of paths, `git restore`, `git switch -f`) in a protected branch's checkout, or in a worktree other than the one the session started in;
@@ -142,7 +142,7 @@ echo '{"hook_event_name": "BeforeTool", "tool_name": "run_shell_command", "tool_
 ```
 
 ```text
-{"decision":"deny","reason":"ResaLedger: changing core.hooksPath turns the ResaLedger git hooks off. They stay on; fix what they report instead"}
+{"decision":"deny","reason":"ResaLedger: this command changes core.hooksPath. It turns the git hooks off or changes how they judge, and only a person decides that. Fix what they report instead"}
 ```
 
 Ordinary commands pass, and so does input the hook does not recognise. The git hooks and CI still hold.

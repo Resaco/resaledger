@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sharedFolder } from './results.mjs'
 
 /** The parts of a semantic version: { core: [major, minor, patch], pre: [...] }. */
 function managedVersionParts(version) {
@@ -78,6 +79,26 @@ export function mergeReleased(first, second) {
   const table = Object.fromEntries(Object.entries(first).map(([key, versions]) => [key, { ...versions }]))
   for (const [key, versions] of Object.entries(second)) table[key] = { ...(table[key] ?? {}), ...versions }
   return table
+}
+
+/** The file where `resaledger update` leaves the hashes of the release it installed, in the clone's common git folder. */
+export function rememberedReleaseFile(root) {
+  return sharedFolder(root, 'released.json')
+}
+
+/**
+ * The released hashes this clone knows: this guard's own, and those of the releases that update
+ * installed here. The hooks run the committed guard, which is older than the update it judges.
+ * CI does not read the clone's file: it asks the package itself (ci --release).
+ */
+export function cloneReleasedTable(root) {
+  try {
+    const { version, table } = JSON.parse(readFileSync(rememberedReleaseFile(root), 'utf8'))
+    if (version === 1) return mergeReleased(releasedTable(), table)
+  } catch {
+    // No release was installed here.
+  }
+  return releasedTable()
 }
 
 /** The text of a file in a folder, or null. */

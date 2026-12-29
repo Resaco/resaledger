@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { adoptionStart } from './adoption.mjs'
 import { CONFIG_FILE, DEFAULTS, loadConfig } from './config.mjs'
 import { runGates } from './gates.mjs'
@@ -22,6 +22,8 @@ export const HOOKS_PATH = '.githooks'
 // The git hooks that call the guard. git runs pre-merge-commit, not pre-commit, for a merge
 // that commits by itself; a fast-forward makes no commit, so only pre-push sees it.
 export const GIT_HOOKS = Object.freeze(['pre-commit', 'pre-merge-commit', 'commit-msg', 'pre-push'])
+// The hooks in .githooks/: these, and the one that sees a branch move, which not every hook manager can run.
+export const OWN_GIT_HOOKS = Object.freeze([...GIT_HOOKS, 'reference-transaction'])
 
 // The YAML files of the hook managers whose installed hooks do not name the guard themselves.
 const MANAGER_FILES = ['lefthook.yml', 'lefthook.yaml', '.lefthook.yml', '.lefthook.yaml', '.pre-commit-config.yaml']
@@ -62,7 +64,8 @@ function githooksHookActive(root, folder, name) {
 }
 
 /**
- * True when git runs each of the guard's hooks (GIT_HOOKS) in this clone: for each, the
+ * True when git runs each of the guard's hooks in this clone (OWN_GIT_HOOKS from .githooks/, and
+ * GIT_HOOKS from a hook manager): for each, the
  * effective hooks folder (core.hooksPath or the git folder's hooks, per worktree) holds the
  * ResaLedger hook, or a hook manager's hook is installed and its configuration calls the guard.
  * A clone set up before pre-merge-commit was shipped is not active until it is updated.
@@ -70,7 +73,8 @@ function githooksHookActive(root, folder, name) {
 export function hooksActive(root = repositoryRoot()) {
   let folder = git('-C', root, 'rev-parse', '--git-path', 'hooks')
   if (!isAbsolute(folder)) folder = join(root, folder)
-  return GIT_HOOKS.every((name) => githooksHookActive(root, folder, name))
+  const own = resolve(folder) === resolve(root, HOOKS_PATH)
+  return (own ? OWN_GIT_HOOKS : GIT_HOOKS).every((name) => githooksHookActive(root, folder, name))
 }
 
 /**
@@ -106,7 +110,7 @@ function githooksCommit(rev) {
 }
 
 /** The problems with the branch: a protected branch, or a name that fails branchPattern. */
-function githooksBranchProblems(branch, config) {
+export function githooksBranchProblems(branch, config) {
   if (branch === null) return []
   const guard = `node ${config.dir}/scripts/records.mjs`
   if (config.protected.includes(branch)) {
@@ -114,7 +118,7 @@ function githooksBranchProblems(branch, config) {
       {
         file: '',
         line: 0,
-        message: `"${branch}" is a protected branch, so nothing is committed on it, not even a merge. Work in a lane branch, for example with "${guard} claim <id>", which creates one, and open a pull request. A fast-forward merge makes no commit, so no commit hook sees it; pre-push refuses it`
+        message: `"${branch}" is a protected branch, so nothing is committed on it, not even a merge. Work in a lane branch, for example with "${guard} claim <id>", which creates one, and open a pull request. A fast-forward merge makes no commit, so reference-transaction or pre-push refuses it`
       }
     ]
   }
@@ -235,7 +239,7 @@ function githooksStagedPaths() {
  * The configuration committed in a commit: { config, problems } as loadConfig gives it, or
  * null when the commit is null or has no .resaledger.json.
  */
-function githooksCommittedConfig(root, rev) {
+export function githooksCommittedConfig(root, rev) {
   if (rev === null) return null
   const reader = treeReader({ kind: 'commit', rev, root })
   return reader.exists(CONFIG_FILE) ? loadConfig(reader) : null
@@ -246,7 +250,7 @@ function githooksCommittedConfig(root, rev) {
  * the rules taken from a committed configuration it cannot change (spec 12): the base, the
  * protected branches, branchPattern and the gates. Without rules, its own hold.
  */
-function githooksWithRules(config, rules) {
+export function githooksWithRules(config, rules) {
   if (!rules) return config
   const { base, branchPattern, branchRegex, gates, small } = rules
   return { ...config, base, protected: rules.protected, branchPattern, branchRegex, gates, small }
@@ -613,7 +617,7 @@ function githooksPushLines(input, env) {
  * base with the local base branch. null means every ancestor; prePush moves any start older
  * than the commit that added .resaledger.json up to that commit (adoptionStart), as handoff does.
  */
-function githooksPushStart(localOid, remoteOid, remote, branch, config) {
+export function githooksPushStart(localOid, remoteOid, remote, branch, config) {
   if (!GITHOOKS_ZERO_OID.test(remoteOid) && githooksCommit(remoteOid) !== null) return remoteOid
   const remoteBase = remote ? githooksCommit(`refs/remotes/${remote}/${config.base}`) : null
   if (remoteBase !== null) {

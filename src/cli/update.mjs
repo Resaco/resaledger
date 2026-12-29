@@ -6,13 +6,15 @@
 // touched. planUpdate() only reads; applyUpdate() writes.
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { agentConfigFile } from '../guard/agentfiles.mjs'
 import { AGENT_NAMES, agentConfigured } from '../guard/agents.mjs'
 import { CONFIG_FILE, parseConfig } from '../guard/config.mjs'
 import { ENFORCEMENT_WORKFLOW } from '../guard/enforcement.mjs'
-import { compareVersions, contentHash, normalizeManaged } from '../guard/managed.mjs'
-import { callMarker, detectHookManager, guardCall, HOOK_NAMES, integrateHookManager, renderHook } from './hooks.mjs'
+import { compareVersions, contentHash, mergeReleased, normalizeManaged, packageReleased, rememberedReleaseFile } from '../guard/managed.mjs'
+import { writeWhole } from '../guard/results.mjs'
+import { callMarker, detectHookManager, guardCall, HOOK_NAMES, integrateHookManager, MANAGER_HOOKS, renderHook } from './hooks.mjs'
 import { planAgentConfigs } from './init.mjs'
 import { LEGACY_CONFIG_FILE } from './legacy.mjs'
 import { lineDiff } from './migrate.mjs'
@@ -236,7 +238,7 @@ export function planUpdate(root, options = {}) {
       plan.writes.set(GITATTRIBUTES_FILE, withRule)
     }
   } else if (plan.manager === 'husky') {
-    for (const name of HOOK_NAMES) {
+    for (const name of MANAGER_HOOKS) {
       const path = `.husky/${name}`
       const text = readOrNull(root, path) ?? ''
       const lines = text.split('\n')
@@ -266,7 +268,7 @@ export function planUpdate(root, options = {}) {
     try {
       hooks = JSON.parse(readOrNull(root, 'package.json') ?? '{}')['simple-git-hooks'] ?? {}
     } catch {}
-    const missing = HOOK_NAMES.filter((name) => !(typeof hooks[name] === 'string' && hooks[name].includes(`/scripts/records.mjs" ${name}`)))
+    const missing = MANAGER_HOOKS.filter((name) => !(typeof hooks[name] === 'string' && hooks[name].includes(`/scripts/records.mjs" ${name}`)))
     if (missing.length > 0) {
       plan.files.push({ path: 'package.json', state: 'restored', note: `the guard's ${missing.join(', ')} calls under "simple-git-hooks"` })
       plan.integrate = true
@@ -276,7 +278,7 @@ export function planUpdate(root, options = {}) {
     const files = plan.manager === 'lefthook' ? LEFTHOOK_FILES : ['.pre-commit-config.yaml']
     const path = files.find((file) => existsSync(join(root, file))) ?? files[0]
     const text = readOrNull(root, path) ?? ''
-    const missing = HOOK_NAMES.filter((name) => !new RegExp(`records\\.mjs"?\\s+${name}\\b`).test(text))
+    const missing = MANAGER_HOOKS.filter((name) => !new RegExp(`records\\.mjs"?\\s+${name}\\b`).test(text))
     if (missing.length > 0) {
       plan.files.push({ path, state: 'manual', note: `the guard's ${missing.join(', ')} calls are missing; add them as shown below` })
       plan.instructions = integrateHookManager(root, plan.manager, dir).instructions
@@ -331,9 +333,29 @@ export function planUpdate(root, options = {}) {
   return plan
 }
 
+/**
+ * Leaves the hashes of this package where the clone's hooks find them: they run the committed
+ * guard, which does not know a newer release. Only an installed package is a release; one that runs
+ * from its source folder may be anything.
+ */
+function rememberRelease(root) {
+  const folder = fileURLToPath(new URL('../../', import.meta.url))
+  if (!folder.split(/[/\\]/).includes('node_modules')) return
+  const file = rememberedReleaseFile(root)
+  let table = {}
+  try {
+    table = JSON.parse(readFileSync(file, 'utf8')).table
+  } catch {
+    // The first release remembered here.
+  }
+  mkdirSync(dirname(file), { recursive: true })
+  writeWhole(file, `${JSON.stringify({ version: 1, table: mergeReleased(table, packageReleased(folder).table) }, null, 2)}\n`)
+}
+
 /** Writes a plan that has no refusals, and adds missing calls to a hook manager. Returns the changed paths. */
 export function applyUpdate(root, plan) {
   if (plan.refusals.length > 0) throw new Error('applyUpdate: the plan has refusals')
+  rememberRelease(root)
   for (const [path, text] of plan.writes) {
     const full = join(root, path)
     mkdirSync(join(full, '..'), { recursive: true })

@@ -302,7 +302,6 @@ export function claimCommand(args) {
       ])
     }
     start = missing[0].tip.commit
-    if (claimThroughLink(root, start, task.file)) claimRefuse(`lane "${missing[0].holder.lane}" has a symbolic link in the path of ${task.file}, so the claim could be written outside the repository. Nothing was changed`)
     for (const { holder, tip, count } of missing.slice(1)) notes.push(`the new lane does not have ${plural(count, 'commit')} of lane "${holder.lane}": merge ${tip.name} for them`)
   }
   if (mode !== 'here' && (mode === 'worktree' || start !== null)) {
@@ -336,6 +335,7 @@ export function claimCommand(args) {
   // The task as the new lane has it: the old lane's copy when it starts from there.
   const from = start === null ? reader : treeReader({ kind: 'commit', rev: start, root })
   const copy = start === null ? task : (laneTasks(from, config.dir).find((each) => each.id === id) ?? task)
+  if (start !== null && claimThroughLink(root, start, copy.file)) claimRefuse(`lane "${missing[0].holder.lane}" has a symbolic link in the path of ${copy.file}, so the claim could be written outside the repository. Nothing was changed`)
   const text = from.read(copy.file) ?? reader.read(task.file) ?? ''
   const claimed = claimText(text, lane, takenOver.length > 0 ? `${takenOver.join(', ')}, takeover ${number}` : null)
   const context = {

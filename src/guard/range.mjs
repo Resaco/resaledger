@@ -348,8 +348,8 @@ function rangeLaneReach(root, from, branches) {
  * exemption is 'merge' for a merge with none, 'revert' for a real revert (isRevert), or null.
  * Without `from` the range is every ancestor of `to`.
  */
-function rangeCommits(root, config, from, to) {
-  const commits = readCommits(root, ['--reverse', '--topo-order', from ? `${from}..${to}` : to])
+function rangeCommits(root, config, from, to, known) {
+  const commits = readCommits(root, ['--reverse', '--topo-order', from ? `${from}..${to}` : to, ...known])
   const paths = rangePaths(
     root,
     commits.filter((commit) => commit.parents.length < 2).map((commit) => commit.hash)
@@ -554,8 +554,9 @@ function rangeOnLane(root, from, lane, naming, taskOf) {
  * check); the repository, by default the one of the current folder; an optional Map that counts the
  * code commits exempted, by reason ('merge', 'revert' or 'github'); the commit where the lane's own
  * commits start, when those that name no task are also judged together; the released texts of the
- * managed files, when they are not this guard's own table; and an optional array that gets the
- * commits of the range that name no task (unnamedCommits).
+ * managed files, when they are not this guard's own table; an optional array that gets the commits
+ * of the range that name no task (unnamedCommits); and `known`, more arguments of git rev-list that
+ * leave out commits judged before.
  *
  * Each commit is judged by checkCommit, with its own tree and the tasks at `from`: a merge
  * that changes no code of its own and a real revert are skipped (rangeCommits). A commit that
@@ -625,13 +626,17 @@ export function checkRange(from, to, context) {
       config,
       task: (id) => taskIn(entriesOf.get(commit.hash) ?? new Map(), id),
       startLane,
-      onLane: (holder) => onLane(commit.hash, holder)
+      onLane: (holder) => {
+        const found = onLane(commit.hash, holder)
+        // A commit just made is judged as commit-msg judges it: a squash of another lane's work may name its task.
+        return context.known && found !== null && !found.reachable ? null : found
+      }
     })
   )
   const unnamed = rangeUnnamed(commits)
   context.unnamed?.push(...unnamed)
   if (!context.laneStart) return problems
-  const inLane = context.laneStart === from ? unnamed : unnamedCommits(root, context.laneStart, to, context)
+  const inLane = context.laneStart === from && !context.known ? unnamed : unnamedCommits(root, context.laneStart, to, context)
   const together = smallLaneProblem(inLane.filter(({ size }) => size !== null), config)
   return together === null ? problems : [...problems, { file: '', line: 0, message: together }]
 }
@@ -647,7 +652,7 @@ function rangeUnnamed(commits) {
 /** The commits of a range that must name a task or be small: they change code, and nothing exempts them. */
 function rangeJudged(root, from, to, context) {
   const { config } = context
-  const commits = rangeCommits(root, config, from, to).filter((commit) => {
+  const commits = rangeCommits(root, config, from, to, context.known ?? []).filter((commit) => {
     if (!commit.paths.some((path) => isCode(path, config))) return false
     const reason = commitExemption(commit, context)
     if (reason !== null && context.exempt) context.exempt.set(reason, (context.exempt.get(reason) ?? 0) + 1)
@@ -665,5 +670,5 @@ function rangeJudged(root, from, to, context) {
 
 /** The code commits in from..to that name no task, oldest first, as rangeUnnamed gives them. */
 export function unnamedCommits(root, from, to, context) {
-  return rangeUnnamed(rangeJudged(root, from, to, { ...context, exempt: null }))
+  return rangeUnnamed(rangeJudged(root, from, to, { ...context, exempt: null, known: null }))
 }

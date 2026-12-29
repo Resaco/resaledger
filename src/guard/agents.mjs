@@ -483,7 +483,10 @@ function agentsRenderCommand(command) {
 // The rules.
 
 const AGENTS_NO_VERIFY = /^--no-veri(?:fy?)?$/
-const AGENTS_HOOKS_PATH = /^core\.hookspath$/i
+// Settings of git that turn the hooks off or change what the guard allows.
+const AGENTS_SETTINGS = /^(?:core\.hookspath|resaledger\..+)$/i
+const AGENTS_SETTINGS_IN_TEXT = /hookspath|resaledger\./i
+const AGENTS_SETTINGS_REASON = 'It turns the git hooks off or changes how they judge, and only a person decides that. Fix what they report instead'
 
 // Options of git subcommands that take the next word as their value, so it is never read as an option.
 const AGENTS_GIT_VALUE_OPTIONS = {
@@ -644,9 +647,8 @@ function agentsSwitchTarget(sub, rest, options, positionals, folder) {
 /** The refusal for a git command, or null. context holds the configuration and the folder it runs in. */
 function agentsGitRefusal(args, context, cwd) {
   const { folder, settings, sub, rest } = agentsGitInvocation(args, cwd)
-  if (settings.some((setting) => AGENTS_HOOKS_PATH.test(setting.split('=')[0]))) {
-    return 'this git command changes core.hooksPath for its run, which turns the git hooks off. The hooks stay on; fix what they report instead'
-  }
+  const setting = settings.map((text) => text.split('=')[0]).find((name) => AGENTS_SETTINGS.test(name))
+  if (setting !== undefined) return `this git command sets ${setting} for its run. ${AGENTS_SETTINGS_REASON}`
   if (sub === undefined) return null
   const { options, positionals } = agentsGitArguments(sub, rest)
 
@@ -668,12 +670,12 @@ function agentsGitRefusal(args, context, cwd) {
 
   if (sub === 'config') {
     const words = positionals.map((item) => item.value)
-    const key = words.findIndex((word) => AGENTS_HOOKS_PATH.test(word))
+    const key = words.findIndex((word) => AGENTS_SETTINGS.test(word) || /^resaledger$/i.test(word))
     if (key === -1) return null
     const reading = options.some((option) => /^--(?:get|get-all|get-regexp|get-urlmatch|list)$|^-l$/.test(option)) || ['get', 'list'].includes(words[0])
     const writing = options.some((option) => /^--(?:unset|unset-all|replace-all|add|remove-section|rename-section)$/.test(option)) || ['set', 'unset'].includes(words[0])
     if (!writing && (reading || key === words.length - 1)) return null
-    return 'changing core.hooksPath turns the ResaLedger git hooks off. They stay on; fix what they report instead'
+    return `this command changes ${words[key]}. ${AGENTS_SETTINGS_REASON}`
   }
 
   if (sub === 'commit') {
@@ -935,14 +937,14 @@ function agentsShellRefusal(text, context, folder = context.cwd) {
   for (const command of commands) {
     const program = agentsProgram(command.args[0] ?? '')
     for (const assignment of command.assignments) {
-      if (/^GIT_CONFIG_(?:PARAMETERS|KEY_\d+|COUNT)=/.test(assignment) && /hookspath/i.test(assignment)) {
-        return 'this command changes core.hooksPath through the environment, which turns the git hooks off. The hooks stay on; fix what they report instead'
+      if (/^GIT_CONFIG_(?:PARAMETERS|KEY_\d+|COUNT)=/.test(assignment) && AGENTS_SETTINGS_IN_TEXT.test(assignment)) {
+        return `this command changes core.hooksPath or a resaledger setting through the environment. ${AGENTS_SETTINGS_REASON}`
       }
     }
-    if (program === 'export' && command.args.some((word) => /^GIT_CONFIG_/.test(word) && /hookspath/i.test(word))) {
-      return 'this command changes core.hooksPath through the environment, which turns the git hooks off. The hooks stay on; fix what they report instead'
+    if (program === 'export' && command.args.some((word) => /^GIT_CONFIG_/.test(word) && AGENTS_SETTINGS_IN_TEXT.test(word))) {
+      return `this command changes core.hooksPath or a resaledger setting through the environment. ${AGENTS_SETTINGS_REASON}`
     }
-    if (command.args.includes('--anyway') && command.args.includes('claim') && command.args.some((word) => /(^|[/\\])(records\.mjs|resaledger(\.mjs)?(@[^/\\]*)?)$/.test(word))) {
+    if (['claim', '--take', '--anyway'].every((word) => command.args.includes(word))) {
       return `claim --take --anyway takes a task from a lane that is at work, and only a person decides that. Tell the user what you found, and that they can run it: "${agentsRenderCommand(command)}"`
     }
     if (program === 'git') {
@@ -1090,6 +1092,19 @@ function agentsCommittedFile(root) {
   return (path) => agentsGit(root, ['show', `HEAD:${path}`])
 }
 
+/**
+ * The newest valid configuration among the commits of HEAD that changed it, for a HEAD whose own is
+ * not valid: a mistake in the file lifts no rule. Null when there is none, or none was ever committed.
+ */
+function agentsLastConfig(root) {
+  const commits = agentsGit(root, ['log', '--max-count=50', '--format=%H', '--', CONFIG_FILE]) ?? ''
+  for (const commit of commits.split('\n').filter((line) => line !== '')) {
+    const { config } = loadConfig((path) => agentsGit(root, ['show', `${commit}:${path}`]))
+    if (config) return config
+  }
+  return null
+}
+
 /** The repository, its configuration and the session, for one hook call; null outside a repository. */
 function agentsContext(session, adapter) {
   const cwd = typeof session.cwd === 'string' && session.cwd !== '' && existsSync(session.cwd) ? resolve(session.cwd) : process.cwd()
@@ -1100,7 +1115,7 @@ function agentsContext(session, adapter) {
   process.chdir(root)
   const loaded = loadConfig(agentsCommittedFile(root))
   const config = loaded.config
-  const effective = config ?? { dir: DEFAULTS.dir, protected: [], agent: { deny: [], pushNeedsHandoff: false } }
+  const effective = config ?? agentsLastConfig(root) ?? { dir: DEFAULTS.dir, protected: [], agent: { deny: [], pushNeedsHandoff: false } }
   const key = typeof session.id === 'string' ? session.id.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120) : ''
   return {
     root,

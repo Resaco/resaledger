@@ -9,7 +9,7 @@ import { AGENT_NAMES, detectAgents } from '../guard/agents.mjs'
 import { CONFIG_FILE, CONFIG_VERSION, DEFAULTS, isSafeFolderPath, parseConfig, SAFE_FOLDER_RULE } from '../guard/config.mjs'
 import { ENFORCEMENT_WORKFLOW } from '../guard/enforcement.mjs'
 import { SETUP_MARKER } from '../guard/records.mjs'
-import { detectHookManager, HOOK_NAMES, integrateHookManager, isGitLfsHook, managerGitLfsPrePush, renderHook } from './hooks.mjs'
+import { detectHookManager, HOOK_NAMES, integrateHookManager, isGitLfsHook, managerGitLfsPrePush, MANAGER_HOOKS, renderHook } from './hooks.mjs'
 import { LEGACY_CONFIG_FILE } from './legacy.mjs'
 import { agentsBlock, BUILT_GUARD, claudeFile, detectBase, GITATTRIBUTES_FILE, hasAgentsImport, HOOKS_FOLDER, realRelative, turnOnHooks, withAgentsBlock, withHooksEolRule } from './setup.mjs'
 
@@ -298,7 +298,7 @@ export function planInit(root, options = {}) {
   plan.manager = detectHookManager(root)
   const lfsLine = managerGitLfsPrePush(root, plan.manager)
   if (lfsLine) refuse(`${lfsLine} runs "git lfs pre-push", which would read git's input before the guard, so the guard would check nothing; remove that line: ResaLedger's guard runs Git LFS's pre-push itself`)
-  if (plan.manager === 'husky') plan.managerFiles = HOOK_NAMES.map((name) => `.husky/${name}`)
+  if (plan.manager === 'husky') plan.managerFiles = MANAGER_HOOKS.map((name) => `.husky/${name}`)
   else if (plan.manager === 'simple-git-hooks') plan.managerFiles = ['package.json']
   else if (plan.manager) plan.instructions = integrateHookManager(root, plan.manager, dir).instructions // lefthook and pre-commit: a snippet, no writes
   else {

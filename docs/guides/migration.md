@@ -50,7 +50,7 @@ npx resaledger migrate --dry-run
 
 ```text
 resaledger migrate: agent-ledger 0.x to ResaLedger 1.0 (2 tasks, 1 decision, 1 log entry)
-Create (7):
+Create (8):
 build/tasks/A1-show-the-opening-hours.md
 build/tasks/A2-add-a-price-list.md
 Delete (6):
@@ -93,7 +93,7 @@ npx resaledger migrate
 ✔ records valid: 2 tasks, 1 decision, 2 log entries
 Review the change, then:
 1. Commit the migration:
-git add -A && git add --chmod=+x .githooks/pre-commit .githooks/pre-merge-commit .githooks/commit-msg .githooks/pre-push && git commit -m "chore: migrate to ResaLedger 1.0" -m "Task: maintenance"
+git add -A && git add --chmod=+x .githooks/pre-commit .githooks/pre-merge-commit .githooks/commit-msg .githooks/pre-push .githooks/reference-transaction && git commit -m "chore: migrate to ResaLedger 1.0" -m "Task: maintenance"
 Then run "node build/scripts/records.mjs verify" to run the gates once.
 To undo everything instead:
 git restore -- :/ && git clean -fd -- :/
@@ -157,7 +157,7 @@ npx resaledger migrate
 Commit with the command `migrate` printed, then run the gates once:
 
 ```bash
-git add -A && git add --chmod=+x .githooks/pre-commit .githooks/pre-merge-commit .githooks/commit-msg .githooks/pre-push && git commit -m "chore: migrate to ResaLedger 1.0" -m "Task: maintenance"
+git add -A && git add --chmod=+x .githooks/pre-commit .githooks/pre-merge-commit .githooks/commit-msg .githooks/pre-push .githooks/reference-transaction && git commit -m "chore: migrate to ResaLedger 1.0" -m "Task: maintenance"
 node build/scripts/records.mjs verify
 node build/scripts/records.mjs work
 ```

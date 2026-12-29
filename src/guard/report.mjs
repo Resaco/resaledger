@@ -64,7 +64,7 @@ function ciChangeText(change, text) {
 /** The line of one change to enforcement: its id, what changed, and why it passes or fails. */
 export function ciChangeLine(change, check) {
   if (change.kind === 'listed') return ciChangeText(change, change.what)
-  if (change.decidedBy) return `${ciChangeText(change, change.what)} · weakening, decided in ${change.decidedBy.file}${change.decidedBy.by ? ` by ${change.decidedBy.by}` : ''}`
+  if (change.decidedBy) return `${ciChangeText(change, change.what)} · weakening, decided in the same change: ${change.decidedBy.file}${change.decidedBy.by ? ` by ${change.decidedBy.by}` : ''}`
   const problem = check.problems.find(({ id }) => id === change.id)
   return `✖ ${ciChangeText(change, problem ? problem.message : change.what)}`
 }

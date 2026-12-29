@@ -244,8 +244,8 @@ describe('a fourth lane that edits another lane\'s task', () => {
   })
 
   test('is refused by ci as a pull request into main', () => {
-    // Committed past the hooks on purpose: ci must catch what --no-verify let through.
-    ok(clone.git('commit', '-q', '--no-verify', '-m', 'docs: note on S1'))
+    // Committed past the hooks on purpose: ci must catch what a clone without hooks lets through.
+    ok(clone.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'docs: note on S1'))
     const refused = clone.cli('ci', '--base', 'main', '--head', 'lane-d', '--lane', 'lane-d')
     assert.equal(refused.status, 1, refused.out)
     assert.match(refused.out, held)

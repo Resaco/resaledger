@@ -115,7 +115,7 @@ test('a commit that concludes a conflicted merge is exempt', () => {
   r.git('checkout', '-q', '-b', 'other')
   code(r, 'two\n')
   r.git('add', '-A')
-  passed(r.git('commit', '-q', '--no-verify', '-m', 'feat: two'))
+  passed(r.git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'feat: two'))
   assert.notEqual(r.git('merge', '-q', 'mine').status, 0)
   code(r, 'one and two\n')
   r.git('add', '-A')

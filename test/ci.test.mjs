@@ -589,7 +589,7 @@ describe('ci and changes to enforcement', () => {
       commit(r, decision(id), 'docs: decide', 'Task: maintenance')
       const decided = ci(r, 'pull_request', pullRequest(r, 'lane-a'))
       passed(decided)
-      assert.match(decided.out, new RegExp(`✔ enforcement: 1 change, 1 weakening\\n {2}${escaped}[: ].* · weakening, decided in ledger/decisions/2026-10-15-allow-it\\.md by alice`))
+      assert.match(decided.out, new RegExp(`✔ enforcement: 1 change, 1 weakening\\n {2}${escaped}[: ].* · weakening, decided in the same change: ledger/decisions/2026-10-15-allow-it\\.md by alice`))
     })
   }
 
@@ -839,7 +839,7 @@ describe('ci and a moved workspace', () => {
     const result = ci(r, 'pull_request', pullRequest(r, 'lane-a'))
     passed(result)
     assert.match(result.out, /✔ records: .*2 tasks/)
-    assert.match(result.out, /dir moved from "ledger" to "docs\/ledger" · weakening, decided in docs\/ledger\/decisions\/2026-10-15-move\.md by alice/)
+    assert.match(result.out, /dir moved from "ledger" to "docs\/ledger" · weakening, decided in the same change: docs\/ledger\/decisions\/2026-10-15-move\.md by alice/)
 
     r.git('checkout', '-q', 'main')
     const before = rev(r)
