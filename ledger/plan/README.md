@@ -21,6 +21,7 @@ Status: approved · 2026-10-15 · by Niko Alho
 | D | Documentation and the repository's own files | [D-docs.md](D-docs.md) |
 | L | The demo, the launch drafts and the release candidates | [L-launch.md](L-launch.md) |
 | P | Feedback from the first adoptions, fixed for rc.2 | [P-adoption-feedback.md](P-adoption-feedback.md) |
+| Q | Gates by risk, from an outside review of rc.4, for rc.5 | [Q-gates-by-risk.md](Q-gates-by-risk.md) |
 
 ## The order, and why
 
