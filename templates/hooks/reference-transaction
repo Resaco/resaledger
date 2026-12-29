@@ -4,10 +4,17 @@
 # git runs this for every change of a reference; only a branch of this clone about to move matters.
 [ "$1" = prepared ] || exit 0
 moves=$(cat)
-case $moves in
-  *refs/heads/*) ;;
-  *) exit 0 ;;
-esac
+# A deletion is not judged. git also reports one for each branch it packs, on its own after a
+# commit, so Node must not start for those.
+judged=
+while read -r _ to ref; do
+  case $ref in
+    refs/heads/*) case $to in *[!0]*) judged=yes ;; esac ;;
+  esac
+done <<EOF || exit 1
+$moves
+EOF
+[ -n "$judged" ] || exit 0
 # Finds Node or Bun even when PATH is minimal, as in some editors and GUI clients.
 runtime=
 for candidate in node bun "$HOME/.bun/bin/bun" /opt/homebrew/bin/node /usr/local/bin/node; do

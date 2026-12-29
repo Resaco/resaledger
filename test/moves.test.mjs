@@ -135,6 +135,20 @@ describe('what adds no new commit is left alone', () => {
     ok(r.git('gc', '-q'))
   })
 
+  test('packing the branches, which git does on its own, starts the guard once and not for each of them', { skip: process.platform === 'win32' }, () => {
+    const r = project({ config: { protected: ['main'] } })
+    for (let index = 1; index <= 8; index += 1) ok(r.git('branch', `other-${index}`))
+    // A node that counts its starts, in front of the real one.
+    const shim = temporary()
+    const starts = join(shim, 'starts')
+    writeFileSync(join(shim, 'node'), `#!/bin/sh\necho start >> '${starts}'\nexec '${process.execPath}' "$@"\n`, { mode: 0o755 })
+    writeFileSync(starts, '')
+    ok(run(r.root, 'env', [`PATH=${shim}:${process.env.PATH}`, 'git', 'pack-refs', '--all', '--prune']))
+    assert.deepEqual(readdirSync(join(r.root, '.git', 'refs', 'heads')), [])
+    assert.ok(readFileSync(starts, 'utf8').split('\n').length - 1 <= 1, 'the guard started for the deletions')
+    refused(r.git('update-ref', 'refs/heads/lane', loose(r)), NO_TASK)
+  })
+
   test('a fetch, and another person\'s commits that no hook of this clone judged', () => {
     const r = project({ remote: true })
     colleague(r).commit('theirs.js')
