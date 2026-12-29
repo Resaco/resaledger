@@ -5716,7 +5716,7 @@ function handoffCommand(args = []) {
     if (problems.length === 0 && gates.length > 0) {
       const outcome = verifyGates(root, config, gates)
       if (!outcome.ok) problems.push({ file: '', line: 0, message: outcome.problem ?? 'a gate failed on the code at HEAD. Fix the code; a gate is never weakened to make it pass' })
-    } else if (problems.length > 0 && gates.length > 0 && !gatesPassed(root, 'HEAD', config, gates)) {
+    } else if (problems.length > 0 && gates.length > 0 && handoffCommit(root, 'HEAD') !== null && !gatesPassed(root, 'HEAD', config, gates)) {
       problems.push({ file: '', line: 0, message: 'the gates have not passed on the code at HEAD: handoff runs them when the rest is in order' })
     }
   } catch (error) {
