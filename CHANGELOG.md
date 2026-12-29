@@ -4,6 +4,8 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [1.0.0-rc.5] - 2026-12-29
+
 ### Added
 
 - **Gates can say what they read.** `{ "run": "npm run test:docs", "inputs": ["docs/", "README.md"] }` runs only when one of those files changes. A code file no gate declares, and the files that define what a command runs, belong to every gate. Reading less than before is a weakening change in CI.
@@ -20,10 +22,8 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 ### Changed
 
 - **Gate results are kept in the clone, one for each gate, and shared by its worktrees.** `verify` writes nothing to commit, and a gate that passed on the same content is not run again. `ledger/verified/` goes away, and `update` removes the old stamps. In a new clone, `handoff` runs the gates itself.
-
 - **In CI, a gate that reads the same on the base does not run on the pull request.** A change to documentation no longer runs the tests of the code.
 - **A gate that loses files to another gate's inputs is a weakening change**, and a gate that moves to another list is not.
-
 - **The git hooks run the committed guard**, not the working tree's, so an edit to it loosens nothing before it is judged itself.
 - **Files with a code extension are code in every folder of the workspace**, also under `plan/`, `tasks/`, `decisions/` and `log/`.
 - **The agent hooks refuse changes to `resaledger.*` git settings**, and keep the last valid rules when the committed configuration is not valid.
@@ -130,7 +130,9 @@ The release candidate for ResaLedger 1.0.0, the first release under this name. I
 
 `npx resaledger migrate` converts an agent-ledger 0.1, 0.2 or 0.3 workspace in place. It refuses a dirty tree, builds everything in memory, checks that no line of the old records is lost, rewrites links into the old files, and never commits; it prints the commit command and the undo command (`git restore -- :/ && git clean -fd -- :/`). Merge or close open lanes first, or rebase them onto the migrated base afterwards: a task in progress takes the one open lane whose commits name it. The full mapping is in [section 14 of the specification](ledger/plan/spec.md#14-migration-from-0x).
 
-[Unreleased]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.3...HEAD
+[Unreleased]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.5...HEAD
+[1.0.0-rc.5]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.4...v1.0.0-rc.5
+[1.0.0-rc.4]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.3...v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/Resaco/resaledger/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/Resaco/resaledger/releases/tag/v1.0.0-rc.1

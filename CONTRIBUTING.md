@@ -64,7 +64,7 @@ It runs those of this repository's gates ([.resaledger.json](.resaledger.json)) 
 
 1. Keep the task file's `## Handoff` current while you work, so the next session can continue.
 2. When the task is done, set `- Status: done` and write `- Evidence:`: a command and its result, or a link someone else can open. Move what you built and the choices you made under `## Notes`, and remove the Handoff.
-3. Run `node ledger/scripts/records.mjs verify` and commit the stamp.
+3. Run `node ledger/scripts/records.mjs verify`.
 4. Run `node ledger/scripts/records.mjs handoff`. It must pass before you stop.
 
 ## Issues and pull requests

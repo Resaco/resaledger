@@ -192,6 +192,7 @@ describe('changes', () => {
     assert.match(result.out, /"v9\.9\.9" is not a tag, branch or commit in this repository/)
     const option = changes(r, '--since', '--json')
     assert.equal(option.status, 1)
+    assert.match(changes(r, '--since').out, /--since needs a tag, branch or commit/)
     const unknown = changes(r, '--all')
     assert.equal(unknown.status, 1)
     assert.match(unknown.out, /unknown option "--all"/)
