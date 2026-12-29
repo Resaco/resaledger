@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ResaLedger 1.0.0-rc.5
+// ResaLedger 1.0.0-rc.6
 // The ResaLedger guard: one file with no dependencies, run by the git hooks, the agent
 // hooks and CI. Built from its source modules by scripts/bundle.mjs; do not edit it here.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -10,8 +10,8 @@ import { dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { isatty } from 'node:tty'
 import { fileURLToPath } from 'node:url'
 
-const VERSION = '1.0.0-rc.5'
-const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00","1.0.0-rc.4":"9c3432927f282b014f8d3c44cb04dcd7dc2b6577e9b6ca273d01aa2efa5a5e27"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.5":"4855bb30dbdd321de6fb6811f94e73dbc3099c2675ce8717775508f9316d13b7"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.5":"27a766585aa1f1a381d10d5f5ff06e210d9acf9408e0809ca0642070331b7d16"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.5":"1242540ecf85a533246b0a90426d529ccb8370c3d5757b2357f10e02879a3a22"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.5":"ba6a53c8a8ec188900f2f6405972148fd016410342a646ae1af9e9bf1747815c"},"hooks/reference-transaction":{"1.0.0-rc.5":"137bfce226a6c9ea39d903ae6f023500b45205e5c3eca41ed766aaa6b41e4c6f"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.5":"c47255ca6656f5a2abec0b427d6d7b55bbd226e3fc4a2ff0be27a18a0cb3a522"}}
+const VERSION = '1.0.0-rc.6'
+const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00","1.0.0-rc.4":"9c3432927f282b014f8d3c44cb04dcd7dc2b6577e9b6ca273d01aa2efa5a5e27","1.0.0-rc.5":"939427d83a5bd1849cce5524689e3430623b53cbfc4af8784484bebd3d40e5ff"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.5":"4855bb30dbdd321de6fb6811f94e73dbc3099c2675ce8717775508f9316d13b7","1.0.0-rc.6":"4855bb30dbdd321de6fb6811f94e73dbc3099c2675ce8717775508f9316d13b7"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.5":"27a766585aa1f1a381d10d5f5ff06e210d9acf9408e0809ca0642070331b7d16","1.0.0-rc.6":"27a766585aa1f1a381d10d5f5ff06e210d9acf9408e0809ca0642070331b7d16"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.5":"1242540ecf85a533246b0a90426d529ccb8370c3d5757b2357f10e02879a3a22","1.0.0-rc.6":"1242540ecf85a533246b0a90426d529ccb8370c3d5757b2357f10e02879a3a22"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.5":"ba6a53c8a8ec188900f2f6405972148fd016410342a646ae1af9e9bf1747815c","1.0.0-rc.6":"ba6a53c8a8ec188900f2f6405972148fd016410342a646ae1af9e9bf1747815c"},"hooks/reference-transaction":{"1.0.0-rc.5":"137bfce226a6c9ea39d903ae6f023500b45205e5c3eca41ed766aaa6b41e4c6f","1.0.0-rc.6":"137bfce226a6c9ea39d903ae6f023500b45205e5c3eca41ed766aaa6b41e4c6f"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.5":"c47255ca6656f5a2abec0b427d6d7b55bbd226e3fc4a2ff0be27a18a0cb3a522","1.0.0-rc.6":"d62e607018dbc968fb41c46696ebe84d5f4a94ec8593e54cf9d52cde3341899d"}}
 
 // --- util.mjs ---
 // Small helpers that every part of the guard uses.
@@ -81,7 +81,7 @@ function likelyTypo(name, known) {
 
 // --- config.mjs ---
 // The configuration, .resaledger.json: read, validated and completed with its defaults.
-// The table of keys is spec 5.2; the presets are spec 7.
+// The table of keys is spec 5.2; the presets and the modes are spec 7.
 
 const CONFIG_FILE = '.resaledger.json'
 const CONFIG_VERSION = 2
@@ -92,6 +92,7 @@ const LEGACY_CONFIG_FILE = '.agent-ledger.json'
 const DEFAULTS = Object.freeze({
   dir: 'ledger',
   preset: 'solo',
+  mode: null,
   base: 'main',
   branchPattern: '',
   branchPrefix: '',
@@ -100,14 +101,35 @@ const DEFAULTS = Object.freeze({
   commitStyle: 'free',
   aiAttribution: 'allow',
   codePaths: Object.freeze([]),
-  small: null,
-  gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]), land: Object.freeze([]) }),
+  gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]), land: Object.freeze([]), max: Object.freeze([]) }),
   phases: Object.freeze([]),
   agent: Object.freeze({ deny: Object.freeze([]), pushNeedsHandoff: false })
 })
 
 /** The largest change that may go without a task, unless `small` sets other numbers (spec 5.9). */
 const SMALL_LIMIT = Object.freeze({ lines: 40, files: 5 })
+
+/**
+ * The modes, from the least recorded and tested to the most; null is a project that names none. small is the default
+ * of the key "small": null for no change without a task, and lines and files null for no limit.
+ */
+const MODES = Object.freeze([
+  Object.freeze({ mode: 'light', small: () => ({ lines: null, files: null, paths: [] }) }),
+  Object.freeze({ mode: 'medium', small: () => ({ ...SMALL_LIMIT, paths: [] }) }),
+  Object.freeze({ mode: null, small: () => null }),
+  Object.freeze({ mode: 'max', small: () => null })
+])
+
+/** The default of "small" in a mode. */
+function modeSmall(mode) {
+  return MODES.find((each) => each.mode === (mode ?? null)).small()
+}
+
+/** The largest change that may go without a task, as { lines, files }; null is no limit. With "Task: maintenance" it holds in every project. */
+function smallLimit(config) {
+  if (config.small) return config.small
+  return config.mode === 'max' ? { lines: 0, files: 0 } : SMALL_LIMIT
+}
 
 /** The keys each preset decides. `protected` is a function of the base branch. */
 const PRESETS = Object.freeze({
@@ -119,6 +141,7 @@ const CONFIG_KEYS = [
   'version',
   'dir',
   'preset',
+  'mode',
   'base',
   'protected',
   'requirePushed',
@@ -137,7 +160,7 @@ const CONFIG_KEYS = [
   'agent'
 ]
 const GATE_KEYS = ['run', 'inputs']
-const CONFIG_SECTION_KEYS = { small: ['lines', 'files', 'paths'], gates: ['commit', 'verify', 'land'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
+const CONFIG_SECTION_KEYS = { small: ['lines', 'files', 'paths'], gates: ['commit', 'verify', 'land', 'max'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
 const DENY_RULE_KEYS = ['pattern', 'reason']
 const COMMIT_STYLES = ['free', 'conventional']
 const AI_ATTRIBUTIONS = ['allow', 'forbid']
@@ -317,6 +340,7 @@ function parseConfig(text) {
   }
 
   const preset = oneOf('preset', Object.keys(PRESETS), DEFAULTS.preset)
+  const mode = oneOf('mode', MODES.map((each) => each.mode).filter((name) => name !== null), DEFAULTS.mode)
   const base = string('base', DEFAULTS.base, { nonEmpty: true })
   const fromPreset = PRESETS[preset]
 
@@ -355,8 +379,8 @@ function parseConfig(text) {
     return null
   })
 
-  // Present, even as {}, it lets a small change go without a task; absent, only the limit of maintenance holds.
-  let small = DEFAULTS.small
+  // Present, even as {}, it lets a small change go without a task; absent, the mode decides, and without a mode only the limit of maintenance holds.
+  let small = modeSmall(mode)
   if ('small' in raw) {
     const smallSection = section('small')
     small = { ...SMALL_LIMIT, paths: [] }
@@ -410,7 +434,7 @@ function parseConfig(text) {
     })
     return list
   }
-  const gates = { commit: gateList('commit'), verify: gateList('verify'), land: gateList('land') }
+  const gates = { commit: gateList('commit'), verify: gateList('verify'), land: gateList('land'), max: gateList('max') }
 
   // ci.runGates was a choice until 1.0.0-rc.4. true is what always happens now, so it is read past.
   const ciSection = section('ci')
@@ -466,6 +490,7 @@ function parseConfig(text) {
     version: CONFIG_VERSION,
     dir,
     preset,
+    mode,
     base,
     protected: protectedBranches,
     requirePushed,
@@ -516,7 +541,7 @@ function loadConfig(read) {
 function effectiveConfigJson(config) {
   const { branchRegex, agent, gates, phases, unknown, ...rest } = config
   const written = (list) => list.map(({ run, inputs }) => (inputs === null ? run : { run, inputs }))
-  const plain = { ...rest, gates: { commit: written(gates.commit), verify: written(gates.verify), land: written(gates.land) }, phases, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
+  const plain = { ...rest, gates: { commit: written(gates.commit), verify: written(gates.verify), land: written(gates.land), max: written(gates.max) }, phases, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
   return JSON.stringify(plain, null, 2)
 }
 
@@ -1216,7 +1241,7 @@ const TASK_ID = /^[A-Z]{1,4}\d+(\.\d+)*$/
 const TASK_STATUSES = ['todo', 'doing', 'blocked', 'done', 'dropped']
 
 /** The field names spec 5.3 defines, spelled as they are written. */
-const TASK_FIELDS = ['Status', 'Lane', 'Depends on', 'Plan', 'Evidence', 'Waiting for', 'Reason', 'Issue', 'Taken over from']
+const TASK_FIELDS = ['Status', 'Lane', 'Depends on', 'Plan', 'Evidence', 'Waiting for', 'Reason', 'Issue', 'No tests', 'Taken over from']
 
 // The path of a stamp, which rc.4 and older committed: <dir>/verified/<16 hex digits>.json.
 const TASK_STAMP_PATH = /(^|\/)verified\/[0-9a-f]{16}\.json$/
@@ -1428,8 +1453,11 @@ function validateTask(task, context) {
 
   // Evidence.
   const evidenceText = task.evidence ? [task.evidence.value, ...task.evidence.items].filter((part) => !isEmptyValue(part)).join('\n') : ''
+  const light = context.config.mode === 'light'
   if (task.status === 'done' && evidenceText === '') {
-    if (task.evidence) {
+    if (light) {
+      // A light project says in its commits what was done; its gates run when the work lands.
+    } else if (task.evidence) {
       const placeholder = task.evidence.value.trim()
       const how = placeholder === '' ? 'write after "- Evidence:"' : `replace "${placeholder}" after "- Evidence:" with`
       report(task.evidence.line, `a done task needs evidence: ${how} a command in backticks, a link or a URL, such as "\`npm test\`: 14 of 14"`)
@@ -1474,7 +1502,7 @@ function validateTask(task, context) {
       }
     }
   }
-  if (task.status === 'doing') {
+  if (task.status === 'doing' && !light) {
     const own = task.sections.plan
     const ownContent = own !== null && taskHasContent(own.body.split('\n'))
     if (!planContent && !ownContent) {
@@ -1973,15 +2001,16 @@ function isSharedInput(path) {
   return INPUTS_SHARED.test(path)
 }
 
-/** Every gate of a configuration: the commit gates, the verify gates and the land gates. */
+/** Every gate of a configuration: the commit gates, the verify gates and the land gates, and in the mode max the max gates. */
 function allGates(config) {
-  return [...config.gates.commit, ...config.gates.verify, ...config.gates.land]
+  return [...config.gates.commit, ...config.gates.verify, ...config.gates.land, ...(config.mode === 'max' ? config.gates.max : [])]
 }
 
 /**
  * Which gates of a configuration read a path, as a function (path, gate) → boolean. A gate
  * without inputs reads all code. A gate with inputs reads what they match, the shared files and
  * every code file that no gate of the configuration declares: nobody said who reads it, so all do.
+ * In the mode max every gate reads all code, besides what its inputs match.
  */
 function gateReaders(config) {
   const declared = allGates(config).flatMap(({ inputs }) => inputs ?? [])
@@ -1989,7 +2018,7 @@ function gateReaders(config) {
     if (gate.inputs === null) return isCode(path, config)
     if (matchesInputs(path, gate.inputs)) return true
     if (!isCode(path, config)) return false
-    return isSharedInput(path) || !matchesInputs(path, declared)
+    return config.mode === 'max' || isSharedInput(path) || !matchesInputs(path, declared)
   }
 }
 
@@ -2043,7 +2072,7 @@ function resultsParse(text) {
   }
 }
 
-/** The kept result for a key, { run, commit, at, seconds, tests }, or null. */
+/** The kept result for a key, { run, commit, at, seconds, tests }, or null; commit is null for a run on staged work. */
 function readResult(folder, key) {
   let text
   try {
@@ -2455,9 +2484,15 @@ function runGates(gates, options = {}) {
   return { passed, failure: null }
 }
 
-/** The gates a branch must pass: the commit and verify gates, and on the base branch the land gates too. */
+/** The gates verify runs on a branch: the commit and verify gates, on the base branch and in the mode max the land gates too, and on the base branch in the mode max the max gates. */
 function gatesFor(config, branch) {
-  return branch === config.base ? allGates(config) : [...config.gates.commit, ...config.gates.verify]
+  if (branch === config.base) return allGates(config)
+  return [...config.gates.commit, ...config.gates.verify, ...(config.mode === 'max' ? config.gates.land : [])]
+}
+
+/** The gates that must have passed on a branch for finish and handoff: none on a lane in the mode light, where they run when it lands. */
+function requiredGates(config, branch) {
+  return config.mode === 'light' && branch !== config.base ? [] : gatesFor(config, branch)
 }
 
 /** The branch the working tree is on, or null. */
@@ -2476,10 +2511,10 @@ function gatesLoadConfig(root) {
   return config
 }
 
-/** The given gates with their results in this clone for a commit, as [{ gate, key, result }]; result null when it has none. */
+/** The given gates with their results in this clone for a commit, or for the index with rev null, as [{ gate, key, result }]; result null when it has none. */
 function gateResults(root, rev, config, gates) {
   const folder = sharedFolder(root, 'results')
-  return gateKeys(root, { kind: 'commit', rev }, gates, config).map(({ gate, key }) => ({ gate, key, result: readResult(folder, key) }))
+  return gateKeys(root, gatesSource(rev), gates, config).map(({ gate, key }) => ({ gate, key, result: readResult(folder, key) }))
 }
 
 /** Whether every one of the given gates has passed in this clone on what a commit holds. */
@@ -2487,8 +2522,13 @@ function gatesPassed(root, rev, config, gates) {
   return gateResults(root, rev, config, gates).every(({ result }) => result !== null)
 }
 
-/** The paths a gate reads that have staged, unstaged or untracked changes, in git's order. */
-function gatesUncommitted(root, reads) {
+/** What a run reads, as treeEntries takes it: a commit, or the index with rev null. */
+function gatesSource(rev) {
+  return rev === null ? { kind: 'index' } : { kind: 'commit', rev }
+}
+
+/** The paths a gate reads that have staged, unstaged or untracked changes, in git's order; with staged, only those the index does not hold. */
+function gatesUncommitted(root, reads, staged) {
   // Not util's git(): its trim would cut the leading space of the first status code.
   const result = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   if (result.error) throw result.error
@@ -2499,11 +2539,11 @@ function gatesUncommitted(root, reads) {
     const record = records[index]
     if (record.length < 4) continue
     const state = record.slice(0, 2)
-    paths.push(record.slice(3))
+    if (!staged || state[1] !== ' ') paths.push(record.slice(3))
     // A rename or copy in the index is followed by its original path, which changed too.
     if (state[0] === 'R' || state[0] === 'C') {
       index += 1
-      if (records[index]) paths.push(records[index])
+      if (records[index] && !staged) paths.push(records[index])
     }
   }
   return [...new Set(paths)].filter(reads)
@@ -2533,13 +2573,16 @@ function gatesShown(paths) {
   return paths.length > GATES_SHOWN_PATHS ? `${shown} and ${paths.length - GATES_SHOWN_PATHS} more` : shown
 }
 
-/** Why the working tree is not what a commit holds, in what the gates read, or null. */
-function gatesTreeProblem(root, config) {
+/** Why the working tree is not what a commit holds, or the index with staged, in what the gates read; or null. */
+function gatesTreeProblem(root, config, { staged = false } = {}) {
   const gates = allGates(config)
   const readers = gateReaders(config)
   const reads = (path) => isCode(path, config) || gates.some((gate) => readers(path, gate))
   const what = (paths) => (paths.every((path) => isCode(path, config)) ? 'code' : 'files the gates read')
-  const uncommitted = gatesUncommitted(root, reads)
+  const uncommitted = gatesUncommitted(root, reads, staged)
+  if (uncommitted.length > 0 && staged) {
+    return `${what(uncommitted)} not staged: ${gatesShown(uncommitted)}. Stage them with git add, or put them away: the gates run on what the commit will hold`
+  }
   if (uncommitted.length > 0) {
     return `uncommitted ${what(uncommitted)}: ${gatesShown(uncommitted)}. Commit it first: the gates run on what is committed, and every worktree of this clone shares their results`
   }
@@ -2564,17 +2607,30 @@ function gatesBaseTests(root, config, gates) {
 }
 
 /**
+ * The gates that ran fewer tests on what HEAD holds than on the base, as [{ command, tests, before }],
+ * from the results in this clone. tests is null when the gate no longer says how many ran, which
+ * counts as fewer: a changed reporter would otherwise hide it. Without a number on the base nothing is compared.
+ */
+function gatesFewerTests(root, config, gates) {
+  const base = gatesBaseTests(root, config, gates)
+  return gateResults(root, 'HEAD', config, gates)
+    .filter(({ gate, result }) => result && base.has(gate.run) && (!result.tests || result.tests.passed < base.get(gate.run).passed))
+    .map(({ gate, result }) => ({ command: gate.run, tests: result.tests?.passed ?? null, before: base.get(gate.run).passed }))
+}
+
+/**
  * Runs those of the given gates that have no result yet for what HEAD holds, or all of them with
  * force, and keeps each pass; a gate that fails loses its earlier result. A pass counts only when
- * the files the gates read are the committed ones both before and after it. Waits for a turn on
- * this machine first. Returns { ok, problem, passed, failure, kept }: problem is a refusal from
+ * the files the gates read are the committed ones both before and after it. With staged, the gates
+ * run on what the index holds, which the next commit will. Waits for a turn on this machine first. Returns { ok, problem, passed, failure, kept }: problem is a refusal from
  * before any run, passed and failure are runGates', kept the gates whose earlier result still holds.
  */
-function verifyGates(root, config, gates, { force = false, env } = {}) {
-  const refused = gatesTreeProblem(root, config)
+function verifyGates(root, config, gates, { force = false, env, staged = false } = {}) {
+  const refused = gatesTreeProblem(root, config, { staged })
   if (refused !== null) return { ok: false, problem: refused, passed: [], failure: null, kept: [] }
   const folder = sharedFolder(root, 'results')
-  const missing = () => gateResults(root, 'HEAD', config, gates).filter(({ result }) => force || result === null)
+  const rev = staged ? null : 'HEAD'
+  const missing = () => gateResults(root, rev, config, gates).filter(({ result }) => force || result === null)
   if (missing().length === 0) return { ok: true, problem: null, passed: [], failure: null, kept: gates }
 
   // The run is a sign of life of its lane, so that nobody takes its tasks meanwhile.
@@ -2602,12 +2658,12 @@ function verifyGates(root, config, gates, { force = false, env } = {}) {
         return tests !== null && before && before.passed !== tests.passed ? `, ${config.base} had ${before.passed}` : ''
       },
       onPass: ({ command, seconds, tests, gate }) => {
-        const changed = gatesTreeProblem(root, config)
-        const [now] = gateKeys(root, { kind: 'commit', rev: 'HEAD' }, [gate], config)
+        const changed = gatesTreeProblem(root, config, { staged })
+        const [now] = gateKeys(root, gatesSource(rev), [gate], config)
         if (changed !== null || now.key !== keys.get(gate)) {
           return `${command} passed, but what it reads changed while it ran, so the result is not kept${changed === null ? '. Run verify again' : `: ${changed}`}`
         }
-        keepResult(folder, keys.get(gate), { run: command, commit, seconds, tests, prefix })
+        keepResult(folder, keys.get(gate), { run: command, commit: staged ? null : commit, seconds, tests, prefix })
         return null
       }
     })
@@ -2621,12 +2677,21 @@ function verifyGates(root, config, gates, { force = false, env } = {}) {
   }
 }
 
-/** verify [--force]: runs the gates that have no result yet on the committed code; --force runs them all. */
+/**
+ * verify [--force] [--mode max]: runs the gates that have no result yet on the committed code; --force
+ * runs them all, and --mode max every gate the project has, gates.max too, as the mode max does before the base.
+ */
 function verifyCommand(args = []) {
   let force = false
-  for (const arg of args) {
-    if (arg === '--force') force = true
-    else fail(`unknown option "${arg}" for verify; use --force`)
+  let max = false
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === '--force') force = true
+    else if (args[index] === '--mode') {
+      if (args[index + 1] !== 'max') fail('--mode takes "max", which runs every gate; the project\'s own mode is the key "mode" in .resaledger.json')
+      max = true
+      force = true
+      index += 1
+    } else fail(`unknown option "${args[index]}" for verify; use --force or --mode max`)
   }
   let root
   try {
@@ -2634,8 +2699,9 @@ function verifyCommand(args = []) {
   } catch {
     fail('not inside a git repository')
   }
-  const config = gatesLoadConfig(root)
-  const gates = gatesFor(config, gatesBranch(root))
+  const own = gatesLoadConfig(root)
+  const config = max ? { ...own, mode: 'max' } : own
+  const gates = max ? allGates(config) : gatesFor(config, gatesBranch(root))
   if (gates.length === 0) {
     const land = config.gates.land.length > 0 ? ` on this branch; the land gates run when it lands on ${config.base}` : ''
     console.log(land === '' ? 'No gates are configured in .resaledger.json, so there is nothing to verify.' : `There is nothing to verify${land}.`)
@@ -2679,6 +2745,8 @@ function gatesCommand() {
   print('Commit gates (pre-commit runs them on every commit that changes what they read):', config.gates.commit)
   print('Verify gates ("verify" runs them after the commit gates):', config.gates.verify)
   print(`Land gates (CI and "land" run them on the merged result, and "verify" on ${config.base}):`, config.gates.land)
+  if (config.gates.max.length > 0) print(config.mode === 'max' ? `Max gates (CI, "land" and "verify" on ${config.base} run them last):` : 'Max gates (only "verify --mode max" runs them in this project):', config.gates.max)
+  if (config.mode === 'light') console.log(`\nThe mode is light: on a lane, "verify" runs gates only when you ask, and all of them run before ${config.base}.`)
 }
 
 // --- ids.mjs ---
@@ -3160,7 +3228,7 @@ function remoteLanes(options) {
 
   // Verification only for lanes that change a task: it costs a tree listing per head.
   const holding = lanes.filter((lane) => lane.tasks.length > 0)
-  const gates = gatesFor(config, null)
+  const gates = requiredGates(config, null)
   if (gates.length === 0) for (const lane of holding) lane.verification = 'no-gates'
   else {
     const verified = new Map([...new Set(holding.map((lane) => lane.commit))].map((commit) => [commit, gatesPassed(root, commit, config, gates)]))
@@ -3576,13 +3644,15 @@ function enforcementReadsLess(was, now, declared) {
 
 /**
  * The changes to the gates, list by list. A removed command weakens, unless another list has it
- * now: CI runs all three lists. Reading less weakens too, because a change outside what a gate
+ * now that CI runs: gates.max only counts in the mode max. Reading less weakens too, because a change outside what a gate
  * reads no longer runs it.
  */
-function enforcementGates(before, after) {
-  const patterns = (lists) => allGates({ gates: lists }).flatMap(({ inputs }) => inputs ?? [])
-  const declared = { before: patterns(before), after: patterns(after) }
-  const kept = allGates({ gates: after })
+function enforcementGates(was, now) {
+  const patterns = (config) => allGates(config).flatMap(({ inputs }) => inputs ?? [])
+  const declared = { before: patterns(was), after: patterns(now) }
+  const kept = allGates(now)
+  const { gates: before } = was
+  const { gates: after } = now
   return Object.keys(DEFAULTS.gates).flatMap((list) => {
     const id = `gates.${list}`
     const commands = before[list].map(({ run }) => run)
@@ -3601,14 +3671,27 @@ function enforcementGates(before, after) {
   })
 }
 
+/** The change of the mode: one that records or tests less weakens. */
+function enforcementMode(before, after) {
+  const [was, now] = [before, after].map((mode) => MODES.findIndex((each) => each.mode === mode))
+  const name = (mode) => (mode === null ? 'none' : `"${mode}"`)
+  return enforcementValue('mode', before, after, now < was, `mode ${now < was ? 'lowered' : 'raised'} from ${name(before)} to ${name(after)}`)
+}
+
 /** The change to what may go without a task: allowing it, a higher limit and a path that no longer counts weaken. */
 function enforcementSmall(before, after) {
   if (JSON.stringify(before) === JSON.stringify(after)) return []
   if (after === null) return [enforcementChange('small', false, 'small removed: every code change needs a Task: line')]
   const was = before ?? { ...SMALL_LIMIT, paths: [] }
-  const more = after.lines > was.lines || after.files > was.files || after.paths.some((path) => !was.paths.includes(path))
-  const limits = `${after.lines} lines in ${after.files} files${after.paths.length > 0 ? `, not counting ${enforcementQuoted(after.paths)}` : ''}`
+  const higher = (now, then) => then !== null && (now === null || now > then)
+  const more = higher(after.lines, was.lines) || higher(after.files, was.files) || after.paths.some((path) => !was.paths.includes(path))
+  const limits = after.lines === null ? 'any size' : `${after.lines} lines in ${after.files} files${after.paths.length > 0 ? `, not counting ${enforcementQuoted(after.paths)}` : ''}`
   return [enforcementChange('small', before === null || more, before === null ? `small added: a change of up to ${limits} needs no task` : `small changed to ${limits}`)]
+}
+
+/** Whether what may go without a task is what the mode says, and no key of its own. */
+function enforcementFromMode({ mode, small }) {
+  return JSON.stringify(small) === JSON.stringify(modeSmall(mode))
 }
 
 /** The changes between two effective configurations, key by key (spec 5.2). */
@@ -3648,8 +3731,10 @@ function configChanges(before, after) {
       `aiAttribution changed from "${before.aiAttribution}" to "${after.aiAttribution}"`
     ),
     ...enforcementList('codePaths', before.codePaths, after.codePaths),
-    ...enforcementSmall(before.small, after.small),
-    ...enforcementGates(before.gates, after.gates),
+    ...enforcementMode(before.mode, after.mode),
+    // What only follows from the mode is said by the mode.
+    ...(before.mode !== after.mode && enforcementFromMode(before) && enforcementFromMode(after) ? [] : enforcementSmall(before.small, after.small)),
+    ...enforcementGates(before, after),
     ...enforcementValue('phases', before.phases.join(', '), after.phases.join(', '), false, `phases changed from [${before.phases.join(', ')}] to [${after.phases.join(', ')}]`)
   ]
   const denyChanges = enforcementList('agent.deny', deny(before), deny(after))
@@ -3786,10 +3871,11 @@ function addedDecisions(mergeBaseReader, headReader, mergeBaseDir, dir) {
  * The enforcement check of a pull request: the changes from `from` (the merge base, or the base
  * when the merge base has no configuration) to the head, each weakening one matched with a
  * decision the pull request adds. `adds` is true when the base has no configuration: then there
- * is nothing to compare against. Returns { check, changes } with changes as
+ * is nothing to compare against. more are weakening changes found elsewhere, as [{ id, what }],
+ * such as fewer tests in the mode max. Returns { check, changes } with changes as
  * [{ id, kind, file, what, decidedBy: { file, by } | null }].
  */
-function enforcementCheck(root, { from, mergeBase, head, adds, released = releasedTable() }) {
+function enforcementCheck(root, { from, mergeBase, head, adds, more = [], released = releasedTable() }) {
   const check = { name: 'enforcement', ok: true, problems: [], counts: { changes: 0, weakening: 0 }, note: null }
   if (adds) return { check: { ...check, skipped: true, note: 'the base has no configuration, so there is nothing to compare against' }, changes: [] }
 
@@ -3804,6 +3890,7 @@ function enforcementCheck(root, { from, mergeBase, head, adds, released = releas
   else found.push(enforcementChange('config', true, `${CONFIG_FILE} is not a valid configuration in the head`))
   const dir = after.config?.dir ?? before.dir
   found.push(...fileChanges(beforeReader, headReader, before.dir, dir, released))
+  for (const { id, what } of more) found.push(enforcementChange(id, true, what, ''))
 
   const mergeBaseDir = (mergeBaseReader === beforeReader ? before : loadConfig(mergeBaseReader).config)?.dir ?? before.dir
   const decisions = addedDecisions(mergeBaseReader, headReader, mergeBaseDir, dir)
@@ -3986,7 +4073,8 @@ function smallSize(root, config, { from, to, paths, parents = [from], released =
     else fixed.set(file, "which holds the agent's hooks")
   }
 
-  const words = smallGateWords(config, before.read('package.json'))
+  // Without a limit there is nothing to measure for what the gates run: only the rules themselves need a task.
+  const words = smallLimit(config).lines === null ? new Set() : smallGateWords(config, before.read('package.json'))
   const counted = paths.filter((path) => isCode(path, config) && !settled.has(path))
   const sizes = (parents.some((parent) => parent !== null) ? parents : [start]).map((parent) => smallLines(root, parent, to))
   const files = []
@@ -4011,14 +4099,20 @@ function smallAmount({ lines, files }) {
   return `${plural(lines, 'line')} in ${plural(files, 'file')}`
 }
 
+/** Whether a number of lines and files is within a limit, whose numbers are null for none. */
+function smallWithin(limit, lines, files) {
+  return (limit.lines === null || lines <= limit.lines) && (limit.files === null || files <= limit.files)
+}
+
 /** Why a change is too large to go without a task, as a clause, or null when it is small. */
 function smallReason(size, config) {
   if (size.fixed.length > 0) {
     const [{ path, why }] = size.fixed
     return `it changes ${path}, ${why}${size.fixed.length > 1 ? `, and ${size.fixed.length - 1} more such ${size.fixed.length === 2 ? 'file' : 'files'}` : ''}`
   }
-  const limit = config.small ?? SMALL_LIMIT
-  if (size.lines <= limit.lines && size.files.length <= limit.files) return null
+  const limit = smallLimit(config)
+  if (smallWithin(limit, size.lines, size.files.length)) return null
+  if (limit.lines === 0) return `it changes ${smallAmount({ lines: size.lines, files: size.files.length })}, and in the mode "${config.mode}" every code change needs a task`
   return `it changes ${smallAmount({ lines: size.lines, files: size.files.length })}, and the limit is ${smallAmount(limit)}`
 }
 
@@ -4030,9 +4124,9 @@ function smallTotal(commits) {
 
 /** The problem of a lane whose commits without a task are too large together, as a message, or null. */
 function smallLaneProblem(commits, config) {
-  const limit = config.small ?? SMALL_LIMIT
+  const limit = smallLimit(config)
   const total = smallTotal(commits)
-  if (commits.length < 2 || (total.lines <= limit.lines && total.files <= limit.files)) return null
+  if (commits.length < 2 || smallWithin(limit, total.lines, total.files)) return null
   const shown = commits.slice(-SMALL_SHOWN).map(({ short, subject }) => (short === '' ? 'this one' : `${short} "${subject}"`)).join(', ')
   return `the ${commits.length} commits of this lane that name no task change ${smallAmount(total)} together, and the limit is ${smallAmount(limit)} for a lane (${commits.length > SMALL_SHOWN ? 'the last ones: ' : ''}${shown}). Work of this size needs a task: add one, claim it and name it in the commits from here on`
 }
@@ -4516,7 +4610,8 @@ function checkCommit(commit, context) {
       if (large !== null) problem(`is "Task: maintenance", but ${large}. Give it a task: add one, claim it and name it in a "Task: <id>" line`)
     } else if (!config.small || size === null) {
       problem(
-        'changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change'
+        config.mode === 'max' ? 'changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to; in the mode "max" every code change needs one'
+        : 'changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a small change with no behaviour change'
       )
     } else if (large !== null) problem(`names no task and is not small: ${large}. Add a trailer line "Task: <id>" to the message body for the task it belongs to`)
     return problems
@@ -4962,12 +5057,12 @@ function githooksCommittedConfig(root, rev) {
 /**
  * The configuration a change is judged by: its own (for dir, the records and the rest), with
  * the rules taken from a committed configuration it cannot change (spec 12): the base, the
- * protected branches, branchPattern and the gates. Without rules, its own hold.
+ * protected branches, branchPattern, the mode, small and the gates. Without rules, its own hold.
  */
 function githooksWithRules(config, rules) {
   if (!rules) return config
-  const { base, branchPattern, branchRegex, gates, small } = rules
-  return { ...config, base, protected: rules.protected, branchPattern, branchRegex, gates, small }
+  const { base, branchPattern, branchRegex, gates, mode, small } = rules
+  return { ...config, base, protected: rules.protected, branchPattern, branchRegex, gates, mode, small }
 }
 
 /**
@@ -5271,7 +5366,7 @@ function commitMsg(file) {
   }
   problems.push(
     ...checkCommit(commit, {
-      config: { ...config, small: rules.small },
+      config: { ...config, mode: rules.mode, small: rules.small },
       lane: currentLane(),
       skipGitHubMerges: false,
       task: (id) => githooksTaskIn(reader, config.dir, id),
@@ -5460,6 +5555,56 @@ function githooksLfsPrePush(root, input, lines, args) {
   const result = spawnSync('git', ['lfs', 'pre-push', ...args], { cwd: root, input: refs, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true })
   if (result.error) fail(`git lfs pre-push could not run: ${result.error.message}`)
   process.exit(result.status ?? 1)
+}
+
+// --- testchange.mjs ---
+// A change without tests (spec 7): in the mode max, a lane that changes code changes a test file
+// too, or one of its tasks says why not in its "No tests:" field. One rule for handoff, land and CI.
+
+const TESTCHANGE_FIELD = 'No tests'
+const TESTCHANGE_FOLDER = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|testing)\//i
+const TESTCHANGE_NAME = /(^|\/)(test_[^/]+|conftest\.py|[^/]+([._-](test|tests|spec|e2e|cy))\.[^/]+|[^/]+(Test|Tests|Spec|TestCase)\.[A-Za-z]+)$/
+const TESTCHANGE_SHOWN = 3
+
+/** Whether a path is a test file, by the folders and names the common test runners use. */
+function isTestFile(path) {
+  return TESTCHANGE_FOLDER.test(path) || TESTCHANGE_NAME.test(path)
+}
+
+/** The paths a range changes: { changed, kept }, kept those that still exist at its end. */
+function testchangePaths(root, from, to) {
+  const list = (...options) => {
+    const result = spawnSync('git', ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', ...options, from, to, '--'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+    if (result.error) throw result.error
+    if (result.status !== 0) throw new Error(`git diff failed: ${result.stderr.trim()}`)
+    return result.stdout.split('\0').filter((path) => path !== '')
+  }
+  return { changed: list(), kept: list('--diff-filter=d') }
+}
+
+/**
+ * Why a range of a lane's commits needs a test, as a problem, or null: the mode is max, it changes
+ * code, it adds or changes no test file (deleting one is no test, and neither is a
+ * document in a test folder), and no task its commits name got the field in the range: a reason given
+ * for an earlier change does not cover this one. tasks are the parsed tasks at its end. The guard's own released files and lockfiles are no code here.
+ */
+function testChangeProblem(root, config, { from, to, tasks, released }) {
+  if (config.mode !== 'max' || from === null) return null
+  const { changed, kept } = testchangePaths(root, from, to)
+  if (kept.some((path) => isTestFile(path) && isCode(path, config) && !path.startsWith(`${config.dir}/`))) return null
+  const size = smallSize(root, config, { from, to, paths: changed, released })
+  const code = size === null ? [] : [...new Set([...size.files, ...size.fixed.map(({ path }) => path)])]
+  if (code.length === 0) return null
+  const ids = new Set(readCommits(root, [`${from}..${to}`]).flatMap(({ message }) => taskTrailers(message).ids))
+  const reason = (task) => task?.fields.find(({ name, value }) => name === TESTCHANGE_FIELD && !isEmptyValue(value))?.value ?? null
+  const before = taskRecordsById(treeReader({ kind: 'commit', rev: from, root }), config.dir)
+  if (tasks.some((task) => ids.has(task.id) && reason(task) !== null && reason(task) !== reason(before.get(task.id)?.task))) return null
+  const shown = code.slice(0, TESTCHANGE_SHOWN).join(', ')
+  return {
+    file: '',
+    line: 0,
+    message: `this lane changes code (${shown}${code.length > TESTCHANGE_SHOWN ? ` and ${code.length - TESTCHANGE_SHOWN} more` : ''}) and no test file. Add or change a test, or say why none is needed with "- ${TESTCHANGE_FIELD}: <why>" in the task its commits name; the mode "max" asks for one`
+  }
 }
 
 // --- handoff.mjs ---
@@ -5668,6 +5813,9 @@ function handoffProblems(context) {
   const range = handoffUnpushedRange(root, config, lane)
   problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root, laneStart: smallLaneStart(root, config, lane, 'HEAD') }))
 
+  const untested = testChangeProblem(root, config, { from: range.from, to: 'HEAD', tasks: workspace.tasks })
+  if (untested !== null) problems.push(untested)
+
   if (config.requirePushed && lane !== null) problems.push(...handoffPushProblems(root, lane))
   const gates = handoffGates(config, lane)
   if (!context.skipGates && gates.length > 0 && !gatesPassed(root, 'HEAD', config, gates)) {
@@ -5678,10 +5826,10 @@ function handoffProblems(context) {
 
 /**
  * The gates a lane must have passed to be handed over: none when only commit gates are
- * configured, since pre-commit ran them.
+ * configured, since pre-commit ran them, and none on a lane in the mode light.
  */
 function handoffGates(config, lane) {
-  const gates = gatesFor(config, lane)
+  const gates = requiredGates(config, lane)
   return gates.length > config.gates.commit.length ? gates : []
 }
 
@@ -5731,7 +5879,8 @@ function handoffCommand(args = []) {
     writeWhole(handoffMark(root, lane), `${handoffCommit(root, 'HEAD')}\n`)
   }
   const parts = ['records valid']
-  parts.push(gates.length > 0 ? 'the gates passed on this code' : 'no verify gates to pass')
+  const later = config.mode === 'light' && lane !== config.base && allGates(config).length > config.gates.commit.length
+  parts.push(gates.length > 0 ? 'the gates passed on this code' : later ? `the gates run when this lands on ${config.base}` : 'no verify gates to pass')
   if (lane === null) parts.push('detached HEAD, so no lane checks')
   else {
     parts.push('every task in progress has a current handoff note')
@@ -7079,12 +7228,13 @@ function workSummary(task) {
 
 /**
  * Whether the gates passed on the code at HEAD: 'verified' when each has a result for it in this
- * clone, 'unverified' when not, 'no-gates' or 'no-commits' when there is nothing to check.
+ * clone, 'unverified' when not, 'at-landing' on a lane in the mode light, 'no-gates' or 'no-commits'
+ * when there is nothing to check.
  */
 function workVerification(config, root, lane) {
-  const wanted = gatesFor(config, lane)
+  const wanted = requiredGates(config, lane)
   const gates = wanted.length
-  if (gates === 0) return { state: 'no-gates', gates }
+  if (gates === 0) return { state: gatesFor(config, lane).length > 0 ? 'at-landing' : 'no-gates', gates }
   try {
     return { state: gatesPassed(root, 'HEAD', config, wanted) ? 'verified' : 'unverified', gates }
   } catch {
@@ -7193,7 +7343,7 @@ function workText(state) {
   }
   const line = (task, extra) => `  ${task.id}  ${task.title}${extra ? ` — ${extra}` : ''}`
 
-  const verified = { verified: ' · verified', unverified: ' · not verified', 'no-commits': '', 'no-gates': '' }[state.verification.state]
+  const verified = { verified: ' · verified', unverified: ' · not verified', 'at-landing': ' · tested when it lands', 'no-commits': '', 'no-gates': '' }[state.verification.state]
   out.push(`ResaLedger · lane ${state.lane ?? '(detached HEAD)'} · ${state.preset} · hooks ${state.hooks.active ? 'on' : 'off'}${verified}`)
   if (state.goal) out.push(`Goal: ${state.goal}`)
 
@@ -7550,6 +7700,8 @@ function ciCheckLine(check, result) {
       return `ownership: ${problems}${plural(counts.changed, 'task')} changed${note}`
     case 'ids':
       return `ids: ${problems}${plural(counts.added, 'new id')}, against ${plural(counts.branches, 'branch', 'branches')}${note}`
+    case 'tests':
+      return check.ok ? 'tests: a test file changed, or none was needed' : 'tests: code changed without a test'
     case 'moved':
       return `tasks moved: ${counts.moved}`
     case 'enforcement': {
@@ -8178,12 +8330,15 @@ function ciSameGates(root, config, one, other) {
  * - same: { commit, name }, a commit whose own check runs the gates: a gate that reads the same
  *   there does not run again, because this change cannot be what breaks it;
  * - results: a folder of results that only checks of the base branch write;
- * - local: this is a landing in a clone, whose kept results and turns count (verifyGates).
+ * - local: this is a landing in a clone, whose kept results and turns count (verifyGates);
+ * - fresh: with local, no kept result counts, as for the first lane of a landing in the mode max;
+ * - before: { commit, results }, the base and its folder of results, to compare the numbers of tests with.
+ * In the mode max no earlier result counts, so every gate runs. gates.fewer are the gates that ran fewer tests than on the base.
  */
-function ciGatesCheck(root, config, { checkout, same = null, results = null, local = false }) {
+function ciGatesCheck(root, config, { checkout, same = null, results = null, local = false, fresh = false, before = null }) {
   const all = allGates(config)
   const result = { name: 'gates', ok: true, problems: [], counts: { gates: all.length }, note: checkout.note ?? null }
-  const gates = { mode: 'none', ranOn: null, passed: [], kept: [], failure: null }
+  const gates = { mode: 'none', ranOn: null, passed: [], kept: [], failure: null, fewer: [] }
   if (all.length === 0) return { check: { ...result, skipped: true, note: 'no gates are configured' }, gates }
   const refuse = (message) => {
     result.ok = false
@@ -8197,18 +8352,26 @@ function ciGatesCheck(root, config, { checkout, same = null, results = null, loc
     refuse(`the gates did not run: ${checkout.problem}, so they would judge other code. Check out the head before running ci`)
     return { check: result, gates }
   }
+  // Read before the gates run the change's own code, and only the numbers: they can fail a change, never let one through.
+  const numbers = new Map()
+  if (before?.results) {
+    const keys = gateKeys(root, { kind: 'commit', rev: before.commit }, all, ciTreeConfig(root, before.commit, config))
+    for (const { gate, key } of keys) numbers.set(gate.run, readResult(before.results, key)?.tests ?? null)
+  }
   let outcome
   if (local) {
-    outcome = verifyGates(root, config, all, { env: ciGatesEnv(process.env) })
+    outcome = verifyGates(root, config, all, { env: ciGatesEnv(process.env), force: fresh })
+    if (outcome.ok) gates.fewer = gatesFewerTests(root, config, all)
     if (outcome.problem !== null) refuse(`the gates did not run: ${outcome.problem}`)
     gates.kept = outcome.kept.map(({ run }) => ({ command: run, why: 'passed on the same content' }))
   } else {
     const keep = (gate, why) => gates.kept.push({ command: gate.run, why })
-    const unchanged = same === null ? [] : ciSameGates(root, config, same.commit, gates.ranOn)
+    const max = config.mode === 'max'
+    const unchanged = same === null || max ? [] : ciSameGates(root, config, same.commit, gates.ranOn)
     const keys = results === null ? new Map() : new Map(gateKeys(root, { kind: 'commit', rev: gates.ranOn }, all, config).map(({ gate, key }) => [gate, key]))
     const todo = all.filter((gate) => {
       if (unchanged.includes(gate)) keep(gate, `reads the same as ${same.name} at ${ciShort(same.commit)}, which its own check tests`)
-      else if (keys.has(gate) && readResult(results, keys.get(gate)) !== null) keep(gate, 'passed on the same content')
+      else if (!max && keys.has(gate) && readResult(results, keys.get(gate)) !== null) keep(gate, 'passed on the same content')
       else return true
       return false
     })
@@ -8222,6 +8385,10 @@ function ciGatesCheck(root, config, { checkout, same = null, results = null, loc
     })
   }
   gates.passed = outcome.passed
+  for (const { command, tests } of local ? [] : gates.passed) {
+    const was = numbers.get(command) ?? null
+    if (was !== null && (!tests || tests.passed < was.passed)) gates.fewer.push({ command, tests: tests?.passed ?? null, before: was.passed })
+  }
   if (outcome.failure) {
     const { command, status } = outcome.failure
     gates.failure = { command, status }
@@ -8306,14 +8473,22 @@ function ciPullRequest(root, options) {
   // On GitHub, the push to the base runs the gates there, so a gate this change does not touch
   // rests. No push runs them on any other branch, so a pull request into one runs them all.
   const same = options.source === 'github' && !rules.adds && options.baseRef === config.base ? { commit: base, name: config.base } : null
-  const { check, gates } = ciGatesCheck(root, configAt(head), { checkout, same, local: options.local })
+  const { check, gates } = ciGatesCheck(root, configAt(head), { checkout, same, local: options.local, fresh: options.fresh, before: { commit: base, results: options.results ?? null } })
   checks.push(check)
+
+  // The mode max also asks for tests: a changed test file, and no fewer tests than on the base.
+  const max = config.mode === 'max' && !rules.adds && !release
+  if (max) {
+    const problem = testChangeProblem(root, configAt(head), { from: mergeBase, to: head, tasks: [...headTasks.values()].map(({ task }) => task), released: options.released ?? releasedTable() })
+    checks.push({ name: 'tests', ok: problem === null, problems: problem === null ? [] : [problem], counts: {}, note: null })
+  }
+  const more = max ? gates.fewer.map(({ command, tests, before }) => ({ id: 'tests', what: `${JSON.stringify(command)} ${tests === null ? 'no longer says how many tests ran' : `ran ${tests} tests`}, and ${config.base} has ${before}` })) : []
 
   // The pull request's own changes start at the merge base; a merge base from before the base
   // added ResaLedger has no configuration, so the base stands in for it.
   const mergeBaseConfig = loadConfig(treeReader({ kind: 'commit', rev: mergeBase, root })).config
   const from = mergeBaseConfig ? mergeBase : base
-  const enforcement = enforcementCheck(root, { from, mergeBase, head, adds: rules.adds, released: options.released ?? releasedTable() })
+  const enforcement = enforcementCheck(root, { from, mergeBase, head, adds: rules.adds, more, released: options.released ?? releasedTable() })
   checks.push(enforcement.check)
   return { base, mergeBase, rules, checks, moved, gates, enforcement: enforcement.changes }
 }
@@ -8437,11 +8612,11 @@ function ciResult(options) {
   }
 }
 
-const CI_USAGE = 'use --base <rev> --head <rev> [--lane <branch>], --release <folder>, --only-base-pushes and --local'
+const CI_USAGE = 'use --base <rev> --head <rev> [--lane <branch>], --release <folder>, --only-base-pushes, --local and --fresh'
 
 /** The flags of ci: { base, head, lane, release, onlyBasePushes }; throws on an unknown one. */
 function ciFlags(args) {
-  const flags = { onlyBasePushes: false, local: false }
+  const flags = { onlyBasePushes: false, local: false, fresh: false }
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     if (arg === '--only-base-pushes') {
@@ -8450,6 +8625,10 @@ function ciFlags(args) {
     }
     if (arg === '--local') {
       flags.local = true
+      continue
+    }
+    if (arg === '--fresh') {
+      flags.fresh = true
       continue
     }
     if (!['--base', '--head', '--lane', '--release'].includes(arg)) throw new CiError(`unknown option "${arg}" for ci; ${CI_USAGE}`)
@@ -8467,13 +8646,14 @@ function ciFlags(args) {
  * check a push of the commits from --base to --head. --release and --only-base-pushes apply to both.
  */
 function ciOptions(args, env = process.env) {
-  const { base, head, lane, release = null, onlyBasePushes, local } = ciFlags(args)
+  const { base, head, lane, release = null, onlyBasePushes, local, fresh } = ciFlags(args)
   // The folder with the results of the base branch's own checks, which the workflow brings back.
   const extra = { release, onlyBasePushes, results: env.RESALEDGER_RESULTS || null }
   if (local && !(base && head && lane)) throw new CiError('--local is for the check of a landing: it needs --base, --head and --lane')
+  if (fresh && !local) throw new CiError('--fresh is for the check of a landing: it needs --local')
   if (base || head || lane) {
     if (!base || !head) throw new CiError('ci needs both --base <rev> and --head <rev>, and --lane <branch> for a pull request')
-    if (lane) return { event: 'pull_request', source: 'flags', base, head, lane, fork: false, number: null, local, ...extra }
+    if (lane) return { event: 'pull_request', source: 'flags', base, head, lane, fork: false, number: null, local, fresh, ...extra }
     return { event: 'push', source: 'flags', before: base, after: head, ref: null, ...extra }
   }
 
@@ -8512,7 +8692,7 @@ function ciOptions(args, env = process.env) {
 }
 
 /**
- * ci [--base <rev> --head <rev> [--lane <branch>]] [--release <folder>] [--only-base-pushes] [--local]:
+ * ci [--base <rev> --head <rev> [--lane <branch>]] [--release <folder>] [--only-base-pushes] [--local [--fresh]]:
  * runs the CI check and prints it; writes the job summary when GITHUB_STEP_SUMMARY is set, also
  * when the check fails or cannot run; comments on the pull request when it can; exits 1 when a
  * check fails.
@@ -9246,9 +9426,10 @@ function taskCommand(id) {
 // finish (spec 6.8): sets a task done and writes what the gates showed as its evidence, so that
 // nobody copies a command's result by hand. It runs the gates that have no result yet, exactly as
 // verify does. Evidence that is there already stays: a check made by eye is still written by hand.
+// Staged work is tested as the next commit will hold it, so that one commit has the work and its closed task.
 
 // A line that an earlier finish wrote; a new one takes its place.
-const FINISH_LINE = /^`.+`: passed(?:, \d+ tests?)?, at [0-9a-f]{7,64}$/
+const FINISH_LINE = /^`.+`: (?:passed(?:, \d+ tests?)?, (?:at [0-9a-f]{7,64}|in this commit)|runs when this lands on \S+)$/
 const FINISH_ITEM = /^[ \t]+[-*+][ \t]+(.*)$/
 
 /** Prints a refusal and stops with exit code 1. */
@@ -9257,10 +9438,15 @@ function finishRefuse(message) {
   process.exit(1)
 }
 
-/** One gate's result as evidence: the command, the number of tests when it is known, and the commit. */
+/** A gate's command as a code span. */
+function finishCode(run) {
+  return run.includes('`') ? `\`\` ${run} \`\`` : `\`${run}\``
+}
+
+/** One gate's result as evidence: the command, the number of tests when it is known, and the commit, or null for the one about to be made. */
 function finishLine({ run, tests }, commit) {
-  const code = run.includes('`') ? `\`\` ${run} \`\`` : `\`${run}\``
-  return `${code}: passed${tests ? `, ${plural(tests.passed, 'test')}` : ''}, at ${commit}`
+  const code = finishCode(run)
+  return `${code}: passed${tests ? `, ${plural(tests.passed, 'test')}` : ''}, ${commit === null ? 'in this commit' : `at ${commit}`}`
 }
 
 /**
@@ -9318,25 +9504,32 @@ function finishCommand(args = []) {
     finishRefuse(`${id} is ${holder}, and only the lane that holds a task finishes it. Take it first with claim ${id}`)
   }
 
-  const gates = gatesFor(config, lane)
+  const gates = requiredGates(config, lane)
+  // On a lane in the mode light the gates run when it lands, and evidence is optional.
+  const light = config.mode === 'light'
   const written = task.evidence !== null && [task.evidence.value, ...task.evidence.items].some((value) => !isEmptyValue(value))
-  if (gates.length === 0 && !written) {
+  if (gates.length === 0 && !written && !light) {
     finishRefuse(`no gates are configured, so there is no result to write. Write the evidence in ${task.file} yourself: a command in backticks with its result, a link or a URL`)
   }
   if (spawnSync('git', ['rev-parse', '--verify', '-q', 'HEAD'], { cwd: root }).status !== 0) fail('there is no commit yet; commit the work first')
 
   let lines = []
+  let staged = spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: root }).status === 1
+  if (light && gates.length === 0 && !written) lines = gatesFor(config, lane).map(({ run }) => `${finishCode(run)}: runs when this lands on ${config.base}`)
   if (gates.length > 0) {
     let outcome
     try {
-      outcome = verifyGates(root, config, gates)
+      staged = gatesTreeProblem(root, config) !== null
+      outcome = verifyGates(root, config, gates, { staged })
     } catch (error) {
       fail(error.message)
     }
     if (outcome.problem !== null) finishRefuse(`${id} is not finished: ${outcome.problem}`)
     if (!outcome.ok) finishRefuse(`${id} is not finished: a gate failed. Fix the code; a gate is never weakened to make it pass`)
     const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim()
-    lines = gateResults(root, 'HEAD', config, gates).map(({ gate, result }) => finishLine({ run: gate.run, tests: result?.tests ?? null }, commit))
+    const results = gateResults(root, staged ? null : 'HEAD', config, gates)
+    if (results.some(({ result }) => result === null)) finishRefuse(`${id} is not finished: what the gates read changed after they passed. Run finish again`)
+    lines = results.map(({ gate, result }) => finishLine({ run: gate.run, tests: result.tests ?? null }, staged ? null : commit))
   }
 
   // Read again: the gates may have taken minutes, and the file may have changed meanwhile.
@@ -9346,11 +9539,13 @@ function finishCommand(args = []) {
   if (now.status !== 'doing' || now.lane !== lane || currentLane(root) !== lane) finishRefuse(`${task.file} changed while the gates ran, so nothing was written. Look at it and run finish again`)
   writeWhole(join(root, task.file), finishText(text, lines))
 
-  console.log(`✔ ${id} is done, with its evidence in ${task.file}`)
+  console.log(`✔ ${id} is done${lines.length > 0 || written ? ', with its evidence' : ''} in ${task.file}`)
   for (const line of lines) console.log(`  ${line}`)
-  console.log('  This says that the checks passed. Add by hand what they do not show, such as a page you looked at.')
+  if (light && gates.length === 0) console.log('  Nothing was run here: run the tests of what you changed yourself, and the gates run when the lane lands.')
+  else console.log('  This says that the checks passed. Add by hand what they do not show, such as a page you looked at.')
   if (task.sections.handoff !== null) console.log('  The ## Handoff section is for work in progress: take it out, and move what is still useful to ## Notes.')
-  console.log(`  Commit it: git add ${task.file} && git commit -m "chore: finish ${id}" -m "Task: ${id}"`)
+  if (staged && spawnSync('git', ['add', '--', task.file], { cwd: root }).status === 0) console.log(`  It is staged with the work. Commit both together, with the line "Task: ${id}"`)
+  else console.log(`  Commit it: git add ${task.file} && git commit -m "chore: finish ${id}" -m "Task: ${id}"`)
 }
 
 // --- land.mjs ---
@@ -9460,9 +9655,12 @@ function landTogether(root, config, lanes) {
     }
     const tested = landCommit(worktree, 'HEAD')
     const judge = join(folder, 'records.mjs')
-    writeFileSync(judge, landJudge(root, config))
+    const text = landJudge(root, config)
+    writeFileSync(judge, text)
+    // In the mode max every landing runs every gate from scratch, once for all its lanes.
+    const fresh = config.mode === 'max' && text.includes("'--fresh'")
     for (const lane of lanes) {
-      const args = ['ci', '--local', '--base', before, '--head', landCommit(root, `refs/heads/${lane}`), '--lane', lane]
+      const args = ['ci', '--local', '--base', before, '--head', landCommit(root, `refs/heads/${lane}`), '--lane', lane, ...(fresh && lane === lanes[0] ? ['--fresh'] : [])]
       const result = spawnSync(process.execPath, [judge, ...args], { cwd: worktree, stdio: ['ignore', 'inherit', 'inherit'] })
       // Ended by a signal: an interrupt, which says nothing about the lane.
       if (result.signal !== null) return LAND_STOPPED
