@@ -2,7 +2,7 @@
 // a runtime, turning the hooks on, and adding the guard's calls to hook managers.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { detectHookManager, HOOK_NAMES, integrateHookManager, renderHook } from '../src/cli/hooks.mjs'
@@ -167,7 +167,7 @@ test('without node on PATH, a hook takes the newest Node that nvm installed', { 
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, `#!/bin/sh\necho "v${version} $*" > picked.txt\n`, { mode: 0o755 })
   }
-  const result = spawn(r.root, '/bin/sh', ['.githooks/commit-msg', 'MSG'], { ...ENV, PATH: '/usr/bin:/bin', HOME: home })
+  const result = spawn(r.root, '/bin/sh', ['.githooks/commit-msg', 'MSG'], { ...ENV, PATH: pathWithoutNode(), HOME: home })
   assert.equal(result.status, 0, result.out)
   assert.equal(r.read('picked.txt'), 'v20.10.2 ledger/scripts/records.mjs commit-msg MSG\n')
 })
@@ -175,10 +175,17 @@ test('without node on PATH, a hook takes the newest Node that nvm installed', { 
 test('without any runtime, a hook says so in one line and fails', { skip: !noFallback && 'a fixed fallback path holds node here' }, () => {
   const r = repository()
   install(r, RECORDER)
-  const result = spawn(r.root, '/bin/sh', ['.githooks/pre-push', 'origin', 'url'], { ...ENV, PATH: '/usr/bin:/bin', HOME: temporary() })
+  const result = spawn(r.root, '/bin/sh', ['.githooks/pre-push', 'origin', 'url'], { ...ENV, PATH: pathWithoutNode(), HOME: temporary() })
   assert.equal(result.status, 1)
   assert.equal(result.out, 'resaledger: neither node nor bun was found, so this push cannot be checked; install Node 20 or newer\n')
 })
+
+/** A PATH with the tools a hook uses and no node, which the system folders may hold too. */
+function pathWithoutNode() {
+  const folder = temporary()
+  for (const tool of ['sed', 'sort', 'tail']) symlinkSync(['/usr/bin', '/bin'].map((bin) => join(bin, tool)).find((path) => existsSync(path)), join(folder, tool))
+  return folder
+}
 
 /** Runs a command with its own environment and returns its exit status and combined output. */
 function spawn(cwd, command, args, env) {

@@ -1,12 +1,10 @@
-// The gates and their stamps: running the gate commands, the content-addressed stamp, its
-// idempotence and pruning, merges of stamps between branches, and the commands through the bundle.
+// The gates: running the commands, keeping a result for each by what it reads, what makes a result
+// invalid, and the commands through the bundle.
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { parseConfig } from '../src/guard/config.mjs'
-import { gatesDigest, stampPath, verifiedStamp } from '../src/guard/gates.mjs'
-import { fingerprint, treeReader } from '../src/guard/workspace.mjs'
+import { sharedFolder } from '../src/guard/results.mjs'
 import { PACKAGE, repository, run, temporary } from './helpers.mjs'
 
 const GUARD = join(temporary(), 'records.mjs')
@@ -36,111 +34,36 @@ function project(gates = { commit: [PASS], verify: [PASS] }) {
   return r
 }
 
-function config(r) {
-  return parseConfig(r.read('.resaledger.json')).config
-}
-
-function stamps(r) {
-  const folder = join(r.root, 'ledger', 'verified')
-  return existsSync(folder) ? readdirSync(folder).sort() : []
-}
-
-function headFingerprint(r) {
-  return fingerprint({ kind: 'commit', rev: 'HEAD', root: r.root }, config(r))
+/** The results kept in the repository's common git folder, sorted by command. */
+function results(r) {
+  const folder = join(sharedFolder(r.root, 'results'))
+  if (!existsSync(folder)) return []
+  return readdirSync(folder)
+    .map((name) => JSON.parse(readFileSync(join(folder, name), 'utf8')))
+    .sort((a, b) => (a.run < b.run ? -1 : 1))
 }
 
 function verify(r, ...args) {
   return r.node(GUARD, 'verify', ...args)
 }
 
-/** Verifies and commits the stamp, failing the test when either step fails. */
-function verifyAndCommit(r, message = 'chore: verify') {
-  const verified = verify(r)
-  assert.equal(verified.status, 0, verified.out)
-  const committed = r.commit(message)
-  assert.equal(committed.status, 0, committed.out)
+function verified(r, ...args) {
+  const result = verify(r, ...args)
+  assert.equal(result.status, 0, result.out)
+  return result.out
 }
 
-describe('stamps', () => {
-  test('stampPath names the stamp by the first 16 hex digits of the fingerprint', () => {
-    const fp = '3f2a9c1e5b7d4a60aaaabbbbccccddddeeeeffff'
-    assert.equal(stampPath({ dir: 'ledger' }, fp), 'ledger/verified/3f2a9c1e5b7d4a60.json')
-    assert.equal(stampPath({ dir: 'work/ledger' }, fp), 'work/ledger/verified/3f2a9c1e5b7d4a60.json')
-  })
-
-  test('the stamp content is deterministic and binds the commit gates, then the verify gates, to the code', () => {
-    const second = 'node -e "process.exit(0)" && node -e "0"'
-    const r = project({ commit: [PASS], verify: [second] })
-    const verified = verify(r)
-    assert.equal(verified.status, 0, verified.out)
-    const fp = headFingerprint(r)
-    const path = stampPath(config(r), fp)
-    const digest = gatesDigest(fp, [PASS, second])
-    assert.match(digest, /^[0-9a-f]{64}$/)
-    assert.notEqual(digest, gatesDigest(fp, [second, PASS]))
-    assert.notEqual(digest, gatesDigest(`${fp.slice(0, -1)}0`, [PASS, second]))
-    assert.equal(r.read(path), `${JSON.stringify({ version: 1, fingerprint: fp, gates: digest }, null, 2)}\n`)
-    assert.match(verified.out, /✔ node -e "process.exit\(0\)" \(\d+(\.\d)? s\)/)
-    assert.match(verified.out, new RegExp(`wrote ${path.replace(/\./g, '\\.')}\\. Commit it with the records`))
-  })
-
-  test('verifiedStamp refuses a forged stamp and invalid JSON', () => {
-    const r = project()
-    const c = config(r)
-    const fp = headFingerprint(r)
-    const reader = () => treeReader({ kind: 'worktree', root: r.root })
-    assert.equal(verifiedStamp(reader(), c, fp), null)
-
-    const other = `${fp.slice(0, 16)}${'0'.repeat(24)}`
-    r.write(stampPath(c, fp), JSON.stringify({ version: 1, fingerprint: other, gates: gatesDigest(other, [PASS, PASS]) }))
-    assert.equal(verifiedStamp(reader(), c, fp), null)
-    r.write(stampPath(c, fp), '{ "version": 1, "fingerprint": ')
-    assert.equal(verifiedStamp(reader(), c, fp), null)
-    const genuine = { version: 1, fingerprint: fp, gates: gatesDigest(fp, [PASS, PASS]) }
-    r.write(stampPath(c, fp), JSON.stringify(genuine))
-    assert.deepEqual(verifiedStamp(reader(), c, fp), genuine)
-  })
-
-  test('verifiedStamp refuses a stamp whose gates digest does not match the configured gates', () => {
-    const r = project()
-    verifyAndCommit(r)
-    const c = config(r)
-    const fp = headFingerprint(r)
-    const path = stampPath(c, fp)
-    const reader = () => treeReader({ kind: 'worktree', root: r.root })
-    assert.notEqual(verifiedStamp(reader(), c, fp), null)
-
-    const stamp = JSON.parse(r.read(path))
-    const edited = `${stamp.gates.slice(0, -1)}${stamp.gates.endsWith('0') ? '1' : '0'}`
-    r.write(path, `${JSON.stringify({ ...stamp, gates: edited }, null, 2)}\n`)
-    assert.equal(verifiedStamp(reader(), c, fp), null)
-
-    // The genuine stamp, read with other configured gates, no longer counts either.
-    r.write(path, `${JSON.stringify(stamp, null, 2)}\n`)
-    const changed = { ...c, gates: { commit: [PASS], verify: [] } }
-    assert.equal(verifiedStamp(reader(), changed, fp), null)
-  })
-
-  test('a commit that changes only a record keeps the stamp valid', () => {
-    const r = project()
-    verifyAndCommit(r)
-    const before = headFingerprint(r)
-    r.write('ledger/tasks/S1-start.md', '# S1 Start\n\n- Status: todo\n')
-    r.write('docs/notes.md', '# Notes\n')
-    assert.equal(r.commit('docs: a task and notes').status, 0)
-    const after = headFingerprint(r)
-    assert.equal(after, before)
-    const reader = treeReader({ kind: 'commit', rev: 'HEAD', root: r.root })
-    assert.notEqual(verifiedStamp(reader, config(r), after), null)
-  })
-})
+function committed(r, message) {
+  const result = r.commit(message)
+  assert.equal(result.status, 0, result.out)
+}
 
 describe('verify', () => {
   test('a failing gate stops the run, shows the last 80 lines and exits 1', () => {
     const r = project()
     const counter = join(temporary(), 'count')
     r.write('.resaledger.json', `${JSON.stringify({ version: 2, gates: { commit: [PASS, LOUD_FAILURE], verify: [counting(counter)] } }, null, 2)}\n`)
-    assert.equal(r.commit('chore: gates').status, 0)
+    committed(r, 'chore: gates')
     const failed = verify(r)
     assert.equal(failed.status, 1, failed.out)
     assert.equal(runs(counter), 0)
@@ -148,123 +71,119 @@ describe('verify', () => {
     assert.match(failed.out, /… 20 lines above\nline 21\n/)
     assert.match(failed.out, /line 100\n✖ node -e .* exited with 3\n/)
     assert.doesNotMatch(failed.out, /line 20\n/)
-    assert.match(failed.out, /no stamp was written/)
-    assert.deepEqual(stamps(r), [])
+    assert.match(failed.out, /not verified/)
+    // The gate that passed keeps its result; the failed one and those after it have none.
+    assert.deepEqual(results(r).map(({ run }) => run), [PASS])
   })
 
-  test('a failure leaves the existing stamps as they are', () => {
-    const r = project()
-    verifyAndCommit(r)
-    const before = stamps(r)
-    r.write('.resaledger.json', `${JSON.stringify({ version: 2, gates: { commit: ['node -e "process.exit(2)"'], verify: [] } }, null, 2)}\n`)
-    assert.equal(r.commit('chore: a failing gate').status, 0)
-    const failed = verify(r)
-    assert.equal(failed.status, 1, failed.out)
-    assert.match(failed.out, /✖ node -e "process\.exit\(2\)" exited with 2/)
-    assert.deepEqual(stamps(r), before)
-  })
-
-  test('two runs on the same code leave one identical file, and the second runs nothing', () => {
+  test('a second run on the same content runs nothing, and nothing is there to commit', () => {
     const counter = join(temporary(), 'count')
     const r = project({ commit: [], verify: [counting(counter)] })
-    const first = verify(r)
-    assert.equal(first.status, 0, first.out)
-    assert.match(first.out, /^✔ the gate passed: wrote ledger\/verified\/[0-9a-f]{16}\.json\. Commit it/m)
+    assert.match(verified(r), /✔ verified: the gate passed on this code\. There is nothing to commit\./)
     assert.equal(runs(counter), 1)
-    const [name] = stamps(r)
-    const bytes = r.read(`ledger/verified/${name}`)
-
-    const second = verify(r)
-    assert.equal(second.status, 0, second.out)
-    assert.match(second.out, /already verified/)
-    assert.equal(runs(counter), 1)
-    assert.deepEqual(stamps(r), [name])
-    assert.equal(r.read(`ledger/verified/${name}`), bytes)
-
-    // Committing the stamp changes no code, so the stamp still describes HEAD.
-    assert.equal(r.commit('chore: verify').status, 0)
-    assert.match(verify(r).out, /already verified/)
-    assert.equal(runs(counter), 1)
-  })
-
-  test('--force runs the gates again and writes the same bytes', () => {
-    const counter = join(temporary(), 'count')
-    const r = project({ commit: [], verify: [counting(counter)] })
-    verifyAndCommit(r)
-    const [name] = stamps(r)
-    const bytes = r.read(`ledger/verified/${name}`)
-    const forced = verify(r, '--force')
-    assert.equal(forced.status, 0, forced.out)
-    assert.equal(runs(counter), 2)
-    assert.equal(r.read(`ledger/verified/${name}`), bytes)
     assert.equal(r.git('status', '--porcelain').out, '')
+    assert.match(verified(r), /already verified/)
+    assert.equal(runs(counter), 1)
+    r.write('ledger/tasks/S1-start.md', '# S1 Start\n\n- Status: todo\n')
+    committed(r, 'docs: a task')
+    assert.match(verified(r), /already verified/)
+    assert.equal(runs(counter), 1)
+    verified(r, '--force')
+    assert.equal(runs(counter), 2)
   })
 
-  test('changed gates run again even when the stamp for the code exists', () => {
-    const r = project()
-    verifyAndCommit(r)
-    const c = config(r)
-    const path = stampPath(c, headFingerprint(r))
-    const stamp = JSON.parse(r.read(path))
-    r.write(path, `${JSON.stringify({ ...stamp, gates: gatesDigest(stamp.fingerprint, ['node -e "0"']) }, null, 2)}\n`)
-    const again = verify(r)
-    assert.equal(again.status, 0, again.out)
-    assert.doesNotMatch(again.out, /already verified/)
-    assert.equal(JSON.parse(r.read(path)).gates, gatesDigest(stamp.fingerprint, [PASS, PASS]))
-  })
-
-  test('a code change writes a new stamp and deletes the old one', () => {
-    const r = project()
-    verifyAndCommit(r)
-    const [old] = stamps(r)
-    r.write('ledger/verified/notes.txt', 'not a stamp\n')
+  test('a change runs only the gates that read it', () => {
+    const [unit, docs] = [join(temporary(), 'unit'), join(temporary(), 'docs')]
+    const r = project({ commit: [], verify: [{ run: counting(unit), inputs: ['src/**'] }, { run: counting(docs), inputs: ['docs/**'] }] })
+    verified(r)
+    assert.deepEqual([runs(unit), runs(docs)], [1, 1])
     r.write('src/app.js', 'export const answer = 43\n')
-    assert.equal(r.commit('feat: a new answer').status, 0)
-    const verified = verify(r)
-    assert.equal(verified.status, 0, verified.out)
-    assert.match(verified.out, /removed 1 old stamp\b/)
-    const expected = stampPath(config(r), headFingerprint(r)).split('/').pop()
-    assert.notEqual(expected, old)
-    assert.deepEqual(stamps(r), [expected, 'notes.txt'])
+    committed(r, 'feat: answer')
+    assert.match(verified(r), /nothing it reads has changed since it passed/)
+    assert.deepEqual([runs(unit), runs(docs)], [2, 1])
+    r.write('docs/guide.md', '# Guide\n')
+    committed(r, 'docs: guide')
+    verified(r)
+    assert.deepEqual([runs(unit), runs(docs)], [2, 2])
+    r.write('tools/undeclared.js', '1\n')
+    committed(r, 'feat: tools')
+    verified(r)
+    assert.deepEqual([runs(unit), runs(docs)], [3, 3])
+    // Going back to content that passed before runs nothing.
+    r.git('rm', '-q', 'tools/undeclared.js')
+    committed(r, 'revert: tools')
+    assert.match(verified(r), /already verified/)
   })
 
-  test('prunes only regular files named like a stamp, and leaves other files and folders alone', () => {
-    const r = project()
-    verifyAndCommit(r)
-    const [old] = stamps(r)
-    r.write('ledger/verified/notes.json', '{ "mine": true }\n')
-    r.write('ledger/verified/dir.json/inner.txt', 'a folder named like JSON\n')
-    r.write('ledger/verified/ABCDEF0123456789.json', '{}\n')
-    r.write('src/app.js', 'export const answer = 44\n')
-    assert.equal(r.commit('feat: another answer').status, 0)
-    const verified = verify(r)
-    assert.equal(verified.status, 0, verified.out)
-    assert.match(verified.out, /removed 1 old stamp\b/)
-    const expected = stampPath(config(r), headFingerprint(r)).split('/').pop()
-    assert.notEqual(expected, old)
-    assert.deepEqual(stamps(r), [expected, 'ABCDEF0123456789.json', 'dir.json', 'notes.json'].sort())
+  test('worktrees of one clone share results; another content in another lane does not count', () => {
+    const counter = join(temporary(), 'count')
+    const r = project({ commit: [], verify: [counting(counter)] })
+    verified(r)
+    const lane = r.worktree('lane')
+    assert.match(verified(lane), /already verified/)
+    lane.write('src/app.js', 'export const answer = 44\n')
+    committed(lane, 'feat: 44')
+    verified(lane)
+    assert.equal(runs(counter), 2)
+    assert.match(verified(r), /already verified/)
   })
 
-  test('an old stamp that cannot be removed is a clear refusal, not a crash', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
-    const r = project()
-    verifyAndCommit(r)
-    const [old] = stamps(r)
-    r.write('src/app.js', 'export const answer = 45\n')
-    assert.equal(r.commit('feat: a fifth answer').status, 0)
-    // The new stamp already exists as a file, so it can be written; the read-only folder keeps the old one.
-    const fresh = stampPath(config(r), headFingerprint(r))
-    r.write(fresh, 'not yet\n')
-    const folder = join(r.root, 'ledger', 'verified')
-    chmodSync(folder, 0o555)
-    let result
-    try {
-      result = verify(r)
-    } finally {
-      chmodSync(folder, 0o755)
-    }
-    assert.equal(result.status, 1, result.out)
-    assert.match(result.out, new RegExp(`resaledger: wrote ${fresh}, but could not remove the old stamp ledger/verified/${old} \\(EACCES\\)\\. Delete it yourself`))
-    assert.doesNotMatch(result.out, /at .*gates|Error:/)
+  test('a file a gate reads, Markdown too, must be the committed one: another worktree would trust the result', () => {
+    const r = project({ commit: [], verify: [{ run: `node -e "process.exit(require('fs').readFileSync('README.md', 'utf8').includes('good') ? 0 : 1)"`, inputs: ['README.md', 'src/**'] }] })
+    r.write('README.md', 'bad\n')
+    committed(r, 'docs: a readme that fails')
+    const lane = r.worktree('lane')
+    r.write('README.md', 'good, but not committed\n')
+    const refused = verify(r)
+    assert.equal(refused.status, 1)
+    assert.match(refused.out, /uncommitted files the gates read: README\.md\. Commit it first/)
+    r.git('update-index', '--assume-unchanged', 'README.md')
+    assert.match(verify(r).out, /git hides working-tree changes to files the gates read: README\.md is marked/)
+    assert.equal(verify(lane).status, 1)
+    assert.deepEqual(results(r), [])
+  })
+
+  test('a result is not kept when what the gate reads changes while it runs', () => {
+    const r = project({ commit: [], verify: [`node -e "require('fs').appendFileSync('src/app.js', '// more')"`] })
+    const changed = verify(r)
+    assert.equal(changed.status, 1, changed.out)
+    assert.match(changed.out, /passed, but what it reads changed while it ran, so the result is not kept: uncommitted code: src\/app\.js/)
+    assert.deepEqual(results(r), [])
+    const moving = project({ commit: [], verify: [`node -e "require('fs').writeFileSync('src/b.js', String(Date.now())); require('child_process').execSync('git add -A && git commit -qm next')"`] })
+    const moved = verify(moving)
+    assert.equal(moved.status, 1, moved.out)
+    assert.match(moved.out, /changed while it ran, so the result is not kept\. Run verify again/)
+    assert.deepEqual(results(moving), [])
+  })
+
+  test('a run that reports no tests fails; one that says nothing about tests passes', () => {
+    const r = project({ commit: [], verify: [`node -e "console.log('# tests 0'); console.log('# suites 0'); console.log('# pass 0')"`] })
+    const empty = verify(r)
+    assert.equal(empty.status, 1, empty.out)
+    assert.match(empty.out, /passed without running a test, which proves nothing/)
+    assert.deepEqual(results(r), [])
+  })
+
+  test('the numbers of tests are shown, and fewer than on the base is said', () => {
+    const r = project({ commit: [], verify: ['node tests.js'] })
+    r.write('tests.js', "console.log('# tests 5\\n# suites 0\\n# pass 5')\n")
+    committed(r, 'test: five')
+    assert.match(verified(r), /✔ node tests\.js \([\d.]+ s, 5 tests\)/)
+    const lane = r.worktree('lane')
+    lane.write('tests.js', "console.log('# tests 3\\n# suites 0\\n# pass 3')\n")
+    committed(lane, 'test: three')
+    const out = verified(lane)
+    assert.match(out, /✔ node tests\.js \([\d.]+ s, 3 tests, main had 5\)/)
+    assert.match(out, /! node tests\.js ran 3 tests, fewer than the 5 on main/)
+  })
+
+  test('a personal prefix goes in front of the whole command', { skip: process.platform === 'win32' }, () => {
+    const file = join(temporary(), 'said')
+    const r = project({ commit: [], verify: [`test "$LIMIT" = 1 && echo 'it runs' > "${file}"`] })
+    assert.equal(verify(r).status, 1)
+    r.git('config', 'resaledger.gatePrefix', 'env LIMIT=1')
+    verified(r)
+    assert.equal(readFileSync(file, 'utf8'), 'it runs\n')
   })
 
   test('code that git hides with skip-worktree or assume-unchanged is refused, with how to undo it', () => {
@@ -279,7 +198,7 @@ describe('verify', () => {
       assert.match(refused.out, /git hides working-tree changes to code: src\/app\.js is marked skip-worktree or assume-unchanged/, flag)
       assert.match(refused.out, /git update-index --no-skip-worktree --no-assume-unchanged <path>/, flag)
       assert.equal(runs(counter), 0, flag)
-      assert.deepEqual(stamps(r), [], flag)
+      assert.deepEqual(results(r), [], flag)
     }
   })
 
@@ -290,12 +209,12 @@ describe('verify', () => {
     assert.equal(verified.status, 0, verified.out)
   })
 
-  test('a workspace file that code reads is code: changing it makes the stamp stale', () => {
+  test('a workspace file that code reads is code: changing it makes the result stale', () => {
     const r = project({ commit: [], verify: ['node app.js'] })
     r.write('ledger/evidence/config.js', 'module.exports = { ok: true }\n')
     r.write('app.js', 'process.exit(require("./ledger/evidence/config.js").ok ? 0 : 1)\n')
     assert.equal(r.commit('feat: read the configuration').status, 0)
-    verifyAndCommit(r)
+    verified(r)
     r.write('ledger/evidence/config.js', 'module.exports = { ok: false }\n')
     const refused = verify(r)
     assert.equal(refused.status, 1, refused.out)
@@ -304,7 +223,7 @@ describe('verify', () => {
     const failed = verify(r)
     assert.equal(failed.status, 1, failed.out)
     assert.doesNotMatch(failed.out, /already verified/)
-    assert.match(failed.out, /a gate failed, so no stamp was written/)
+    assert.match(failed.out, /not verified/)
   })
 
   test('uncommitted code is refused and named: staged, unstaged and untracked', () => {
@@ -331,7 +250,7 @@ describe('verify', () => {
       assert.equal(refused.status, 1, `${kind}: ${refused.out}`)
       assert.match(refused.out, new RegExp(`uncommitted code: ${path.replace(/\./g, '\\.')}\\. Commit it first`), kind)
       assert.equal(runs(counter), 0, kind)
-      assert.deepEqual(stamps(r), [], kind)
+      assert.deepEqual(results(r), [], kind)
     }
   })
 
@@ -355,7 +274,7 @@ describe('verify', () => {
     const result = verify(r)
     assert.equal(result.status, 0, result.out)
     assert.match(result.out, /No gates are configured/)
-    assert.deepEqual(stamps(r), [])
+    assert.deepEqual(results(r), [])
   })
 
   test('an unknown option is refused', () => {
@@ -366,72 +285,6 @@ describe('verify', () => {
   })
 })
 
-describe('merging stamps', () => {
-  test('two branches that verify the same code merge without a conflict', () => {
-    const r = project()
-    const a = r.worktree('a')
-    const b = r.worktree('b')
-    verifyAndCommit(a, 'chore: verify on a')
-    verifyAndCommit(b, 'chore: verify on b')
-    const merged = a.git('merge', '--no-edit', 'b')
-    assert.equal(merged.status, 0, merged.out)
-    assert.deepEqual(stamps(a), stamps(b))
-    assert.equal(stamps(a).length, 1)
-  })
-
-  // Ten gates of about 40 characters: the shared part of two stamps would dominate a readable list.
-  const LONG = Array.from({ length: 10 }, (_, index) => `node -e "process.exit(0)" gate-number-${index}-ok`)
-  const cases = [
-    ['new stamp into prune', undefined],
-    ['prune into new stamp', undefined],
-    ['new stamp into prune, ten long gates', { commit: LONG.slice(0, 5), verify: LONG.slice(5) }],
-    ['prune into new stamp, ten long gates', { commit: LONG.slice(0, 5), verify: LONG.slice(5) }]
-  ]
-  for (const [order, gates] of cases) {
-    test(`a branch with a new stamp and a branch that pruned the old one merge cleanly: ${order}`, () => {
-      const r = project(gates)
-      verifyAndCommit(r)
-      const [old] = stamps(r)
-      const fresh = r.worktree('fresh')
-      const pruned = r.worktree('pruned')
-
-      fresh.write('src/fresh.js', 'export const fresh = true\n')
-      assert.equal(fresh.commit('feat: fresh').status, 0)
-      verifyAndCommit(fresh)
-      pruned.write('src/other.js', 'export const other = true\n')
-      assert.equal(pruned.commit('feat: other').status, 0)
-      verifyAndCommit(pruned)
-      assert.ok(!stamps(fresh).includes(old) && !stamps(pruned).includes(old))
-
-      const [into, from] = order.startsWith('new stamp into prune') ? [pruned, 'fresh'] : [fresh, 'pruned']
-      const merged = into.git('merge', '--no-edit', from)
-      assert.equal(merged.status, 0, merged.out)
-      const after = stamps(into)
-      assert.equal(after.length, 2)
-      assert.ok(!after.includes(old))
-
-      // The merged code is new; verifying it leaves one stamp again.
-      verifyAndCommit(into)
-      assert.deepEqual(stamps(into), [stampPath(config(into), headFingerprint(into)).split('/').pop()])
-    })
-  }
-
-  test('a branch that keeps the old stamp merges cleanly with one that pruned it', () => {
-    const r = project()
-    verifyAndCommit(r)
-    const [old] = stamps(r)
-    const pruned = r.worktree('pruned')
-    pruned.write('src/other.js', 'export const other = true\n')
-    assert.equal(pruned.commit('feat: other').status, 0)
-    verifyAndCommit(pruned)
-    r.write('ledger/tasks/S1-start.md', '# S1 Start\n\n- Status: todo\n')
-    assert.equal(r.commit('docs: a task').status, 0)
-    const merged = r.git('merge', '--no-edit', 'pruned')
-    assert.equal(merged.status, 0, merged.out)
-    assert.ok(!stamps(r).includes(old))
-  })
-})
-
 describe('gates', () => {
   test('lists the commit gates and the verify gates, with none for an empty list', () => {
     const r = project({ commit: ['npm run lint'], verify: [] })
@@ -439,7 +292,7 @@ describe('gates', () => {
     assert.equal(listed.status, 0, listed.out)
     assert.equal(
       listed.out,
-      'Commit gates (pre-commit runs them on every commit that changes code):\n  npm run lint\nVerify gates ("verify" runs them after the commit gates):\n  none\n'
+      'Commit gates (pre-commit runs them on every commit that changes what they read):\n  npm run lint\nVerify gates ("verify" runs them after the commit gates):\n  none\n'
     )
   })
 

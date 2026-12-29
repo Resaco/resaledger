@@ -4,11 +4,11 @@
 // what to type next. It fetches only with --fetch.
 import { spawnSync } from 'node:child_process'
 import { loadConfig } from './config.mjs'
-import { verifiedStamp } from './gates.mjs'
+import { gatesPassed } from './gates.mjs'
 import { activateHooks, hooksActive } from './githooks.mjs'
 import { currentLane, defaultRemote, localBranches, localLanes, remoteLanes } from './lanes.mjs'
 import { fail, repositoryRoot } from './util.mjs'
-import { checkWorkspace, fingerprint, loadWorkspace, treeReader } from './workspace.mjs'
+import { checkWorkspace, loadWorkspace, treeReader } from './workspace.mjs'
 
 const WORK_READY_MAX = 5
 const WORK_HANDOFF_LINES = 3
@@ -142,19 +142,17 @@ function workSummary(task) {
 }
 
 /**
- * Whether the gates passed on the code at HEAD: 'verified' when a stamp for it is in the
- * working tree, 'unverified' when not, 'no-gates' or 'no-commits' when there is nothing to check.
+ * Whether the gates passed on the code at HEAD: 'verified' when each has a result for it in this
+ * clone, 'unverified' when not, 'no-gates' or 'no-commits' when there is nothing to check.
  */
-function workVerification(config, reader, root) {
+function workVerification(config, root) {
   const gates = config.gates.commit.length + config.gates.verify.length
   if (gates === 0) return { state: 'no-gates', gates }
-  let code
   try {
-    code = fingerprint({ kind: 'commit', rev: 'HEAD', root }, config)
+    return { state: gatesPassed(root, 'HEAD', config) ? 'verified' : 'unverified', gates }
   } catch {
     return { state: 'no-commits', gates }
   }
-  return { state: verifiedStamp(reader, config, code) ? 'verified' : 'unverified', gates }
 }
 
 /** Computes everything work shows, as one plain object (the --json output). */
@@ -257,7 +255,8 @@ function workText(state) {
     state.lanes.filter((lane) => lane.source === 'worktree').map((lane) => `  ${lane.branch}: ${holds(lane)}${lane.pushed ? ' · pushed' : ''}`)
   )
   if ('base' in state) {
-    const verified = { verified: ' · verified', unverified: ' · not verified' }
+    // Only this clone's results are known, so nothing is said about a lane verified elsewhere.
+    const verified = { verified: ' · verified here' }
     const remoteLines = state.lanes
       .filter((lane) => lane.source === 'remote')
       .map((lane) => {
@@ -364,7 +363,7 @@ export function workCommand(args) {
   const workspace = loadWorkspace(reader, config)
   const problems = checkWorkspace(workspace, reader, config)
   const branches = localBranches()
-  const verification = workVerification(config, reader, root)
+  const verification = workVerification(config, root)
   const lane = currentLane()
   const others = localLanes(config, branches)
   const remote = all ? remoteLanes({ root, config, local: new Set([lane, ...others.map((other) => other.branch)].filter((name) => name !== null)) }) : null

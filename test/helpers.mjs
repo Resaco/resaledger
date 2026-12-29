@@ -31,9 +31,10 @@ export function temporary(prefix = 'resaledger-') {
   return folder
 }
 
-// An empty global configuration file: /dev/null does not exist on Windows.
+// A global configuration file of its own: /dev/null does not exist on Windows.
 const GLOBAL_CONFIG = join(temporary('resaledger-config-'), 'gitconfig')
-writeFileSync(GLOBAL_CONFIG, '')
+// The test files run at once and call verify, so they do not wait for each other's turn on the machine.
+writeFileSync(GLOBAL_CONFIG, '[resaledger]\n\tgateRuns = 0\n')
 
 // Variables such as GIT_DIR or GIT_INDEX_FILE leak in when the tests run inside a git hook, and
 // GitHub Actions sets GITHUB_EVENT_NAME and GITHUB_EVENT_PATH for its own run, which ci would read.

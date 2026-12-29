@@ -1,30 +1,39 @@
-// The quality gates and their stamps (spec 5.7): running the gate commands, and the
-// content-addressed record that they passed on exactly the committed code.
+// The quality gates (spec 5.7): running their commands on the committed code, and keeping a
+// result for each gate by what it reads.
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig } from './config.mjs'
+import { gateKeys, readByAnyGate } from './inputs.mjs'
+import { countTests, keepResult, lastSeconds, readResult, sharedFolder } from './results.mjs'
+import { gatePrefix, takeTurn, TURN_VARIABLE } from './turns.mjs'
 import { fail, plural, repositoryRoot } from './util.mjs'
-import { fingerprint, isCode, treeReader } from './workspace.mjs'
+import { isCode, treeReader } from './workspace.mjs'
 
 const GATES_OUTPUT_LINES = 80
-const GATES_STAMP_VERSION = 1
 const GATES_SHOWN_PATHS = 5
-const GATES_STAMP_NAME = /^[0-9a-f]{16}\.json$/
+
+/** A command as the shell runs it, with a personal prefix in front of the whole of it. */
+function gatesCommandLine(run, prefix) {
+  if (!prefix) return run
+  return process.platform === 'win32' ? `${prefix} ${run}` : `${prefix} sh -c '${run.replaceAll("'", "'\\''")}'`
+}
 
 /**
- * Runs each command through the shell (sh, or cmd.exe on Windows) from the repository root,
- * in order, and stops at the first failure. A pass prints one line; a failure prints the last
- * 80 lines of the command's combined output. options.env, when given, is the commands'
- * whole environment. Never exits: returns
- * { passed: [{ command, seconds }], failure: { command, status, output } | null }.
+ * Runs each gate through the shell (sh, or cmd.exe on Windows) from the repository root, in
+ * order, and stops at the first failure. A pass prints one line; a failure prints the last 80
+ * lines of the command's combined output. A run whose test runner reports no tests at all fails:
+ * it proves nothing. options.env, when given, is the commands' whole environment, and
+ * options.prefix goes in front of each command. options.onPass, called after each pass with the
+ * gate's { command, seconds, tests, gate }, may return a reason to stop. Never exits: returns
+ * { passed: [{ command, seconds, tests, gate }], failure: { command, status, output } | null }.
  */
-export function runGates(commands, options = {}) {
+export function runGates(gates, options = {}) {
   const root = options.root ?? repositoryRoot()
   const passed = []
-  for (const command of commands) {
+  for (const gate of gates) {
+    const command = gate.run
     const started = Date.now()
     // stdout and stderr share one file, so the output keeps the order the command wrote it in.
     const folder = mkdtempSync(join(tmpdir(), 'resaledger-gate-'))
@@ -34,7 +43,13 @@ export function runGates(commands, options = {}) {
     try {
       const descriptor = openSync(file, 'w')
       try {
-        result = spawnSync(command, { cwd: root, env: options.env ?? process.env, shell: true, stdio: ['ignore', descriptor, descriptor], windowsHide: true })
+        result = spawnSync(gatesCommandLine(command, options.prefix), {
+          cwd: root,
+          env: { ...(options.env ?? process.env), [TURN_VARIABLE]: '1' },
+          shell: true,
+          stdio: ['ignore', descriptor, descriptor],
+          windowsHide: true
+        })
       } finally {
         closeSync(descriptor)
       }
@@ -52,53 +67,25 @@ export function runGates(commands, options = {}) {
       console.error(`✖ ${command} exited with ${status}`)
       return { passed, failure: { command, status, output } }
     }
-    console.log(`✔ ${command} (${seconds} s)`)
-    passed.push({ command, seconds })
+    const tests = countTests(output)
+    if (tests !== null && tests.total === 0) {
+      console.error(`✖ ${command} passed without running a test, which proves nothing. Point it at the tests, or take it out of the gates`)
+      return { passed, failure: { command, status: 'no tests', output } }
+    }
+    const pass = { command, seconds, tests, gate }
+    const stop = options.onPass?.(pass) ?? null
+    if (stop !== null) {
+      console.error(`✖ ${stop}`)
+      return { passed, failure: { command, status: 'not kept', output } }
+    }
+    console.log(`✔ ${command} (${seconds} s${tests === null ? '' : `, ${plural(tests.passed, 'test')}`}${options.note?.(pass) ?? ''})`)
+    passed.push(pass)
   }
   return { passed, failure: null }
 }
 
-/** The repository-relative path of the stamp for a fingerprint: <dir>/verified/<first 16 hex>.json. */
-export function stampPath(config, fingerprint) {
-  return `${config.dir}/verified/${fingerprint.slice(0, 16)}.json`
-}
-
-/** The gates of a stamp: a SHA-256 hex digest of the fingerprint and the gate commands, one per line. */
-export function gatesDigest(fingerprint, gates) {
-  return createHash('sha256').update([fingerprint, ...gates].join('\n')).digest('hex')
-}
-
-/**
- * The exact text of a stamp: no time, durations or names, so equal code gives equal bytes.
- * Its content must depend on the fingerprint almost everywhere. Otherwise git's rename detection
- * pairs a stamp that a branch deletes with the one it adds, and two branches that both prune the
- * same stamp conflict (rename/rename) when they merge.
- */
-function gatesStampText(fingerprint, gates) {
-  return `${JSON.stringify({ version: GATES_STAMP_VERSION, fingerprint, gates: gatesDigest(fingerprint, gates) }, null, 2)}\n`
-}
-
-/**
- * The parsed stamp for a fingerprint in the reader's source, or null when the file is missing,
- * is not valid JSON, names another full fingerprint or was written for other gates than the
- * configured ones. A stamp is a claim, not a proof (spec 12).
- */
-export function verifiedStamp(reader, config, fingerprint) {
-  const text = reader.read(stampPath(config, fingerprint))
-  if (text === null || text === undefined) return null
-  let stamp
-  try {
-    stamp = JSON.parse(text)
-  } catch {
-    return null
-  }
-  if (stamp === null || typeof stamp !== 'object' || stamp.fingerprint !== fingerprint) return null
-  if (stamp.gates !== gatesDigest(fingerprint, gatesConfigured(config))) return null
-  return stamp
-}
-
-/** Every configured gate: the commit gates, then the verify gates. */
-function gatesConfigured(config) {
+/** Every gate verify needs: the commit gates, then the verify gates. */
+export function gatesConfigured(config) {
   return [...config.gates.commit, ...config.gates.verify]
 }
 
@@ -112,8 +99,19 @@ function gatesLoadConfig(root) {
   return config
 }
 
-/** The code paths with staged, unstaged or untracked changes, in git's order. */
-function gatesUncommittedCode(root, config) {
+/** The gates of a commit with their results in this clone, as [{ gate, key, result }]; result null when it has none. */
+export function gateResults(root, rev, config) {
+  const folder = sharedFolder(root, 'results')
+  return gateKeys(root, { kind: 'commit', rev }, gatesConfigured(config), config).map(({ gate, key }) => ({ gate, key, result: readResult(folder, key) }))
+}
+
+/** Whether every gate has passed in this clone on what a commit holds. */
+export function gatesPassed(root, rev, config) {
+  return gateResults(root, rev, config).every(({ result }) => result !== null)
+}
+
+/** The paths a gate reads that have staged, unstaged or untracked changes, in git's order. */
+function gatesUncommitted(root, reads) {
   // Not util's git(): its trim would cut the leading space of the first status code.
   const result = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   if (result.error) throw result.error
@@ -131,15 +129,15 @@ function gatesUncommittedCode(root, config) {
       if (records[index]) paths.push(records[index])
     }
   }
-  return [...new Set(paths)].filter((path) => isCode(path, config))
+  return [...new Set(paths)].filter(reads)
 }
 
 /**
- * The tracked code paths whose working-tree changes git hides: marked skip-worktree (tag S in
+ * The tracked paths a gate reads whose working-tree changes git hides: marked skip-worktree (tag S in
  * `git ls-files -v`) or assume-unchanged (a lowercase tag). git status shows no change for them,
- * so the gates could run on code that differs from the commit the stamp names.
+ * so the gates could run on other content than the commit's.
  */
-function gatesHiddenCode(root, config) {
+function gatesHidden(root, reads) {
   const result = spawnSync('git', ['ls-files', '-v', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   if (result.error) throw result.error
   if (result.status !== 0) fail(`git ls-files failed: ${result.stderr.trim()}`)
@@ -147,7 +145,7 @@ function gatesHiddenCode(root, config) {
   for (const record of result.stdout.split('\0')) {
     if (record.length < 3) continue
     const tag = record[0]
-    if ((tag === 'S' || (tag >= 'a' && tag <= 'z')) && isCode(record.slice(2), config)) paths.push(record.slice(2))
+    if ((tag === 'S' || (tag >= 'a' && tag <= 'z')) && reads(record.slice(2))) paths.push(record.slice(2))
   }
   return [...new Set(paths)]
 }
@@ -158,11 +156,86 @@ function gatesShown(paths) {
   return paths.length > GATES_SHOWN_PATHS ? `${shown} and ${paths.length - GATES_SHOWN_PATHS} more` : shown
 }
 
+/** Why the working tree is not what a commit holds, in what the gates read, or null. */
+function gatesTreeProblem(root, config) {
+  const gates = gatesConfigured(config)
+  const reads = (path) => isCode(path, config) || readByAnyGate(path, gates, config)
+  const what = (paths) => (paths.every((path) => isCode(path, config)) ? 'code' : 'files the gates read')
+  const uncommitted = gatesUncommitted(root, reads)
+  if (uncommitted.length > 0) {
+    return `uncommitted ${what(uncommitted)}: ${gatesShown(uncommitted)}. Commit it first: the gates run on what is committed, and every worktree of this clone shares their results`
+  }
+  const hidden = gatesHidden(root, reads)
+  if (hidden.length > 0) {
+    return `git hides working-tree changes to ${what(hidden)}: ${gatesShown(hidden)} ${hidden.length === 1 ? 'is' : 'are'} marked skip-worktree or assume-unchanged, so the gates could run on other content than the commit's. Undo it with "git update-index --no-skip-worktree --no-assume-unchanged <path>" (or "git sparse-checkout disable" in a sparse checkout), commit any change it reveals, and run verify again`
+  }
+  return null
+}
+
+/** The results on the base branch, by command, to compare the numbers of tests with; empty when there are none. */
+function gatesBaseTests(root, config) {
+  const tests = new Map()
+  for (const rev of [`refs/heads/${config.base}`, `refs/remotes/origin/${config.base}`]) {
+    try {
+      for (const { gate, result } of gateResults(root, rev, config)) if (result?.tests && !tests.has(gate.run)) tests.set(gate.run, result.tests)
+    } catch {
+      // There is no such branch here.
+    }
+  }
+  return tests
+}
+
 /**
- * verify [--force]: runs the commit gates, then the verify gates, on the committed code and
- * writes the stamp for its fingerprint, deleting every other stamp. When the stamp already
- * exists with the same gates, runs nothing; --force runs the gates anyway.
+ * Runs the gates that have no result yet for what HEAD holds, or all of them with force, and
+ * keeps each pass. A pass counts only when the files the gates read are the committed ones both
+ * before and after it. Waits for a turn on this machine first. Returns
+ * { ok, problem, ran, kept }: problem is a refusal from before any run, kept the gates whose
+ * earlier result still holds.
  */
+export function verifyGates(root, config, { force = false } = {}) {
+  const refused = gatesTreeProblem(root, config)
+  if (refused !== null) return { ok: false, problem: refused, ran: [], kept: [] }
+  const folder = sharedFolder(root, 'results')
+  const missing = () => gateResults(root, 'HEAD', config).filter(({ result }) => force || result === null)
+  if (missing().length === 0) return { ok: true, problem: null, ran: [], kept: gatesConfigured(config) }
+
+  const release = takeTurn(root, (turn) => console.log(`… waiting: gates are running in ${turn.root} since ${turn.since.slice(11, 16)} UTC (process ${turn.pid})`))
+  try {
+    // Another worktree may have run the same gates on the same content meanwhile.
+    const todo = missing()
+    const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim()
+    const keys = new Map(todo.map(({ gate, key }) => [gate, key]))
+    const expected = todo.map(({ gate }) => lastSeconds(folder, gate.run))
+    const total = expected.every((seconds) => seconds !== null) ? Math.round(expected.reduce((sum, seconds) => sum + seconds, 0)) : null
+    if (todo.length > 0 && total !== null && total >= 5) console.log(`… running ${plural(todo.length, 'gate')}, about ${total} s when last run`)
+    const base = gatesBaseTests(root, config)
+    const { passed, failure } = runGates(todo.map(({ gate }) => gate), {
+      root,
+      prefix: gatePrefix(root),
+      note: ({ command, tests }) => {
+        const before = base.get(command)
+        return tests !== null && before && before.passed !== tests.passed ? `, ${config.base} had ${before.passed}` : ''
+      },
+      onPass: ({ command, seconds, tests, gate }) => {
+        const changed = gatesTreeProblem(root, config)
+        const now = gateKeys(root, { kind: 'commit', rev: 'HEAD' }, gatesConfigured(config), config).find((entry) => entry.gate === gate)
+        if (changed !== null || now?.key !== keys.get(gate)) {
+          return `${command} passed, but what it reads changed while it ran, so the result is not kept${changed === null ? '. Run verify again' : `: ${changed}`}`
+        }
+        keepResult(folder, keys.get(gate), { run: command, commit, seconds, tests })
+        return null
+      }
+    })
+    const fewer = passed.filter(({ command, tests }) => tests !== null && base.has(command) && tests.passed < base.get(command).passed)
+    for (const { command, tests } of fewer) console.log(`! ${command} ran ${plural(tests.passed, 'test')}, fewer than the ${base.get(command).passed} on ${config.base}. If tests were removed on purpose, say so in the task`)
+    const ran = passed.map(({ gate }) => gate)
+    return { ok: failure === null, problem: null, ran, kept: gatesConfigured(config).filter((gate) => !keys.has(gate)) }
+  } finally {
+    release()
+  }
+}
+
+/** verify [--force]: runs the gates that have no result yet on the committed code; --force runs them all. */
 export function verifyCommand(args = []) {
   let force = false
   for (const arg of args) {
@@ -176,59 +249,29 @@ export function verifyCommand(args = []) {
     fail('not inside a git repository')
   }
   const config = gatesLoadConfig(root)
-  const gates = gatesConfigured(config)
-  if (gates.length === 0) {
+  if (gatesConfigured(config).length === 0) {
     console.log('No gates are configured in .resaledger.json, so there is nothing to verify.')
     return
   }
+  if (spawnSync('git', ['rev-parse', '--verify', '-q', 'HEAD'], { cwd: root }).status !== 0) fail('there is no commit to verify yet; commit the code first')
 
-  const uncommitted = gatesUncommittedCode(root, config)
-  if (uncommitted.length > 0) {
-    fail(`uncommitted code: ${gatesShown(uncommitted)}. Commit it first: the gates run on the committed code, and the stamp names it`)
-  }
-  const hidden = gatesHiddenCode(root, config)
-  if (hidden.length > 0) {
-    fail(
-      `git hides working-tree changes to code: ${gatesShown(hidden)} ${hidden.length === 1 ? 'is' : 'are'} marked skip-worktree or assume-unchanged, so the gates could run on code the stamp does not name. Undo it with "git update-index --no-skip-worktree --no-assume-unchanged <path>" (or "git sparse-checkout disable" in a sparse checkout), commit any change it reveals, and run verify again`
-    )
-  }
-
-  let code
+  let outcome
   try {
-    code = fingerprint({ kind: 'commit', rev: 'HEAD', root }, config)
-  } catch {
-    fail('there is no commit to verify yet; commit the code first')
+    outcome = verifyGates(root, config, { force })
+  } catch (error) {
+    fail(error.message)
   }
-  const path = stampPath(config, code)
-  const existing = verifiedStamp(treeReader({ kind: 'worktree', root }), config, code)
-  if (existing !== null && !force) {
-    console.log(`✔ this code is already verified: ${path}. Run "verify --force" to run the gates again.`)
-    return
-  }
-
-  const { passed, failure } = runGates(gates, { root })
-  if (failure) {
-    console.error(`✖ a gate failed, so no stamp was written. Fix the code; a gate is never weakened to make it pass`)
+  if (outcome.problem !== null) fail(outcome.problem)
+  if (!outcome.ok) {
+    console.error('✖ not verified. Fix the code; a gate is never weakened to make it pass')
     process.exit(1)
   }
-
-  const folder = join(root, config.dir, 'verified')
-  mkdirSync(folder, { recursive: true })
-  const name = path.slice(path.lastIndexOf('/') + 1)
-  writeFileSync(join(folder, name), gatesStampText(code, gates))
-  // Only regular files named like a stamp are stamps; anything else in verified/ is left alone.
-  const pruned = readdirSync(folder, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && GATES_STAMP_NAME.test(entry.name) && entry.name !== name)
-    .map((entry) => entry.name)
-  for (const entry of pruned) {
-    try {
-      unlinkSync(join(folder, entry))
-    } catch (error) {
-      fail(`wrote ${path}, but could not remove the old stamp ${config.dir}/verified/${entry} (${error.code ?? error.message}). Delete it yourself, then commit the stamps with the records`)
-    }
+  if (outcome.ran.length === 0) {
+    console.log('✔ already verified: every gate has passed on what it reads. Run "verify --force" to run the gates again.')
+    return
   }
-  const removed = pruned.length > 0 ? `, removed ${plural(pruned.length, 'old stamp')}` : ''
-  console.log(`✔ ${passed.length === 1 ? 'the gate' : `all ${passed.length} gates`} passed: wrote ${path}${removed}. Commit it with the records.`)
+  for (const gate of outcome.kept) console.log(`✔ ${gate.run} (nothing it reads has changed since it passed)`)
+  console.log(`✔ verified: ${outcome.ran.length === 1 && outcome.kept.length === 0 ? 'the gate' : `all ${outcome.ran.length + outcome.kept.length} gates`} passed on this code. There is nothing to commit.`)
 }
 
 /** gates: lists the commit gates and the verify gates. */
@@ -240,11 +283,11 @@ export function gatesCommand() {
     fail('not inside a git repository')
   }
   const config = gatesLoadConfig(root)
-  const print = (title, commands) => {
+  const print = (title, gates) => {
     console.log(title)
-    if (commands.length === 0) console.log('  none')
-    for (const command of commands) console.log(`  ${command}`)
+    if (gates.length === 0) console.log('  none')
+    for (const { run, inputs } of gates) console.log(`  ${run}${inputs === null ? '' : `  (reads ${inputs.join(', ')})`}`)
   }
-  print('Commit gates (pre-commit runs them on every commit that changes code):', config.gates.commit)
+  print('Commit gates (pre-commit runs them on every commit that changes what they read):', config.gates.commit)
   print('Verify gates ("verify" runs them after the commit gates):', config.gates.verify)
 }

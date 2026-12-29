@@ -1,6 +1,6 @@
 # Working alone
 
-This guide sets ResaLedger up for one person, with or without coding agents. You get a task ledger in `ledger/`, git hooks that refuse a commit with no task, and a stamp that ties a passing test run to the exact code it ran on. Later in the guide, three agents work at once, each in its own worktree.
+This guide sets ResaLedger up for one person, with or without coding agents. You get a task ledger in `ledger/`, git hooks that refuse a commit with no task, and a check that ties a passing test run to the exact code it ran on. Later in the guide, three agents work at once, each in its own worktree.
 
 You need git, Node 20 or newer, and a repository with at least one commit. The examples use a small shop for a bakery, with a `lint` and a `test` script in `package.json`.
 
@@ -161,7 +161,7 @@ A commit that changes only records or Markdown needs no task.
 
 ## Verify, finish and hand off
 
-`verify` runs every gate on the committed code and writes a stamp named after a hash of that code:
+`verify` runs the gates that have not passed yet on the committed code, and remembers each pass for what the gate reads:
 
 ```bash
 node ledger/scripts/records.mjs verify
@@ -170,7 +170,7 @@ node ledger/scripts/records.mjs verify
 ```text
 ✔ npm run lint (0.5 s)
 ✔ npm test (0.3 s)
-✔ all 2 gates passed: wrote ledger/verified/7e156adbc0cfba72.json. Commit it with the records.
+✔ verified: all 2 gates passed on this code. There is nothing to commit.
 ```
 
 Mark the task done, with evidence that someone else can rerun or open:
@@ -201,7 +201,9 @@ node ledger/scripts/records.mjs handoff
 ✔ handed off: records valid, the gates passed on this code, every task in progress has a current handoff note
 ```
 
-The stamp stays valid when you commit only records, because records are not code.
+A gate that passed runs again only when something it reads changes, and records are not code. The results stay in this clone. On another machine, `handoff` runs the gates itself.
+
+A slow gate can say what it reads, so that a change elsewhere does not run it: see [gate results](../format.md#8-gate-results). When agents work in several worktrees, one run of the gates at a time goes on this machine, and the others wait for their turn.
 
 ## Three agents in three worktrees
 
@@ -311,18 +313,16 @@ git commit -m "docs: finish T3" -m "Task: T3"
 node ledger/scripts/records.mjs handoff
 ```
 
-Merge the finished lanes into `main` with ordinary merges. The records do not conflict, because each lane changed only its own task file and its own stamp:
+Merge the finished lanes into `main` with ordinary merges. The records do not conflict, because each lane changed only its own task file:
 
 ```bash
 cd ../bakery-shop
 git merge --no-edit t2-add-a-price-list
 git merge --no-edit t3-send-an-order-confirmation
 node ledger/scripts/records.mjs verify
-git add ledger
-git commit -m "chore: stamp the merged lanes"
 ```
 
-The merge changed the code, so `main` needs a new stamp. Then remove the finished worktrees and their branches:
+The merged code is new, so `verify` tests it. Then remove the finished worktrees and their branches:
 
 ```bash
 git worktree remove ../bakery-shop-t2
@@ -379,7 +379,7 @@ node ledger/scripts/records.mjs handoff
 the tree has 1 uncommitted path (ledger/tasks/T5-bake-a-test-loaf.md): commit them or remove them; uncommitted work is not a handoff
 ```
 
-Each line it prints says what to do. Other lines you may see ask you to write the exact next step under `## Handoff` in a task file, or to run `verify` and commit the stamp.
+Each line it prints says what to do. Other lines you may see ask you to write the exact next step under `## Handoff` in a task file, or say that a gate failed.
 
 Some refusals come from your own setup:
 

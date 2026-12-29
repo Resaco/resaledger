@@ -188,7 +188,7 @@ export function migrateCommand(args) {
   console.log(`
 Review the change, then:
 ${steps.map((step, index) => `  ${index + 1}. ${step}`).join('\n')}
-Then run "node ${dir}/scripts/records.mjs verify" to write the first stamp.
+Then run "node ${dir}/scripts/records.mjs verify" to run the gates once.
 To undo everything instead:
   ${UNDO_COMMAND}${undoHooks}${restoreLfs}`)
   if (report.agentHooks) console.log(`\n${agentHooksAdvice(report.agentHooks)}`)
@@ -358,6 +358,7 @@ export function updateCommand(args) {
   show('replaced', 'Replaced', (file) => (file.from ? ` (was ${file.from})` : note(file)))
   show('added', 'Added', note)
   show('restored', 'Restored', note)
+  show('removed', 'Removed', note)
   show('kept', 'Kept', note)
   show('manual', 'To do by hand', note)
   show('unchanged', 'Unchanged', () => '')

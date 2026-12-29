@@ -4,6 +4,20 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- **Gates can say what they read.** `{ "run": "npm run test:docs", "inputs": ["docs/", "README.md"] }` runs only when one of those files changes. A code file no gate declares, and the files that define what a command runs, belong to every gate. Reading less than before is a weakening change in CI.
+- **One gate run at a time on a machine**, across repositories, so that several agents do not run heavy suites at once. `git config --global resaledger.gateRuns` changes the number, and `resaledger.gatePrefix` puts a command such as a memory limit in front.
+- **A gate that ran no tests fails**, for the common test runners, and `verify` says when fewer tests ran than on the base.
+
+### Changed
+
+- **Gate results are kept in the clone, one for each gate, and shared by its worktrees.** `verify` writes nothing to commit, and a gate that passed on the same content is not run again. `ledger/verified/` goes away, and `update` removes the old stamps. In a new clone, `handoff` runs the gates itself.
+
+### Removed
+
+- **`ci.runGates: false`.** It let CI accept a stamp that anyone could write. CI always runs the gates. `update` stops before it writes anything in a project that has the setting, and names the ways on.
+
 ## [1.0.0-rc.4] - 2026-12-03
 
 A fix for teams that release from a base branch, found in a project that releases `develop` to `main`.

@@ -10,7 +10,7 @@ A task ledger inside your repository that coding agents can't skip, can't fake a
 Coding agents lose track of what they were doing, say the tests pass when nobody ran them, and trip over each other when several work at once. Rules in `AGENTS.md` ask them to behave, but nothing makes them. ResaLedger keeps the work in the repository as small Markdown files, one per task, and enforces them where an agent cannot talk its way past: in git hooks, in agent hooks and in CI.
 
 - **Can't skip.** A commit that changes code names a task its branch holds, or git refuses it. The agent hooks block `--no-verify`, and CI catches what got past a hook.
-- **Can't fake.** `verify` runs your project's own checks on the committed code and stamps that exact code. A session doesn't end, and a pull request doesn't pass, on code whose checks never passed.
+- **Can't fake.** `verify` runs your project's own checks on the committed code and remembers the result for exactly what each check reads. A session doesn't end, and a pull request doesn't pass, on code whose checks never passed.
 - **Can't collide.** A lane is a branch. Every task, decision and log entry is its own file, and only the lane that holds a task changes it, so three agents in three worktrees never edit the same file.
 
 No dependencies, Node 20 or newer. Works with Claude Code, Codex, Cursor, Gemini CLI and GitHub Copilot, and with people.
@@ -34,7 +34,7 @@ npx resaledger new "Store uploads on disk"            # creates task T1
 # write its goal and checks under "## Plan" in ledger/tasks/T1-store-uploads-on-disk.md
 npx resaledger claim T1                               # T1 is yours now
 git add -A && git commit -m "feat: store uploads" -m "Task: T1"
-npx resaledger verify                                 # your checks, then a stamp for this code
+npx resaledger verify                                 # your checks, on the committed code
 npx resaledger handoff                                # may this session end?
 ```
 
@@ -118,7 +118,7 @@ Switching is one line in `.resaledger.json`. [Working in a team](docs/guides/tea
 | --- | --- | --- |
 | Where the work is recorded | wherever the agent chooses | one file per task, in the repository |
 | A commit with no task | goes in | refused by the hooks and by CI |
-| "The tests pass" | the agent's word | a stamp for the exact code, rerun in CI |
+| "The tests pass" | the agent's word | a result for the exact code, and a run in CI |
 | Two agents, one status file | a merge conflict | no shared file: each record has one owner |
 | `--no-verify` | skips every hook | blocked by the agent hooks, caught by CI |
 | The next session | starts from scratch | reads the task's Handoff |
@@ -132,7 +132,7 @@ Switching is one line in `.resaledger.json`. [Working in a team](docs/guides/tea
 | `task <id>` | One task with its plan section. |
 | `new "<title>"` | A task with an id nobody else uses; also `new decision` and `new log`. |
 | `claim <id>` | Takes a task; `--worktree` gives it its own branch and folder, `--take` takes one over and records it. |
-| `verify` | Runs your checks on the committed code and writes its stamp. |
+| `verify` | Runs your checks that have not passed yet on the committed code. |
 | `handoff` | The end-of-session check. |
 | `changes` | The tasks finished since the last tag, as a draft for the changelog. |
 | `ci` | The CI check. |

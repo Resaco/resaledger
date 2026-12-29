@@ -39,7 +39,6 @@ export function ciCheckLine(check, result) {
     case 'gates': {
       if (check.skipped) return `gates: none${note}`
       const gates = result.gates
-      if (gates.mode === 'stamp') return `gates: ${problems}${gates.stamp ? `the head carries its stamp ${gates.stamp}` : 'no stamp for the head'} (ci.runGates is false)`
       const timings = gates.passed.map(({ command, seconds }) => `${command} ✔ ${seconds} s`)
       if (gates.failure) timings.push(`${gates.failure.command} ✖`)
       return `gates on ${ciShort(gates.ranOn)}: ${timings.length > 0 ? timings.join(' · ') : 'not run'}${note}`
@@ -201,7 +200,6 @@ function ciGatesSummary(result) {
   if (!gates) return null
   const from = `(rules from the ${result.rules.from} \`${ciShort(result.rules.commit)}\`)`
   if (gates.mode === 'none') return `**Gates:** none configured ${from}`
-  if (gates.mode === 'stamp') return `**Gates:** ${gates.stamp ? `the head carries its stamp ${ciMarkdownCode(gates.stamp)}` : '✖ no stamp for the head'}, as ci.runGates is false ${from}`
   const timings = gates.passed.map(({ command, seconds }) => `${ciMarkdownCode(command)} ✔ ${seconds} s`)
   if (gates.failure) timings.push(`${ciMarkdownCode(gates.failure.command)} ✖ (exit ${gates.failure.status})`)
   return `**Gates** on \`${ciShort(gates.ranOn)}\`: ${timings.length > 0 ? timings.join(' · ') : 'not run'} ${from}`

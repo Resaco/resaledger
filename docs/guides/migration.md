@@ -17,7 +17,7 @@ The records become one file per record. The text of each record is kept word for
 | The workspace `README.md` | Stays. What is being built becomes Goal. |
 | `standards.md` | Its manual gates go to the README's Manual checks, and any section the 0.x template did not have, or whose template text the project edited, goes to the README under its own heading. |
 | The workspace `AGENTS.md` | Its Project rules, and any section the 0.x template did not have or whose template text the project edited, go into the root `AGENTS.md`, above the managed block. |
-| `work/verified.json` | Removed. Run `verify` for a new stamp. |
+| `work/verified.json` | Removed. Gate results stay in the clone now. |
 | `plan/`, `progress/` and every other file in the folder | Unchanged, where they are. |
 | `.agent-ledger.json` | `.resaledger.json`, format version 2, with the solo preset. Gates, code paths, commit style, AI attribution, deny rules, protected branches and `requirePushed` are kept. |
 | The guard, the git hooks, the `AGENTS.md` pointer block, the Claude Code hook entries | Replaced by 1.0's. |
@@ -94,7 +94,7 @@ npx resaledger migrate
 Review the change, then:
 1. Commit the migration:
 git add -A && git add --chmod=+x .githooks/pre-commit .githooks/pre-merge-commit .githooks/commit-msg .githooks/pre-push && git commit -m "chore: migrate to ResaLedger 1.0" -m "Task: maintenance"
-Then run "node build/scripts/records.mjs verify" to write the first stamp.
+Then run "node build/scripts/records.mjs verify" to run the gates once.
 To undo everything instead:
 git restore -- :/ && git clean -fd -- :/
 ```
@@ -154,13 +154,11 @@ npx resaledger migrate
 
 ## Commit and verify
 
-Commit with the command `migrate` printed, then write the first stamp:
+Commit with the command `migrate` printed, then run the gates once:
 
 ```bash
 git add -A && git add --chmod=+x .githooks/pre-commit .githooks/pre-merge-commit .githooks/commit-msg .githooks/pre-push && git commit -m "chore: migrate to ResaLedger 1.0" -m "Task: maintenance"
 node build/scripts/records.mjs verify
-git add build
-git commit -m "chore: the first stamp"
 node build/scripts/records.mjs work
 ```
 

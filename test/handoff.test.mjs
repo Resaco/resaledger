@@ -67,10 +67,10 @@ function commit(r, files, ...messages) {
   return committed(r.commit(...messages))
 }
 
-/** Runs verify and commits the stamp it wrote, as a records-only commit. */
-function verifyAndCommit(r) {
+/** Runs verify, which changes nothing in the working tree. */
+function verify(r) {
   committed(r.node('ledger/scripts/records.mjs', 'verify'))
-  committed(r.commit('chore: record the stamp'))
+  assert.equal(r.git('status', '--porcelain').out, '')
 }
 
 function handoff(r, ...args) {
@@ -92,18 +92,18 @@ function refused(r, ...lines) {
 function verifiedSession() {
   const r = workspace({ files: { 'ledger/tasks/S1.md': doingTask('S1', 'main') } })
   commit(r, { 'src/orders.js': 'export const orders = []\n', 'ledger/tasks/S1.md': doingTask('S1', 'main', 'Orders are stored. Next: the list view.') }, 'feat: store orders', 'Task: S1')
-  verifyAndCommit(r)
+  verify(r)
   return r
 }
 
-test('a session that commits the code and the task file together, then the stamp, passes', () => {
+test('a session that commits the code and the task file together, then verifies, passes', () => {
   const r = verifiedSession()
   const result = handoff(r)
   assert.equal(result.out, PASSED)
   assert.equal(result.status, 0)
 })
 
-test('without verify gates no stamp is needed', () => {
+test('without verify gates nothing runs', () => {
   const r = workspace({ config: {}, files: { 'ledger/tasks/S1.md': doingTask('S1', 'main') } })
   commit(r, { 'src/orders.js': 'export const orders = []\n', 'ledger/tasks/S1.md': doingTask('S1', 'main', 'Stored. Next: views.') }, 'feat: store orders', 'Task: S1')
   const result = handoff(r)
@@ -157,21 +157,53 @@ test('a dirty tree fails, naming the count and the first five paths', () => {
   refused(r, 'the tree has 6 uncommitted paths (a.txt, b.txt, c.txt, d.txt, e.txt and 1 more): commit them or remove them; uncommitted work is not a handoff')
 })
 
-test('code that was never verified fails', () => {
-  const r = workspace({ files: { 'ledger/tasks/S1.md': doingTask('S1', 'main') } })
-  commit(r, { 'src/orders.js': 'export const orders = []\n', 'ledger/tasks/S1.md': doingTask('S1', 'main', 'Stored. Next: views.') }, 'feat: store orders', 'Task: S1')
-  const stamp = r.node('ledger/scripts/records.mjs', 'verify').out.match(/wrote (\S+?\.json)/)[1]
-  r.git('clean', '-fdq')
-  refused(r, `${stamp}: the gates have not passed on the code at HEAD: run verify and commit the stamp with your records`)
+test('code that was never verified is verified by handoff itself, once', () => {
+  const counter = join(temporary(), 'count')
+  const r = workspace({ config: { gates: { verify: [`node -e "require('fs').appendFileSync(process.argv[1], 'x')" "${counter}"`] } }, files: { 'ledger/tasks/S1.md': doingTask('S1', 'main') } })
+  const first = handoff(r)
+  assert.equal(first.status, 0, first.out)
+  assert.match(first.out, /^✔ node -e .* \(\d+(\.\d)? s\)\n✔ handed off: records valid, the gates passed on this code/)
+  assert.equal(handoff(r).out, PASSED)
+  assert.equal(readFileSync(counter, 'utf8'), 'x')
 })
 
-test('a stamp for older code fails', () => {
+test('a gate that fails in handoff fails it, and nothing runs while something else is wrong', () => {
+  const r = workspace({ config: { gates: { verify: ['node -e "process.exit(4)"'] } }, files: { 'ledger/tasks/S1.md': doingTask('S1', 'main') } })
+  const failed = handoff(r)
+  assert.equal(failed.status, 1)
+  assert.match(failed.out, /✖ node -e "process\.exit\(4\)" exited with 4\n✖ Not ready to hand off\n {2}a gate failed on the code at HEAD/)
+  r.write('notes.txt', 'loose\n')
+  refused(r, 'the tree has 1 uncommitted path (notes.txt): commit them or remove them; uncommitted work is not a handoff', 'the gates have not passed on the code at HEAD: handoff runs them when the rest is in order')
+})
+
+test('on a base with no upstream the checked commits start at the last handoff that passed here', () => {
   const r = verifiedSession()
-  commit(r, { 'src/orders.js': 'export const orders = [1]\n', 'ledger/tasks/S1.md': doingTask('S1', 'main', 'Seeded. Next: views.') }, 'feat: seed orders', 'Task: S1')
-  const stamp = r.node('ledger/scripts/records.mjs', 'verify').out.match(/wrote (\S+?\.json)/)[1]
-  committed(r.git('checkout', '-q', '--', '.'))
-  r.git('clean', '-fdq')
-  refused(r, `${stamp}: the gates have not passed on the code at HEAD: run verify and commit the stamp with your records`)
+  // An unrecorded commit that was let through before: handoff names it until the mark is past it.
+  r.write('src/old.js', 'export const old = true\n')
+  committed(r.git('add', '-A'))
+  committed(r.git('commit', '-q', '--no-verify', '-m', 'feat: an old secret'))
+  verify(r)
+  const line = `${short(r)}: "feat: an old secret" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change`
+  refused(r, line)
+  refused(r, line)
+  const head = r.git('rev-parse', 'HEAD').out
+  r.write('.git/resaledger/handoffs/main', head)
+  assert.equal(handoff(r).out, PASSED)
+  // A mark that is not in this history is not used.
+  r.write('.git/resaledger/handoffs/main', `${'1'.repeat(40)}\n`)
+  refused(r, line)
+})
+
+test('verified on one machine, a clone on another needs handoff only: it runs what is missing', () => {
+  const r = verifiedSession()
+  assert.equal(handoff(r).out, PASSED)
+  const other = join(temporary(), 'clone')
+  committed(run(r.root, 'git', ['clone', '-q', r.root, other]))
+  committed(run(other, 'git', ['config', 'core.hooksPath', '.githooks']))
+  const result = run(other, process.execPath, ['ledger/scripts/records.mjs', 'handoff'])
+  assert.equal(result.status, 0, result.out)
+  assert.match(result.out, /^✔ node --version \(.*\)\n✔ handed off/)
+  assert.equal(run(other, 'git', ['status', '--porcelain']).out, '')
 })
 
 test('a doing task without a handoff note fails', () => {
@@ -187,8 +219,8 @@ test('an empty handoff section fails like a missing one', () => {
 test('a handoff older than the last commit naming the task fails', () => {
   const r = verifiedSession()
   commit(r, { 'src/orders.js': 'export const orders = [1]\n' }, 'feat: seed orders', 'Task: S1')
-  verifyAndCommit(r)
-  refused(r, `ledger/tasks/S1.md:10: S1's handoff is older than your last commit on it (${short(r, 'HEAD~1')}): rewrite it`)
+  verify(r)
+  refused(r, `ledger/tasks/S1.md:10: S1's handoff is older than your last commit on it (${short(r)}): rewrite it`)
   // Rewriting the note in its own commit after the code commit makes it current.
   commit(r, { 'ledger/tasks/S1.md': doingTask('S1', 'main', 'Seeded. Next: views.') }, 'docs: hand off S1')
   assert.equal(handoff(r).out, PASSED)
@@ -200,17 +232,17 @@ test('a byte 0x01 in a message neither hides the commit that names the task nor 
   committed(r.git('add', '-A'))
   r.write('.git/HANDOFF_MSG', 'feat: seed orders\n\n\x01\nTask: S1\n')
   committed(r.git('commit', '-q', '--cleanup=verbatim', '-F', '.git/HANDOFF_MSG'))
-  verifyAndCommit(r)
-  refused(r, `ledger/tasks/S1.md:10: S1's handoff is older than your last commit on it (${short(r, 'HEAD~1')}): rewrite it`)
+  verify(r)
+  refused(r, `ledger/tasks/S1.md:10: S1's handoff is older than your last commit on it (${short(r)}): rewrite it`)
   commit(r, { 'ledger/tasks/S1.md': doingTask('S1', 'main', 'Seeded. Next: views.') }, 'docs: hand off S1')
   r.write('src/orders.js', 'export const orders = [2]\n')
   committed(r.git('add', '-A'))
   r.write('.git/HANDOFF_MSG', 'feat: hide me\n\n\x01')
   committed(r.git('commit', '-q', '--no-verify', '--cleanup=verbatim', '-F', '.git/HANDOFF_MSG'))
-  verifyAndCommit(r)
+  verify(r)
   refused(
     r,
-    `${short(r, 'HEAD~1')}: "feat: hide me" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change`
+    `${short(r)}: "feat: hide me" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change`
   )
 })
 
@@ -219,10 +251,10 @@ test('a commit made with --no-verify that names no task fails', () => {
   r.write('src/orders.js', 'export const orders = [2]\n')
   committed(r.git('add', '-A'))
   committed(r.git('commit', '-q', '--no-verify', '-m', 'feat: sneak a change in'))
-  verifyAndCommit(r)
+  verify(r)
   refused(
     r,
-    `${short(r, 'HEAD~1')}: "feat: sneak a change in" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change`
+    `${short(r)}: "feat: sneak a change in" changes code but names no task. Add a trailer line "Task: <id>" to the message body for the task it belongs to, or "Task: maintenance" for a change with no behaviour change`
   )
 })
 

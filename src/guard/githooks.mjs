@@ -7,6 +7,7 @@ import { isAbsolute, join } from 'node:path'
 import { adoptionStart } from './adoption.mjs'
 import { CONFIG_FILE, DEFAULTS, loadConfig } from './config.mjs'
 import { runGates } from './gates.mjs'
+import { gateReaders } from './inputs.mjs'
 import { branchTaskFiles, idCollisions } from './ids.mjs'
 import { currentLane, localLanes } from './lanes.mjs'
 import { ownershipProblems, taskRecordsById } from './ownership.mjs'
@@ -290,8 +291,11 @@ export function preCommit(hook = 'pre-commit') {
   problems.push(...githooksIdProblems(root, branch, config, headTasks, stagedTasks, lanes))
   if (problems.length > 0) githooksRefuse(problems)
 
-  if (config.gates.commit.length === 0 || !githooksStagedPaths().some((path) => isCode(path, config))) return
-  const { failure } = runGates(config.gates.commit, { root })
+  const changedPaths = githooksStagedPaths()
+  const reads = gateReaders([...config.gates.commit, ...config.gates.verify], config)
+  const gates = config.gates.commit.filter((gate) => changedPaths.some((path) => reads(path, gate)))
+  if (gates.length === 0) return
+  const { failure } = runGates(gates, { root })
   if (failure) {
     githooksRefuse([{ file: '', line: 0, message: `the commit gate "${failure.command}" failed. Fix the code; a gate is never weakened to make it pass` }])
   }

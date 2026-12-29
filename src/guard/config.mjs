@@ -19,7 +19,6 @@ export const DEFAULTS = Object.freeze({
   aiAttribution: 'allow',
   codePaths: Object.freeze([]),
   gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]) }),
-  ci: Object.freeze({ runGates: true }),
   phases: Object.freeze([]),
   agent: Object.freeze({ deny: Object.freeze([]), pushNeedsHandoff: false })
 })
@@ -49,11 +48,17 @@ const CONFIG_KEYS = [
   'phases',
   'agent'
 ]
+const GATE_KEYS = ['run', 'inputs']
 const CONFIG_SECTION_KEYS = { gates: ['commit', 'verify'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
 const DENY_RULE_KEYS = ['pattern', 'reason']
 const COMMIT_STYLES = ['free', 'conventional']
 const AI_ATTRIBUTIONS = ['allow', 'forbid']
 const PHASE_PREFIX = /^[A-Z]{1,4}$/
+
+/** Whether a value is a gate input: a relative path or pattern inside the repository. */
+function isGateInput(value) {
+  return typeof value === 'string' && value !== '' && !value.startsWith('/') && !value.includes('\\') && !value.split('/').includes('..')
+}
 
 /** The 1-based line of a key path such as ['agent', 'deny', 1, 'pattern'] in the text, or 0. */
 function configKeyLine(text, path) {
@@ -258,10 +263,53 @@ export function parseConfig(text) {
   })
 
   const gatesSection = section('gates')
-  const gates = { commit: strings(gatesSection, 'commit', ['gates', 'commit']), verify: strings(gatesSection, 'verify', ['gates', 'verify']) }
+  // A gate is a command, or { run, inputs } with the paths the command reads; inputs null means everything.
+  const gateList = (key) => {
+    const path = ['gates', key]
+    if (!(key in gatesSection)) return []
+    if (!Array.isArray(gatesSection[key])) {
+      report(path, `"${configKeyName(path)}" must be an array of commands, such as []`)
+      return []
+    }
+    const list = []
+    gatesSection[key].forEach((item, index) => {
+      const at = [...path, index]
+      const name = configKeyName(at)
+      if (typeof item === 'string' && item !== '') {
+        list.push({ run: item, inputs: null })
+        return
+      }
+      if (!isJsonObject(item)) {
+        report(path, `"${name}" must be a non-empty string, or an object such as { "run": "npm test", "inputs": ["src/**"] }`)
+        return
+      }
+      unknownKeys(item, GATE_KEYS, at)
+      if (typeof item.run !== 'string' || item.run === '') {
+        report(path, `"${name}.run" must be a non-empty string: the command`)
+        return
+      }
+      if (!('inputs' in item)) {
+        list.push({ run: item.run, inputs: null })
+        return
+      }
+      if (!Array.isArray(item.inputs) || item.inputs.length === 0 || !item.inputs.every(isGateInput)) {
+        report(path, `"${name}.inputs" must be a non-empty array of paths from the repository root, such as ["src/**", "README.md"], without a leading "/", a backslash or ".."; leave it out for a command that reads everything`)
+        return
+      }
+      list.push({ run: item.run, inputs: [...item.inputs] })
+    })
+    return list
+  }
+  const gates = { commit: gateList('commit'), verify: gateList('verify') }
 
+  // ci.runGates was a choice until 1.0.0-rc.4. true is what always happens now, so it is read past.
   const ciSection = section('ci')
-  const ci = { runGates: boolean(ciSection, 'runGates', DEFAULTS.ci.runGates, ['ci', 'runGates']) }
+  if (boolean(ciSection, 'runGates', true, ['ci', 'runGates']) === false) {
+    report(
+      ['ci', 'runGates'],
+      '"ci.runGates": false is gone, because it let CI accept a file anyone can write instead of a run. Choose how to go on: remove the key, so that CI runs the gates, and give a heavy gate "inputs" so that it runs only when they change; or take out of "gates" a command that CI cannot run'
+    )
+  }
 
   const phases = strings(raw, 'phases', ['phases'], (item, path) => {
     if (PHASE_PREFIX.test(item)) return item
@@ -320,7 +368,6 @@ export function parseConfig(text) {
     aiAttribution,
     codePaths,
     gates,
-    ci,
     phases,
     agent: { deny, pushNeedsHandoff },
     unknown
@@ -355,7 +402,8 @@ export function loadConfig(read) {
 
 /** The effective configuration as JSON text, without the compiled regular expressions. */
 export function effectiveConfigJson(config) {
-  const { branchRegex, agent, unknown, ...rest } = config
-  const plain = { ...rest, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
+  const { branchRegex, agent, gates, phases, unknown, ...rest } = config
+  const written = (list) => list.map(({ run, inputs }) => (inputs === null ? run : { run, inputs }))
+  const plain = { ...rest, gates: { commit: written(gates.commit), verify: written(gates.verify) }, phases, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
   return JSON.stringify(plain, null, 2)
 }

@@ -100,11 +100,7 @@ for (const lane of LANES) {
   main.append(path, `\n## Plan\n\n${lane.title}, with a test that proves it.\n`)
 }
 commit(main, 'docs: plan S1, S2 and S3')
-// A stamp on main that every lane's verify replaces: three lanes delete the same file.
 ok(main.cli('verify'))
-commit(main, 'chore: stamp the gates on main')
-const mainStamp = ok(main.git('ls-files', 'ledger/verified')).trim()
-assert.match(mainStamp, /^ledger\/verified\/[0-9a-f]{16}\.json$/)
 
 // 2. Three lanes, each step taken in all three before the next, so they really work at once.
 for (const lane of LANES) {
@@ -125,10 +121,8 @@ for (const lane of LANES) {
 }
 for (const lane of LANES) {
   ok(lane.at.cli('verify'))
-  const status = ok(lane.at.git('status', '--porcelain', '--', 'ledger/verified'))
-  assert.match(status, new RegExp(` D ${mainStamp}`), status)
-  assert.match(status, /\?\? ledger\/verified\/[0-9a-f]{16}\.json/, status)
-  commit(lane.at, 'chore: stamp the gates')
+  // Results are kept in the clone, so verifying leaves nothing to commit or to conflict on.
+  assert.equal(ok(lane.at.git('status', '--porcelain')), '')
 }
 for (const lane of LANES) {
   lane.decision = created(ok(lane.at.cli('new', 'decision', lane.decision)))
@@ -191,10 +185,7 @@ function assertMerged(clone) {
   }
   // The three log entries share a title and still have three names.
   assert.equal(new Set(LANES.map((lane) => lane.log)).size, 3)
-  // Main's old stamp is gone, and each lane's stamp arrived.
-  const stamps = ok(clone.git('ls-files', 'ledger/verified')).trim().split('\n')
-  assert.equal(stamps.length, 3, stamps.join('\n'))
-  assert.ok(!stamps.includes(mainStamp))
+  assert.equal(ok(clone.git('ls-files', 'ledger/verified')), '')
 }
 
 /** Every order of the items. */

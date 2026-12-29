@@ -14,7 +14,7 @@ On a pull request, `ci`:
 - refuses a task this lane holds that another open branch holds as another lane, a double claim, unless this lane took it over with `claim <id> --take`;
 - refuses a task id that also exists, as a different task, on the base or in another open branch;
 - wants evidence on every task that becomes `done`;
-- runs the gates on the head, with the base's commands and without `GITHUB_TOKEN` or GitHub's `ACTIONS_*` variables in their environment, or with `ci.runGates: false` in the configuration, wants a stamp for the head's code instead;
+- runs the gates on the head, with the base's commands and without `GITHUB_TOKEN` or GitHub's `ACTIONS_*` variables in their environment;
 - lists every change to the enforcement files and fails a weakening one unless the pull request adds a decision that names it ([the team guide](team.md#a-deliberate-loosening-needs-a-decision)).
 
 On a push to the base, it validates the records and checks the new commits. It leaves out merge commits and the commits GitHub makes when it merges a pull request, which were checked in the pull request, so squash merges work. A commit counts as GitHub's when GitHub's address is its committer and it is a merge or has the subject of a squash merge, `Title (#12)`; the output says how many it left out that way. Anyone can write that address into a commit, so this check trusts it: protect the base, so that only pull requests reach it.
@@ -129,4 +129,4 @@ node ../records.mjs ci --base origin/main --head HEAD --lane t1-add-a-price-list
 - **A working tree that is not at the head.** The gates run in the checkout, so `ci` fails the gates check without running them when the checkout is at another commit, such as the base or a merge ref. Check out the head first.
 - **Gates that take longer than 30 minutes.** The workflow's `timeout-minutes` stops the job. Raising it changes the workflow, which the check lists and which needs a decision.
 - **A shallow clone.** The commits between the merge base and the head are missing, and the check cannot run. Fetch the whole history.
-- **Gates that need a service.** CI runs the gates on the head. If a verify gate needs a database or a browser, set it up in the CI job before the check, or set `ci.runGates` to `false` and commit a stamp from `verify` with each pull request. Turning `runGates` off is a weakening change, so it needs a decision.
+- **Gates that need a service.** CI runs the gates on the head. If a verify gate needs a database or a browser, set it up in the CI job before the check, or take the command out of `gates`. Taking it out is a weakening change, so it needs a decision.

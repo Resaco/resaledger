@@ -206,7 +206,7 @@ const FIXTURES = {
     must(root, env, 'npx resaledger init --yes > /dev/null')
     writeFileSync(join(root, 'ledger', 'README.md'), README)
     must(root, env, 'git add -A && git commit -q -m "chore: set up ResaLedger" -m "Task: maintenance"')
-    must(root, env, 'node ledger/scripts/records.mjs verify > /dev/null && git add ledger && git commit -q -m "chore: stamp the code" -m "Task: maintenance"')
+    must(root, env, 'node ledger/scripts/records.mjs verify > /dev/null')
     return root
   },
   // An agent-ledger 0.3 workspace, with a lane that is not merged.

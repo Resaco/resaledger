@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { adoptionStart } from './adoption.mjs'
 import { CONFIG_FILE, loadConfig } from './config.mjs'
 import { enforcementCheck } from './enforcement.mjs'
-import { runGates, stampPath, verifiedStamp } from './gates.mjs'
+import { gatesConfigured, runGates } from './gates.mjs'
 import { branchTaskFiles, idCollisions } from './ids.mjs'
 import { mergeReleased, packageReleased, releasedTable } from './managed.mjs'
 import { doubleClaimProblems, foreignLaneTasks, heldTasks, laneCopyProblems, ownershipProblems, taskRecordsById } from './ownership.mjs'
@@ -16,7 +16,7 @@ import { ciComment, ciErrorMarkdown, ciMarkdown, ciShort, ciText, writeSummary }
 import { parseTask } from './tasks.mjs'
 import { fail, repositoryRoot } from './util.mjs'
 import { compareTaskIds } from './work.mjs'
-import { checkWorkspace, fingerprint, loadWorkspace, treeReader } from './workspace.mjs'
+import { checkWorkspace, loadWorkspace, treeReader } from './workspace.mjs'
 
 const CI_ZERO = /^0+$/
 // The variables that give access to the repository or to GitHub's runner services. The gates run
@@ -265,35 +265,15 @@ function ciGatesEnv(env) {
 }
 
 /**
- * The gates of a pull request. With ci.runGates, the base's commit gates and then its verify
- * gates run in the working tree, which the workflow checks out at the head. Without it, the
- * head must carry a stamp for its own code and these gates. A working tree that is not at the
+ * The gates of a pull request: the base's commit gates and then its verify gates run in the
+ * working tree, which the workflow checks out at the head. A working tree that is not at the
  * head fails the check without running them, since they would judge other code.
  */
 function ciGatesCheck(root, config, head) {
-  const guard = `node ${config.dir}/scripts/records.mjs`
-  const commands = [...config.gates.commit, ...config.gates.verify]
+  const commands = gatesConfigured(config)
   const result = { name: 'gates', ok: true, problems: [], counts: { gates: commands.length }, note: null }
-  const gates = { mode: 'none', ranOn: null, passed: [], failure: null, stamp: null }
+  const gates = { mode: 'none', ranOn: null, passed: [], failure: null }
   if (commands.length === 0) return { check: { ...result, skipped: true, note: 'no gates are configured' }, gates }
-
-  if (!config.ci.runGates) {
-    const code = fingerprint({ kind: 'commit', rev: head, root }, config)
-    const path = stampPath(config, code)
-    const stamp = verifiedStamp(treeReader({ kind: 'commit', rev: head, root }), config, code)
-    gates.mode = 'stamp'
-    gates.ranOn = head
-    gates.stamp = stamp === null ? null : path
-    if (stamp === null) {
-      result.ok = false
-      result.problems.push({
-        file: path,
-        line: 0,
-        message: `the head ${ciShort(head)} carries no stamp for its own code and these gates (ci.runGates is false, so CI checks the stamp instead of running the gates). Run "${guard} verify" on the head and commit the stamp`
-      })
-    }
-    return { check: result, gates }
-  }
 
   gates.mode = 'run'
   gates.ranOn = ciCommit(root, 'HEAD')
@@ -447,8 +427,7 @@ function ciRelease(folder) {
  *   commits, ownership, ids, moved, gates, enforcement for a pull request; records, commits,
  *   moved for a push;
  * - moved: [{ id, title, file, from, to, evidence }];
- * - gates: { mode: 'run' | 'stamp' | 'none', ranOn, passed: [{ command, seconds }], failure,
- *   stamp } for a pull request, null for a push;
+ * - gates: { mode: 'run' | 'none', ranOn, passed: [{ command, seconds, tests }], failure } for a pull request, null for a push;
  * - enforcement: for a pull request, the changes to enforcement from the merge base to the head,
  *   [{ id, kind: 'listed' | 'weakening', file, what, decidedBy: { file, by } | null }]; empty
  *   when nothing changed or when the change adds ResaLedger; null for a push;

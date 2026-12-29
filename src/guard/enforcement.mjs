@@ -47,6 +47,22 @@ function enforcementList(id, before, after) {
   return [enforcementChange(id, removed.length > 0, `${id}: ${parts.join('; ')}`)]
 }
 
+/**
+ * The changes to a list of gates: its commands as a list, then, for a command on both sides,
+ * what it reads. Reading less weakens, because a change outside the inputs no longer runs it.
+ */
+function enforcementGates(id, before, after) {
+  const changes = enforcementList(id, before.map(({ run }) => run), after.map(({ run }) => run))
+  const read = (inputs) => (inputs === null ? 'everything' : enforcementQuoted(inputs))
+  for (const { run, inputs } of before) {
+    const now = after.find((gate) => gate.run === run)
+    if (!now || JSON.stringify(now.inputs) === JSON.stringify(inputs)) continue
+    const less = now.inputs !== null && (inputs === null || inputs.some((pattern) => !now.inputs.includes(pattern)))
+    changes.push(enforcementChange(id, less, `${id}: ${JSON.stringify(run)} read ${read(inputs)}, now ${read(now.inputs)}`))
+  }
+  return changes
+}
+
 /** The changes between two effective configurations, key by key (spec 5.2). */
 function configChanges(before, after) {
   const pattern = (value) => (value === '' ? 'none' : JSON.stringify(value))
@@ -83,9 +99,8 @@ function configChanges(before, after) {
       `aiAttribution changed from "${before.aiAttribution}" to "${after.aiAttribution}"`
     ),
     ...enforcementList('codePaths', before.codePaths, after.codePaths),
-    ...enforcementList('gates.commit', before.gates.commit, after.gates.commit),
-    ...enforcementList('gates.verify', before.gates.verify, after.gates.verify),
-    ...enforcementSwitch('ci.runGates', before.ci.runGates, after.ci.runGates),
+    ...enforcementGates('gates.commit', before.gates.commit, after.gates.commit),
+    ...enforcementGates('gates.verify', before.gates.verify, after.gates.verify),
     ...enforcementValue('phases', before.phases.join(', '), after.phases.join(', '), false, `phases changed from [${before.phases.join(', ')}] to [${after.phases.join(', ')}]`)
   ]
   const denyChanges = enforcementList('agent.deny', deny(before), deny(after))

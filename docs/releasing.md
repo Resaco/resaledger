@@ -69,7 +69,7 @@ The release-candidate task prepares the release commit; the owner tags and pushe
    npm publish --dry-run
    ```
 
-5. Commit the release with the release task's trailer, run `node ledger/scripts/records.mjs verify`, commit the stamp, and run `node ledger/scripts/records.mjs handoff`.
+5. Commit the release with the release task's trailer, run `node ledger/scripts/records.mjs verify` and `node ledger/scripts/records.mjs handoff`.
 6. Tag the commit and push the branch and the tag:
 
    <!-- not run: the owner's release steps, which change the version, tag and publish -->

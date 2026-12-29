@@ -4,7 +4,8 @@
 // package's own; a file changed by hand is shown and kept unless --force is given. The
 // README, the records, the configuration and the project's own text in AGENTS.md are never
 // touched. planUpdate() only reads; applyUpdate() writes.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_NAMES, agentConfigFile, agentConfigured } from '../guard/agents.mjs'
 import { CONFIG_FILE, parseConfig } from '../guard/config.mjs'
@@ -133,6 +134,13 @@ function readOrNull(root, path) {
 
 const NEWER = `run "npx resaledger@latest update" instead`
 
+/** The tracked stamps in <dir>/verified/; a file that is not tracked could not be brought back, so it stays. */
+function committedStamps(root, dir) {
+  const listed = spawnSync('git', ['ls-files', '-z', '--', `${dir}/verified`], { cwd: root, encoding: 'utf8' })
+  if (listed.status !== 0) return []
+  return listed.stdout.split('\0').filter((path) => /\/verified\/[0-9a-f]{16}\.json$/.test(path))
+}
+
 /** The state of an agent's configuration in update: added when it held no ResaLedger entries before. */
 function updateAgentState(file, configured) {
   if (!file.created && !file.changed) return 'unchanged'
@@ -149,7 +157,7 @@ function updateAgentState(file, configured) {
  */
 export function planUpdate(root, options = {}) {
   const force = options.force ?? false
-  const plan = { refusals: [], dir: null, manager: null, files: [], writes: new Map(), executable: new Set(), integrate: false, instructions: null }
+  const plan = { refusals: [], dir: null, manager: null, files: [], writes: new Map(), deletes: [], executable: new Set(), integrate: false, instructions: null }
   const refuse = (message) => plan.refusals.push(message)
 
   // The configuration names the workspace folder; update never writes it.
@@ -315,6 +323,9 @@ export function planUpdate(root, options = {}) {
     plan.files.push({ path, state: 'manual', note: `${reason}, so its hook entries were not renewed; fix it and run update again, or add the entries below by hand` })
     plan.instructions = [plan.instructions, `Add these entries under "hooks" in ${path}:\n${snippet}`].filter(Boolean).join('\n\n')
   }
+  // 6. The stamps that rc.4 and older committed: results are kept in the clone now.
+  plan.deletes = committedStamps(root, dir)
+  if (plan.deletes.length > 0) plan.files.push({ path: `${dir}/verified/`, state: 'removed', note: `${plan.deletes.length} old gate ${plan.deletes.length === 1 ? 'stamp' : 'stamps'}; results are no longer committed` })
   for (const path of plan.executable) if (!plan.writes.has(path)) plan.executable.delete(path)
   return plan
 }
@@ -328,7 +339,8 @@ export function applyUpdate(root, plan) {
     writeFileSync(full, text)
     if (plan.executable.has(path)) chmodSync(full, 0o755)
   }
-  const changed = [...plan.writes.keys()]
+  for (const path of plan.deletes) rmSync(join(root, path), { force: true })
+  const changed = [...plan.writes.keys(), ...plan.deletes]
   if (plan.integrate) changed.push(...integrateHookManager(root, plan.manager, plan.dir).changed)
   return [...new Set(changed)].sort()
 }

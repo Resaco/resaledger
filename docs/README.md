@@ -4,7 +4,7 @@ Start with [Concepts](guides/concepts.md), then follow the guide that fits how y
 
 ## Guides
 
-- [Concepts](guides/concepts.md): records, lanes, claims, gates and stamps, and the layers of enforcement and what each stops.
+- [Concepts](guides/concepts.md): records, lanes, claims, gates and their results, and the layers of enforcement and what each stops.
 - [Working alone](guides/solo.md): one person, with or without agents, up to three agents in three worktrees.
 - [Working as a team](guides/team.md): the team preset, the required status check, CODEOWNERS for the enforcement files, squash merges, decisions that loosen a rule, and guard updates.
 - [CI](guides/ci.md): GitHub Actions with the shipped workflow, and any other CI system.

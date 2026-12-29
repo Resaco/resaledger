@@ -53,7 +53,7 @@ ResaLedger is the system of record for agent work, and it enforces itself at the
 | Claiming a task | Branch-based, visible when pushed; double claims reported | Atomic, in the database | An assignee field | None | None | CLI state machine |
 | A code commit without a task | Refused, by hook and by CI | Allowed | Allowed | Allowed | Allowed | Allowed |
 | "Done" needs evidence | Yes, checked | A free-text reason | A checklist, not enforced | No | No | Yes, self-reported |
-| Tests run by the tool and bound to the code | Yes: stamp keyed by a hash of the code; CI reruns | Can wait for a CI run | No | The agent types in the results | No | No |
+| Tests run by the tool and bound to the code | Yes: a result for exactly what the gate reads; CI runs again | Can wait for a CI run | No | The agent types in the results | No | No |
 | Same rules locally and in CI | Yes | No | No | No | No | Partly |
 | In a fresh clone or cloud agent | One dependency-free file; needs Node | Needs the `bd` binary and a pull | Plain Markdown; the CLI for the board | npx, and an LLM key for core features | Committed prompt files work alone | A Python CLI |
 | Writes tasks from a spec | No | No | No | Yes | Yes | Yes |
@@ -86,7 +86,7 @@ ResaLedger is the system of record for agent work, and it enforces itself at the
 - A **task** is a file with a status, the lane that holds it, its dependencies, a plan, evidence and a handoff note.
 - A **lane** is a branch with someone working on it: a person, an agent, a cloud sandbox. The branch name is the lane. A solo developer on `main` is one lane, three worktrees are three lanes, twelve colleagues' branches are twelve lanes, and nothing is set up for any of them.
 - A **commit** that changes code names its task in a `Task:` trailer.
-- A **gate** is a command the project already has: lint, tests, build. `verify` runs the gates on the committed code and writes a **stamp** named after a hash of that code.
+- A **gate** is a command the project already has: lint, tests, build. `verify` runs the gates on the committed code and keeps a **result** for each, by what the gate reads.
 - **Evidence** is something another person can rerun or open: a command and its result, a file, a link.
 - A **decision** is a file written on the day it is made, naming who decided.
 - **`work`** computes the state: what each lane holds, what waits for the owner, what is blocked, what is ready.
@@ -105,7 +105,6 @@ ledger/                                  the workspace ("dir"; default "ledger")
   log/2026-10-14-storage-routes.md       one file per log entry (optional)
   plan/                                  plans that tasks link to (optional)
   evidence/                              files that evidence links to (convention)
-  verified/3f2a9c1e5b7d4a60.json         gate stamps, named by a hash of the code
   scripts/records.mjs                    the guard: one file, no dependencies
 .githooks/                               pre-commit, pre-merge-commit, commit-msg, pre-push
 .gitattributes                           one line that keeps the hooks LF on Windows
@@ -125,7 +124,7 @@ What 0.3 had and 1.0 drops, and why:
 | `STATUS.md` | Live state is computed. The slow facts move to `README.md`. |
 | `work/ledger.md` | One file per task. |
 | `work/log.md`, `DECISIONS.md` | One file per entry. |
-| `work/verified.json` | Stamps are content-addressed ([5.7](#57-stamps)). |
+| `work/verified.json` | Results stay in the clone, one for each gate ([5.7](#57-gate-results)). |
 | `standards.md` | The format reference ships with the package, and the guard prints templates. Manual checks move to `README.md`. |
 | The workspace `AGENTS.md` | The protocol goes into the root `AGENTS.md` as a managed block, so every agent loads it at session start without following a pointer. Project rules belong in the root `AGENTS.md` anyway. |
 
@@ -161,9 +160,8 @@ Every other key has a default. Keys marked † take their default from the prese
 | `commitStyle` | `"free"` | `conventional` requires Conventional Commits headers. |
 | `aiAttribution` | `"allow"` | `forbid` rejects co-author and similar trailers that name a model or a vendor. |
 | `codePaths` | `[]` | Folders inside the workspace whose files count as code, written by the same rule as `dir`. |
-| `gates.commit` | `[]` | Fast checks. pre-commit runs them on every code commit. |
-| `gates.verify` | `[]` | Slow checks. `verify` runs them after the commit gates, and so does CI. |
-| `ci.runGates` | `true` | CI runs the gates. With `false`, CI only checks that the head carries a stamp for its own code. |
+| `gates.commit` | `[]` | Fast checks. pre-commit runs them on every commit that changes what they read. |
+| `gates.verify` | `[]` | Slow checks. `verify` runs them after the commit gates, and so does CI. A gate is a command, or `{ "run": "…", "inputs": ["src/**"] }` with what it reads ([5.7](#57-gate-results)). |
 | `phases` | `[]` | An optional order of id prefixes, for "Ready next". |
 | `agent.deny` | `[]` | Extra commands that agent hooks refuse, as `{ "pattern": "…", "reason": "…" }`. |
 | `agent.pushNeedsHandoff` | `false` | With `true`, agent hooks refuse an agent's `git push` while `handoff` fails, leaving out its check that the lane is pushed ([section 11](#11-agent-integrations)). |
@@ -274,23 +272,21 @@ Status: proposal | approved | in progress | implemented · <date> · <who decide
 
 A task cannot become `doing` while the plan file it links to says `proposal`. This is new in 1.0: without the check, work starts and even finishes while its plan still says it is a proposal. Differences between the plan and the result go into the task's Notes, not back into the plan file, so lanes do not edit shared plan files.
 
-### 5.7 Stamps
+### 5.7 Gate results
 
-`verify` runs every gate, commit gates first, on the committed code. When all pass, it writes `verified/<first 16 hex digits of the fingerprint>.json`:
+`verify` runs the commit gates and then the verify gates on the committed code, and keeps a result for each one that passes. A gate that has a result for what it reads now is not run again.
 
-```json
-{ "version": 1, "fingerprint": "3f2a9c1e5b7d4a60…", "gates": "9b1d…" }
-```
+- **What a gate reads.** A plain command reads all [code](#510-what-counts-as-code). With `inputs`, it reads what the patterns match, Markdown too: `*` stays within one name, `**` crosses folders, and a pattern that ends in `/` means the folder. Two kinds of code file belong to every gate whatever it declares: the files that define what a command runs (`package.json`, lockfiles, `pyproject.toml`, `Makefile` and the like, in any folder), and every code file that no gate declares.
+- **A result** belongs to the command, the content of what the gate reads, the platform and the Node version. The same command on the same content is not run twice, in any lane or worktree. What git does not hold, such as installed packages, services and environment variables, is not part of the key: after a change there, `verify --force` runs every gate again.
+- **Where.** Results are JSON files in the clone's common git folder, `resaledger/results/`. They are never committed, and another clone has none. The newest 400 to 500 are kept.
+- **When a pass counts.** Only when every file the gates read is the committed one, both before and after the run, with nothing hidden by `skip-worktree` or `assume-unchanged`. Otherwise one worktree's unsaved file would pass for every other worktree.
+- **Tests that ran.** When the output of a known runner (node, Jest, Vitest, pytest, Mocha, Playwright, cargo, PHPUnit, unittest) says that there were no tests, the gate fails. The number of tests is shown, with the base's when it differs, and fewer than on the base is said. Other output gives no number, which never fails.
+- **Turns.** On a machine, one `verify` at a time runs gates, across repositories; the others wait and say for whom. `git config --global resaledger.gateRuns <n>` changes the number, 0 turns waiting off, and `resaledger.gatePrefix` puts a command, such as a memory limit, in front of each gate. Both are personal settings that no committed file can set. The commit gates in pre-commit and the gates in CI do not wait.
+- `handoff` runs the gates that have no result yet when everything else is in order and `gates.verify` is not empty. So a new clone needs no extra command, only one wait. The agents' stop hook never starts a run; it says what is missing.
 
-- The **fingerprint** is a SHA-1 over the `git ls-files -s` entries (mode, blob id and path) of every tracked code file ([5.10](#510-what-counts-as-code)). It changes when code, the configuration, the guard or a hook changes, and not when a record changes.
-- `gates` is a SHA-256 over the fingerprint and the gate commands, so `verify` can tell whether the same gates passed. `records.mjs gates` lists the commands themselves.
-- The content is **deterministic**. Two lanes that verify the same code write identical files, which git merges without a conflict. Who verified and when is in git's history of the file.
-- Almost every byte depends on the fingerprint. Git's rename detection pairs a deleted file with an added one when more than half of their content is the same. If two stamps shared their gate list, two lanes that each replace the same old stamp would look to git like two renames of one file, and their merge would conflict.
-- `verify` is **idempotent**. If a stamp for the current fingerprint exists, it says so and runs nothing; `--force` reruns. In 0.3, refreshing the stamp reran the whole suite even when only the time changed.
-- `verify` **prunes**: it deletes every other stamp, because none of them describes this code. Stamps are only ever added and deleted, and git never conflicts on adding a uniquely named file or deleting one. A branch carries a stamp or two; the base branch carries at most one per lane merged since the last prune.
-- `handoff` requires a stamp for the current fingerprint whenever verify gates exist.
+Until 1.0.0-rc.4, `verify` wrote one committed stamp for all the code. A comment then cost a full run in every lane, each run cost a commit, and anyone could write a stamp by hand. The owner decided on 2026-12-29 that [stamps are no longer committed](../decisions/2026-12-29-stamps-are-no-longer-committed.md). A file named like a stamp in `verified/` still counts as no code, so a lane that brings an old one along breaks nothing; `update` removes them.
 
-This resolves the tension between solo and team. A solo developer without CI gets a stamp that travels with the code, so the next session, on any machine or in a cloud sandbox, can trust that the gates passed on exactly this code. A team gets the same stamp on every lane as fast feedback, and CI reruns the gates as the shared proof. Nothing conflicts, and no stamp ever describes code it did not see.
+A result is a claim of this machine, not a proof. What it is worth is in [section 12](#12-trust-model).
 
 ### 5.8 The workspace README
 
@@ -315,7 +311,7 @@ Task: S4
 
 ### 5.10 What counts as code
 
-Code is every tracked file outside the workspace that is not Markdown, plus `.resaledger.json` and the git hooks (`.githooks/`). Inside the workspace, code is everything under `scripts/`; everything under a `codePaths` folder except images; and every other file with a code extension (`.js .mjs .cjs .ts .tsx .jsx .json .yml .yaml .sh .py .rb .go .rs .toml`, in any case), except a stamp (`verified/<16 hex digits>.json`) and anything under `tasks/`, `decisions/`, `log/` and `plan/`. Everything else in the workspace is a record, and Markdown elsewhere is documentation. A commit that changes only records or Markdown needs no task, and neither changes the fingerprint. Evidence is best kept as `.txt`, `.log` or Markdown: an evidence file with a code extension counts as code, so it needs a task and makes the stamp stale.
+Code is every tracked file outside the workspace that is not Markdown, plus `.resaledger.json` and the git hooks (`.githooks/`). Inside the workspace, code is everything under `scripts/`; everything under a `codePaths` folder except images; and every other file with a code extension (`.js .mjs .cjs .ts .tsx .jsx .json .yml .yaml .sh .py .rb .go .rs .toml`, in any case), except a stamp of rc.4 or older (`verified/<16 hex digits>.json`) and anything under `tasks/`, `decisions/`, `log/` and `plan/`. Everything else in the workspace is a record, and Markdown elsewhere is documentation. A commit that changes only records or Markdown needs no task, and neither makes a gate run again, unless the gate declares the Markdown it reads. Evidence is best kept as `.txt`, `.log` or Markdown: an evidence file with a code extension counts as code, so it needs a task and makes the gates run again.
 
 ## 6. Lanes
 
@@ -327,7 +323,7 @@ A lane is a branch with someone working on it, and its identity is the branch na
 
 A task that is `doing`, or `blocked` with a Lane, belongs to that lane, and only that lane changes its file. pre-commit refuses a change to another lane's task, and so does CI in a pull request. A branch stacked on another lane carries that lane's tasks as copies: in a pull request, a task that names another lane and differs from both the merge base and the base must be byte-identical to that lane's branch (`refs/remotes/<remote>/<lane>`, else `refs/heads/<lane>`, as fetched; CI does not fetch). It fails when the copies differ and either copy holds the task, or when the task is held and the lane has no branch in the clone, so a branch that claims a task names its own lane, and a stale copy fails until the stacked branch rebases on the holder. pre-commit also reads the task files of the other local worktrees from disk, so a claim another worktree has not committed yet counts: a task there whose Lane is that worktree's branch is held by it. A held task is never deleted, not even in a merge that brings in the lane that holds it. The two exceptions are claiming a task nobody holds and taking one over with `claim --take`, which records where it came from. Tasks that are `todo` without a lane, `done` or `dropped` can be edited by anyone; such edits are rare, such as planning or fixing a link.
 
-Every other record is added and never edited: decisions (apart from marking one superseded), log entries and stamps. Plans and the workspace README are shared, and they change outside normal work.
+Every other record is added and never edited: decisions (apart from marking one superseded) and log entries. Plans and the workspace README are shared, and they change outside normal work.
 
 This is what makes the parallel-lanes acceptance test ([section 16](#16-testing)) pass by construction rather than by luck.
 
@@ -413,7 +409,7 @@ The guard in the repository runs as `node ledger/scripts/records.mjs <command>`;
 | `new decision "<title>"` | A decision file with today's date. |
 | `new log "<title>"` | A log entry. |
 | `claim <id> [--take] [--branch <name>] [--worktree <path>] [--push]` | Take a task ([6.3](#63-claiming)). |
-| `verify [--force]` | Run the gates on the committed code and write the stamp. |
+| `verify [--force]` | Run the gates that have no result yet on the committed code; `--force` runs them all. |
 | `handoff` | The end-of-session check. |
 | `check [--range <from>..<to>]` | Validate the records, and the commits in a range. |
 | `ci [--base <ref> --head <ref>]` | The CI check ([section 10](#10-ci)). |
@@ -423,7 +419,7 @@ The guard in the repository runs as `node ledger/scripts/records.mjs <command>`;
 
 The package adds `init`, `update` and `migrate` ([sections 13–15](#13-installation-and-distribution)) and passes every other command to the repository's own guard, so the committed version always decides.
 
-`handoff` checks that the records are valid, the workspace README is written, the hooks are active and the tree is clean; that a stamp exists for the current code when verify gates exist; that every `doing` task in this lane has a Handoff changed in or after the last commit that names the task; that the lane's unpushed commits pass the trailer check, which catches a commit made with `--no-verify`; and, with `requirePushed`, that the lane is pushed. It no longer asks for a status file, a log entry and a ledger edit after every code commit. One record checkpoint per task replaces three per commit.
+`handoff` checks that the records are valid, the workspace README is written, the hooks are active and the tree is clean; that every `doing` task in this lane has a Handoff changed in or after the last commit that names the task; that the lane's unpushed commits pass the trailer check, which catches a commit made with `--no-verify`; and, with `requirePushed`, that the lane is pushed. When all that holds and verify gates exist, it runs the gates that have no result yet. On a base with no upstream, the unpushed commits start at the last commit that passed `handoff` in this clone. It no longer asks for a status file, a log entry and a ledger edit after every code commit. One record checkpoint per task replaces three per commit.
 
 `changes` lists the tasks that became `done` between a reference and HEAD, with their titles and evidence. The reference is `--since <ref>` or, by default, the newest tag reachable from HEAD; with no tag, the whole history counts and the output says so. A task counts when it is `done` at HEAD and was not `done` at the reference, or when its file was not `done` in some commit between them: finished, reopened and finished again is new work. The task files' history comes from one `git log` on `<dir>/tasks/`, and only the files of tasks done at both ends are read. Tasks are grouped as Keep a Changelog does, from the Conventional Commit types of the commits in the range whose `Task:` trailer names them: Added when any is `feat`, Fixed when all are `fix`, Changed for the rest, including a task no commit names. The commit `claim` makes (`chore: claim <id>`) is left out, because it says nothing about the change. When none of those commits follows Conventional Commits, the tasks form one list without groups. Each line is the id and title, then the evidence, with its relative links rewritten from the task file to the repository root so that they work from a CHANGELOG there. Dropped tasks are not listed; one line names those that became `dropped` in the range. The output is Markdown; `--json` prints the same data (`since`, `from`, `to`, `grouped`, `tasks` with `id`, `title`, `file`, `group` and `evidence`, and `dropped`). A reference that is not a commit is refused with exit code 1. It never writes a file. A changelog is edited text, and the command gives its editor a complete, linked draft.
 
@@ -436,7 +432,7 @@ The package adds `init`, `update` and `migrate` ([sections 13–15](#13-installa
 | No commit or push on a protected branch; branch name | ✓ | | ✓ | | | |
 | A code commit names a task held by its lane | | ✓ | ✓ range | ✓ range | ✓ range | ✓ new commits |
 | Commit gates pass | ✓ on code commits | | | | ✓ | |
-| Verify gates passed on this exact code | | | | ✓ stamp | ✓ rerun, or stamp | ✓ rerun, optional |
+| Verify gates passed on this exact code | | | | ✓ runs what is missing | ✓ run | |
 | A finished task has evidence | ✓ | | | ✓ | ✓ | ✓ |
 | Ids are unique across the base and open branches | ✓ locally visible | | | | ✓ | |
 | Enforcement is not weakened | | | | | ✓ | |
@@ -452,7 +448,7 @@ One implementation serves every column. A hook calls the same functions as `ci`.
 - **The rules come from the base.** The workflow takes the guard and the configuration from the base commit and judges the head with them, so a pull request cannot weaken the check that judges it. Its step reads `dir` from the base's `.resaledger.json`, checks it with the guard's own folder rule (a leading dot is allowed, a leading dash is not) and stops with a message when it fails, writes `git show <base sha>:<dir>/scripts/records.mjs` to a temporary folder and runs that guard's `ci` in the head's checkout; for a push, the commit before the push stands in for the base. The first pull request that adds ResaLedger, and a new branch, have no configuration before them: they are judged by their own rules, and the output says so.
 - **A moved workspace.** Every rule (gates, `wip`, protected branches, patterns) comes from the base, but each tree is read where it keeps its records: the merge base, the base and the head (for a push, the commits before and after it) each in the `dir` of their own valid configuration, or the base's when theirs is invalid or missing. Tasks are compared by id, decisions and log entries by their name in `decisions/` and `log/`. So a pull request that moves the workspace, such as from `ledger/` to `docs/ledger/`, is judged like any other: the enforcement check lists `dir` as weakening, a decision the pull request adds in the new folder lets it through, and a task or record the move leaves behind is deleted. A decision that moves along is not new. The commits check still reads each commit's tasks in the base's `dir`, so the moving pull request carries the move alone, with `Task: maintenance`.
 - **The workflow** (`templates/workflow.yml`, which `init` writes in the team preset and `update --workflow` adds in solo) has read-only permissions by default and `pull-requests: write` for its one job, for the comment. It checks out the head with `fetch-depth: 0` and without keeping the token in the clone. The job stops after 30 minutes, and a new push to a pull request cancels that pull request's running check (`concurrency` with `cancel-in-progress`); pushes to a branch are all checked. The template names the actions by their major version tag (`actions/checkout@v5`, `actions/setup-node@v5`); the team guide shows how to pin them by commit SHA. Values from the event reach its shell step only through environment variables. Its text holds no workspace folder, so one released hash serves every repository; `update` renews it as it renews the hooks, and `scripts/release-hashes.mjs` records it as `workflow`.
-- **On a pull request**, `ci` checks the records in the head; every commit from the merge base to the head, each against its own tree (a merge base from before the commit that added `.resaledger.json` moves up to that commit, as in `handoff` and pre-push); task ownership and deleted tasks against the base, each task that names another lane against that lane's branch (section 6.2), and double claims against the other open branches (section 6.3); ids against the base and the other open branches; evidence on every task that becomes `done`; the gates, run on the head with the base's commands, in an environment without `GITHUB_TOKEN` or any `ACTIONS_*` variable, and failed without running when the working tree is not at the head (with `ci.runGates: false`, the head must carry a stamp for its own code instead); and changes to enforcement.
+- **On a pull request**, `ci` checks the records in the head; every commit from the merge base to the head, each against its own tree (a merge base from before the commit that added `.resaledger.json` moves up to that commit, as in `handoff` and pre-push); task ownership and deleted tasks against the base, each task that names another lane against that lane's branch (section 6.2), and double claims against the other open branches (section 6.3); ids against the base and the other open branches; evidence on every task that becomes `done`; the gates, run on the head with the base's commands, in an environment without `GITHUB_TOKEN` or any `ACTIONS_*` variable, and failed without running when the working tree is not at the head; and changes to enforcement.
 - **Changes to enforcement** are any diff to the configuration, the guard, the hooks (their text and mode), the workflow or `.gitattributes`, and they are listed. A weakening change fails the check unless the pull request adds a decision file that names it, so reviewers see who decided: a gate removed or changed, a protected branch removed, `wip` raised, `aiAttribution` loosened, a deny rule removed, a hook no longer executable. Updating the guard to a released version is listed and does not fail. The rules:
   - **What is compared.** The configuration, `<dir>/scripts/records.mjs`, every file in `.githooks/` with its mode, `.github/workflows/resaledger.yml` and `.gitattributes`, from the merge base to the head: the pull request's own changes, not the base's later ones. When the merge base has no configuration, the base stands in for it. When the base has none, the pull request adds ResaLedger, there is nothing to compare against, and the output says so. The agents' hook configurations are not compared: they share files with the project's own settings, and what they block, CI checks again.
   - **Each change has an id**, printed in the output, and is listed or weakening by the table below. A direction that is unclear counts as weakening; a decision lets it through.
@@ -467,14 +463,14 @@ One implementation serves every column. A hook calls the same functions as `ci`.
   | `base` | any change | |
   | `preset` | | any change; what it sets is compared key by key |
   | `protected` | a branch removed | a branch added |
-  | `requirePushed`, `claimPush`, `ci.runGates` | turned off | turned on |
+  | `requirePushed`, `claimPush` | turned off | turned on |
   | `branchPattern` | removed or changed | added where there was none |
   | `branchPrefix` | | any change |
   | `wip` | raised | lowered |
   | `commitStyle` | `conventional` to `free` | `free` to `conventional` |
   | `aiAttribution` | `forbid` to `allow` | `allow` to `forbid` |
   | `codePaths` | a folder removed | a folder added |
-  | `gates.commit`, `gates.verify` | a command removed or changed | a command added; a new order |
+  | `gates.commit`, `gates.verify` | a command removed or changed, or one that reads less | a command added, or one that reads more; a new order |
   | `phases` | | any change |
   | `agent.deny` | a pattern removed or changed | a pattern added; a reason changed |
   | `agent.pushNeedsHandoff` | turned off | turned on |
@@ -548,7 +544,7 @@ An agent without plugins takes the folder `plugins/resaledger/skills/resaledger/
 | CI with the base's rules | everything above, for everything that reaches a pull request | an administrator; a workflow file changed in the same pull request, unless CODEOWNERS protects it |
 | The host: branch protection, the required check, CODEOWNERS on enforcement files | merging without the check, or enforcement changes without review | nothing in this list |
 
-- **A stamp is a claim.** Anyone can write one by hand. CI reruns the gates by default, so a forged stamp never gets through CI. For a solo developer without CI, the stamp guards against forgetting, not against the developer.
+- **A gate result is a claim.** It lives in the clone's git folder, and whoever works there can write one by hand. CI never reads it and runs the gates itself. Without CI, results guard against haste and forgetting, not against a lie.
 - **A pull request can change the gates, the guard or the workflow.** CI judges it with the base's rules, lists every enforcement change and fails a weakening one unless a decision file names it ([section 10](#10-ci)). An update of the guard is checked against the release the head's guard names, as npm serves it; the workflow is the trust anchor for that fetch, npm provenance ties the package to the release, and the package's scripts never run. The workflow file itself is beyond any check's reach, because a pull request's own workflow is the one that runs: a change to it that is no released template needs a decision, which makes an honest change visible, but a pull request that removes the check never runs it. The team guide protects the file with CODEOWNERS.
 - **The push check trusts the committer address.** On a push to the base, a merge or squash commit with GitHub's committer address is exempt, and anyone can write that address into a commit. The push check is the last line, behind the pull request's check: it holds only on a base that branch protection keeps to pull requests.
 - **Gates run the pull request's code.** They run under `pull_request`, never under `pull_request_target`, which `ci` refuses. For a fork the token is read-only and there are no secrets. On a pull request from the same repository the job's token may write comments, so `ci` runs the gates without `GITHUB_TOKEN` and without GitHub's `ACTIONS_*` runner variables, and uses the token itself only for the comment, after the gates. This keeps the token out of the gates' environment, not out of their reach: a gate runs as the same user in the same job, and on Linux it can read the initial environment of the process that started it (`/proc/<pid>/environ`). Only a separate job for the comment would put the token beyond the gates.

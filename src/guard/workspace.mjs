@@ -1,7 +1,6 @@
 // The workspace as a whole: files read from the working tree, the index or a commit; every
-// record loaded and checked; what counts as code (spec 5.10) and the code fingerprint (spec 5.7).
+// record loaded and checked; and what counts as code (spec 5.10).
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CONFIG_FILE, loadConfig, unknownKeyNotices } from './config.mjs'
@@ -35,7 +34,7 @@ function workspaceRecords(buffer) {
  * The tracked entries of the index or a commit, as [{ mode, oid, path }] sorted by path.
  * The index comes from `git ls-files -s`, a commit from `git ls-tree -r`.
  */
-function workspaceEntries(root, source) {
+export function treeEntries(root, source) {
   const entries = []
   if (source.kind === 'index') {
     for (const record of workspaceRecords(workspaceGit(root, ['ls-files', '-s', '-z']))) {
@@ -109,7 +108,7 @@ export function treeReader(source) {
       }
     } else {
       // In a merge conflict the index holds several stages of a path; the first one stands for it.
-      for (const entry of workspaceEntries(root, source)) {
+      for (const entry of treeEntries(root, source)) {
         if (files.has(entry.path)) continue
         files.set(entry.path, entry.oid)
         modes.set(entry.path, entry.mode)
@@ -249,7 +248,7 @@ export function checkWorkspace(workspace, reader, config) {
 /**
  * Whether a repository-relative path is code (spec 5.10): every file outside the workspace that
  * is not Markdown, plus, inside the workspace, scripts/, the codePaths except images there, and
- * every file with a code extension (such as .js, .json or .sh) other than a stamp in verified/
+ * every file with a code extension (such as .js, .json or .sh) other than a stamp that rc.4 or older left in verified/
  * or a file under tasks/, decisions/, log/ or plan/. Also the git hooks and the configuration.
  * Records and documentation are not code.
  */
@@ -265,20 +264,6 @@ export function isCode(path, config) {
     return WORKSPACE_CODE.test(key)
   }
   return !WORKSPACE_MARKDOWN.test(key)
-}
-
-/**
- * The code fingerprint of the index ({ kind: 'index' }) or a commit ({ kind: 'commit', rev }):
- * a SHA-1 hex digest over the sorted "<mode> <oid> <path>" lines of its code files. Only
- * git's object ids enter it, so line endings in the working tree do not change it.
- */
-export function fingerprint(source, config) {
-  const root = source.root ?? repositoryRoot()
-  const lines = workspaceEntries(root, source)
-    .filter((entry) => isCode(entry.path, config))
-    .map((entry) => `${entry.mode} ${entry.oid} ${entry.path}`)
-    .sort()
-  return createHash('sha1').update(lines.map((line) => `${line}\n`).join('')).digest('hex')
 }
 
 /** The current branch of a repository, or null in a detached HEAD. */

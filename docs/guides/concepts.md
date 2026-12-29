@@ -49,16 +49,16 @@ Task: T4
 
 `Task: maintenance` is for a change with no behaviour change, such as formatting or a dependency bump. A commit that changes only records or Markdown needs no task.
 
-## Gates and stamps
+## Gates and results
 
 **A gate** is a command the project already has: lint, tests, a build. `init` finds them and keeps only those that pass.
 
-- **Commit gates** are fast. The pre-commit hook runs them on every commit that changes code.
+- **Commit gates** are fast. The pre-commit hook runs them on every commit that changes what they read.
 - **Verify gates** are slow. `verify` runs them, after the commit gates, on the committed code.
 
-**A stamp** is the file `verify` writes when every gate passes, such as `ledger/verified/7e156adbc0cfba72.json`. Its name comes from a hash of the code, so a stamp belongs to exactly one state of the code. Committing records does not change that hash; changing code does, and the stamp goes stale.
+**A result** is what `verify` keeps when a gate passes. It belongs to the command and the content of what the gate reads, so the same gate does not run twice on the same content, in any worktree of the clone. Committing records changes no result; changing what a gate reads does. A gate reads all code unless its `inputs` say less ([the format](../format.md#8-gate-results)). Results stay in the clone's git folder and are never committed.
 
-A stamp is a claim, and anyone can write one by hand. CI reruns the gates by default, so a forged stamp does not get through CI. Without CI, the stamp guards against forgetting, not against the person.
+A result is a claim of your machine. CI does not read it: it runs the gates itself. Without CI, results guard against haste and forgetting, not against someone who wants to cheat.
 
 ## `work` and `handoff`
 

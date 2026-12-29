@@ -13,7 +13,7 @@ Contents:
 5. [Log entries](#5-log-entries)
 6. [Plans](#6-plans)
 7. [Evidence](#7-evidence)
-8. [Stamps](#8-stamps)
+8. [Gate results](#8-gate-results)
 9. [The workspace README](#9-the-workspace-readme)
 10. [Commit messages](#10-commit-messages)
 11. [What counts as code](#11-what-counts-as-code)
@@ -31,7 +31,6 @@ ledger/                                  the workspace ("dir"; default "ledger")
   log/2026-10-14-storage-routes.md       one file per log entry (optional)
   plan/                                  plans that tasks link to (optional)
   evidence/                              files that evidence links to (a convention)
-  verified/3f2a9c1e5b7d4a60.json         gate stamps, named by a hash of the code
   scripts/records.mjs                    the guard: one file, no dependencies
 .githooks/                               pre-commit, pre-merge-commit, commit-msg, pre-push
 .gitattributes                           a line that keeps the hooks LF: .githooks/* text eol=lf
@@ -94,9 +93,8 @@ Every key except `version` has a default. Keys marked † take their default fro
 | `commitStyle` | `"free"` | `"free"` or `"conventional"`. See [commit messages](#10-commit-messages). |
 | `aiAttribution` | `"allow"` | `"allow"` or `"forbid"`. See [commit messages](#10-commit-messages). |
 | `codePaths` | `[]` | Folders inside the workspace whose files count as code. Each is written by the [folder-name rule](#folder-names), relative to the workspace. |
-| `gates.commit` | `[]` | Fast checks: shell commands that pre-commit runs on every commit that changes code. Non-empty strings. |
-| `gates.verify` | `[]` | Slow checks. `verify` runs them after the commit gates, and so does CI. Non-empty strings. |
-| `ci.runGates` | `true` | CI runs the gates. With `false`, CI only checks that the head carries a stamp for its own code. |
+| `gates.commit` | `[]` | Fast checks: commands that pre-commit runs on every commit that changes what they read. Each is a non-empty string, or `{ "run": "…", "inputs": ["…"] }`. See [gate results](#8-gate-results). |
+| `gates.verify` | `[]` | Slow checks. `verify` runs them after the commit gates, and so does CI. Written like `gates.commit`. |
 | `phases` | `[]` | An order of id prefixes for "Ready next", such as `["F", "S"]`. Each is one to four capital letters. |
 | `agent.deny` | `[]` | Extra commands that agent hooks refuse: `{ "pattern": "…", "reason": "…" }`. `pattern` is a non-empty regular expression that must compile; `reason` is an optional string. |
 | `agent.pushNeedsHandoff` | `false` | With `true`, agent hooks refuse an agent's `git push` while `handoff` fails in the worktree the push runs in, leaving out its check that the lane is pushed; a push after a change of the commits or the checkout in the same command, and a push from a lane without `.resaledger.json`, are refused too, and a dry run is not judged. `true` or `false`. See the [agents guide](guides/agents.md#push-only-what-is-handed-over). |
@@ -133,9 +131,6 @@ Further rules:
   "gates": {
     "commit": [],
     "verify": []
-  },
-  "ci": {
-    "runGates": true
   },
   "phases": [],
   "agent": {
@@ -341,29 +336,38 @@ One table for projects, one for document revisions. Done when the app lists, ope
 
 ## 7. Evidence
 
-`<dir>/evidence/` holds the files that evidence links to. Its form is free. Keep evidence as `.txt`, `.log`, Markdown or images, such as a screenshot of work outside the code ([the guide](guides/outside-the-code.md)): a file with a [code extension](#11-what-counts-as-code) counts as code, so it needs a task and makes the stamp stale.
+`<dir>/evidence/` holds the files that evidence links to. Its form is free. Keep evidence as `.txt`, `.log`, Markdown or images, such as a screenshot of work outside the code ([the guide](guides/outside-the-code.md)): a file with a [code extension](#11-what-counts-as-code) counts as code, so it needs a task and makes the gates run again.
 
 ```text evidence ledger/evidence/2026-10-07-storage.txt
 Opened, saved and reopened a project with three documents. The list shows all three.
 ```
 
-## 8. Stamps
+## 8. Gate results
 
-`verify` runs the commit gates, then the verify gates, on the committed code. When all pass, it writes `<dir>/verified/<first 16 hex digits of the fingerprint>.json`. For the solo configuration in [section 2](#2-configuration):
+`verify` runs the commit gates and then the verify gates on the committed code, and keeps a result for each one that passes. A gate that has a result for what it reads now is not run again. A gate can say what it reads:
 
-```json stamp ledger/verified/3f2a9c1e5b7d4a60.json
+```json config
 {
-  "version": 1,
-  "fingerprint": "3f2a9c1e5b7d4a60c8e1f0b2a4d6c8e0f1a3b5c7",
-  "gates": "49aacf58187d8e03410d7fdbd424db75f5b6b87fb99f87c6f9143846ac004b29"
+  "version": 2,
+  "gates": {
+    "commit": ["npm run lint"],
+    "verify": [
+      { "run": "npm run test:unit", "inputs": ["src/**", "test/**"] },
+      { "run": "npm run test:docs", "inputs": ["docs/", "README.md"] }
+    ]
+  }
 }
 ```
 
-- `fingerprint` is a SHA-1, in hex, over the sorted lines `<mode> <blob id> <path>` (each ending in a newline) of every tracked [code](#11-what-counts-as-code) file. It changes when code, the configuration, the guard or a hook changes, and not when a record changes.
-- `gates` is a SHA-256, in hex, over the fingerprint and the gate commands, commit gates first, joined by newlines. A stamp counts only for the gates configured now.
-- The text is JSON with two-space indentation and a final newline. It holds no time and no name, so two lanes that verify the same code write identical files.
-- `verify` writes nothing when the stamp for the current fingerprint exists; `--force` reruns. It deletes every other file in `verified/` whose name is 16 hex digits and `.json`. So a stamp lives only until the code changes: name it in Evidence in backticks rather than linking it, or the link breaks at the next `verify`.
-- `handoff` requires a stamp for the current fingerprint whenever `gates.verify` is not empty. A stamp is a claim, not a proof; CI reruns the gates unless `ci.runGates` is `false`.
+- **What a gate reads.** A plain command reads all [code](#11-what-counts-as-code). With `inputs`, it reads what the patterns match, Markdown too: `*` stays within one name, `**` crosses folders, and a pattern that ends in `/` means the folder. Two kinds of code file belong to every gate whatever it declares: the files that define what a command runs (`package.json`, lockfiles, `pyproject.toml`, `Makefile` and the like, in any folder), and every code file that no gate declares.
+- **A result** belongs to the command, the content of what the gate reads, the platform and the Node version. The same command on the same content is not run twice, in any lane or worktree. What git does not hold, such as installed packages, services and environment variables, is not part of the key: after a change there, `verify --force` runs every gate again.
+- **Where.** Results are JSON files in the clone's common git folder, `resaledger/results/`. They are never committed, and another clone has none. The newest 400 to 500 are kept.
+- **When a pass counts.** Only when every file the gates read is the committed one, both before and after the run, with nothing hidden by `skip-worktree` or `assume-unchanged`. Otherwise one worktree's unsaved file would pass for every other worktree.
+- **Tests that ran.** When the output of a known runner (node, Jest, Vitest, pytest, Mocha, Playwright, cargo, PHPUnit, unittest) says that there were no tests, the gate fails. The number of tests is shown, with the base's when it differs, and fewer than on the base is said. Other output gives no number, which never fails.
+- **Turns.** On a machine, one `verify` at a time runs gates, across repositories; the others wait and say for whom. `git config --global resaledger.gateRuns <n>` changes the number, 0 turns waiting off, and `resaledger.gatePrefix` puts a command, such as a memory limit, in front of each gate. Both are personal settings that no committed file can set. The commit gates in pre-commit and the gates in CI do not wait.
+- `handoff` runs the gates that have no result yet when everything else is in order and `gates.verify` is not empty. So a new clone needs no extra command, only one wait. The agents' stop hook never starts a run; it says what is missing.
+
+A result is a claim of this machine, not a proof: CI never reads it and runs the gates itself.
 
 ## 9. The workspace README
 
@@ -443,7 +447,7 @@ Code needs a task to commit and changes the fingerprint. Everything else does no
 | `<dir>/scripts/` | everything |
 | A `codePaths` folder | everything except images (`.avif .gif .jpg .jpeg .png .svg .webp`) |
 | `<dir>/tasks/`, `decisions/`, `log/`, `plan/` | nothing |
-| A stamp, `<dir>/verified/<16 hex digits>.json` | no |
+| A stamp that 1.0.0-rc.4 or older wrote, `<dir>/verified/<16 hex digits>.json` | no |
 | Anywhere else in the workspace | files with a code extension: `.js .mjs .cjs .ts .tsx .jsx .json .yml .yaml .sh .py .rb .go .rs .toml`, in any case |
 
 Examples, with `"codePaths": ["fixtures"]`:

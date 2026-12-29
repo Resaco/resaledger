@@ -55,7 +55,7 @@ Evidence lets someone else believe the work is done without redoing it. For work
 - a revision or version id that the system shows;
 - the command and what it printed.
 
-Keep a screenshot small: crop it to the change and save it as WebP or PNG. Leave out personal data, such as customers' names in an order list, because git keeps every version of every file. Images and text files in `ledger/evidence/` are records, not code, so committing them needs no task and keeps the stamp valid.
+Keep a screenshot small: crop it to the change and save it as WebP or PNG. Leave out personal data, such as customers' names in an order list, because git keeps every version of every file. Images and text files in `ledger/evidence/` are records, not code, so committing them needs no task and runs no gate again.
 
 <!-- not run: needs the screenshot and the cwebp tool; stand-in: mkdir -p ledger/evidence/T1 && printf 'RIFF' > ledger/evidence/T1/holiday-hours.webp -->
 

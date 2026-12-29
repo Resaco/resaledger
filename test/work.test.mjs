@@ -501,14 +501,13 @@ test('work --all: a lane that is a local worktree and pushed shows once, as the 
   assert.doesNotMatch(work(r).out, /pushed/)
 })
 
-test('work --all: whether a pushed lane\'s head is verified', () => {
+test('work --all: whether a pushed lane\'s head is verified in this clone', () => {
   const { r, c } = pushedWorkspace({ config: { gates: { verify: ['node -e "process.exit(0)"'] } }, tasks: [['S1', 'One'], ['S2', 'Two']] })
   c.lane('v', [['S1', 'One', { status: 'doing', lane: 'v' }]])
   c.git('checkout', '-q', 'v')
-  const verified = run(c.root, process.execPath, ['ledger/scripts/records.mjs', 'verify'])
-  assert.equal(verified.status, 0, verified.out)
-  c.git('add', '-A')
-  c.git('commit', '-q', '-m', 'chore: stamp')
+  // Verified in the clone that pushed it: this clone has no result and says nothing.
+  const elsewhere = run(c.root, process.execPath, ['ledger/scripts/records.mjs', 'verify'])
+  assert.equal(elsewhere.status, 0, elsewhere.out)
   c.git('push', '-q', 'origin', 'v')
   c.git('checkout', '-q', 'main')
   c.lane('u', [['S2', 'Two', { status: 'doing', lane: 'u' }]])
@@ -517,9 +516,15 @@ test('work --all: whether a pushed lane\'s head is verified', () => {
   const remote = workJson(r, '--all').lanes.filter((lane) => lane.source === 'remote')
   assert.deepEqual(
     remote.map((lane) => [lane.branch, lane.ahead, lane.verification]).sort(),
-    [['u', 1, 'unverified'], ['v', 2, 'verified']]
+    [['u', 1, 'unknown'], ['v', 1, 'unknown']]
   )
-  assert.match(work(r, '--all').out, /\n {2}origin\/v: S1 · 2 ahead · Test [\d-]+ · verified\n/)
+  assert.match(work(r, '--all').out, /\n {2}origin\/v: S1 · 1 ahead · Test [\d-]+\n/)
+
+  // The same content verified here counts here, whichever branch it is on.
+  r.git('checkout', '-q', '--detach', 'origin/v')
+  const verified = r.node('ledger/scripts/records.mjs', 'verify')
+  assert.equal(verified.status, 0, verified.out)
+  assert.match(work(r, '--all').out, /\n {2}origin\/v: S1 · 1 ahead · Test [\d-]+ · verified here\n/)
 })
 
 test('work --all finishes within the budget on 500 pushed branches', (t) => {

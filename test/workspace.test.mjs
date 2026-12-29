@@ -1,12 +1,12 @@
 // The workspace: readers over the working tree, the index and a commit; loading and checking
-// every record; what counts as code; the code fingerprint; and the check command through the bundle.
+// every record; what counts as code; and the check command through the bundle.
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { parseConfig } from '../src/guard/config.mjs'
 import { recordCounts } from '../src/guard/util.mjs'
-import { checkWorkspace, fingerprint, isCode, loadWorkspace, treeReader } from '../src/guard/workspace.mjs'
+import { checkWorkspace, isCode, loadWorkspace, treeReader } from '../src/guard/workspace.mjs'
 import { PACKAGE, repository, run, temporary } from './helpers.mjs'
 
 const CONFIG = parseConfig('{ "version": 2 }').config
@@ -249,64 +249,6 @@ describe('isCode', () => {
   for (const [path, expected] of table) {
     test(`${path} is ${expected ? '' : 'not '}code`, () => assert.equal(isCode(path, config), expected))
   }
-})
-
-describe('fingerprint', () => {
-  const head = (r) => fingerprint({ kind: 'commit', rev: 'HEAD', root: r.root }, CONFIG)
-  const index = (r) => fingerprint({ kind: 'index', root: r.root }, CONFIG)
-  const withHook = { ...VALID, '.githooks/pre-commit': '#!/bin/sh\nexit 0\n', 'ledger/scripts/records.mjs': '// guard\n' }
-
-  test('is a SHA-1 digest, equal for the index and HEAD on a clean checkout', () => {
-    const r = repositoryWith(withHook)
-    assert.match(head(r), /^[0-9a-f]{40}$/)
-    assert.equal(index(r), head(r))
-  })
-
-  test('is the same for a checkout with CRLF line endings', () => {
-    const r = repositoryWith(withHook)
-    const before = head(r)
-    r.git('config', 'core.autocrlf', 'true')
-    for (const path of Object.keys(withHook)) rmSync(join(r.root, path))
-    const restored = r.git('checkout', '--', '.')
-    assert.equal(restored.status, 0, restored.out)
-    assert.match(r.read('src/app.js'), /\r\n$/)
-    assert.equal(index(r), before)
-    assert.equal(head(r), before)
-    const status = r.git('status', '--porcelain')
-    assert.equal(status.out.trim(), '')
-  })
-
-  test('changes with code, the configuration, the guard and a hook; never with a record', () => {
-    const r = repositoryWith(withHook)
-    let previous = head(r)
-    const change = (path, text, changes) => {
-      r.write(path, text)
-      assert.equal(r.commit(`change ${path}`).status, 0)
-      const now = head(r)
-      assert.equal(now !== previous, changes, path)
-      assert.equal(index(r), now)
-      previous = now
-    }
-    change('src/app.js', 'export const answer = 43\n', true)
-    change('.resaledger.json', '{\n  "version": 2,\n  "wip": 2\n}\n', true)
-    change('ledger/scripts/records.mjs', '// guard 2\n', true)
-    change('.githooks/pre-commit', '#!/bin/sh\nexit 1\n', true)
-    change('ledger/tasks/S3-serve.md', `${VALID['ledger/tasks/S3-serve.md']}\n## Notes\n\nMore.\n`, false)
-    change('ledger/evidence/s1/output.txt', '15 of 15\n', false)
-    change('README.md', '# Readme\n', false)
-    change('ledger/verified/0123456789abcdef.json', '{}\n', false)
-    // A workspace file that code reads is code (finding 8): adding it and changing it both count.
-    change('ledger/evidence/config.js', 'module.exports = { ok: true }\n', true)
-    change('ledger/evidence/config.js', 'module.exports = { ok: false }\n', true)
-    // A file mode is part of the entry.
-    r.git('update-index', '--chmod=+x', 'src/app.js')
-    assert.notEqual(index(r), previous)
-  })
-
-  test('the working tree is not a fingerprint source', () => {
-    const r = repositoryWith()
-    assert.throws(() => fingerprint({ kind: 'worktree', root: r.root }, CONFIG), /use index or commit/)
-  })
 })
 
 describe('the check command', () => {

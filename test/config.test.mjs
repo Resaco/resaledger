@@ -40,7 +40,6 @@ test('a minimal solo configuration gets every default', () => {
   assert.equal(config.aiAttribution, 'allow')
   assert.deepEqual(config.codePaths, [])
   assert.deepEqual(config.gates, { commit: [], verify: [] })
-  assert.deepEqual(config.ci, { runGates: true })
   assert.deepEqual(config.phases, [])
   assert.deepEqual(config.agent, { deny: [], pushNeedsHandoff: false })
 })
@@ -61,7 +60,6 @@ test('the exported presets and defaults match the specification', () => {
   assert.deepEqual(PRESETS.solo.protected('main'), [])
   assert.deepEqual(PRESETS.team.protected('main'), ['main'])
   assert.equal(DEFAULTS.dir, 'ledger')
-  assert.equal(DEFAULTS.ci.runGates, true)
   assert.equal(DEFAULTS.agent.pushNeedsHandoff, false)
 })
 
@@ -89,7 +87,7 @@ test('every key can be set', () => {
     aiAttribution: 'forbid',
     codePaths: ['scripts', 'tools'],
     gates: { commit: ['npm run lint'], verify: ['npm test', 'npm run build'] },
-    ci: { runGates: false },
+    ci: { runGates: true },
     phases: ['S', 'API'],
     agent: { deny: [{ pattern: 'rm -rf /', reason: 'never' }, { pattern: 'deploy' }], pushNeedsHandoff: true }
   })
@@ -103,8 +101,8 @@ test('every key can be set', () => {
   assert.equal(config.commitStyle, 'conventional')
   assert.equal(config.aiAttribution, 'forbid')
   assert.deepEqual(config.codePaths, ['scripts', 'tools'])
-  assert.deepEqual(config.gates, { commit: ['npm run lint'], verify: ['npm test', 'npm run build'] })
-  assert.deepEqual(config.ci, { runGates: false })
+  const gate = (run) => ({ run, inputs: null })
+  assert.deepEqual(config.gates, { commit: [gate('npm run lint')], verify: [gate('npm test'), gate('npm run build')] })
   assert.deepEqual(config.phases, ['S', 'API'])
   assert.equal(config.agent.deny.length, 2)
   assert.equal(config.agent.deny[1].reason, '')
@@ -132,7 +130,6 @@ test('the effective JSON has every key and no compiled regular expressions', () 
     'aiAttribution',
     'codePaths',
     'gates',
-    'ci',
     'phases',
     'agent'
   ])
@@ -206,9 +203,15 @@ test('wrong types and values are problems', () => {
     [{ aiAttribution: 'deny' }, /"aiAttribution" must be one of "allow", "forbid"/],
     [{ codePaths: ['../out'] }, /"codePaths\[0\]" must be a relative folder inside the workspace/],
     [{ gates: [] }, /"gates" must be an object/],
-    [{ gates: { commit: 'npm test' } }, /"gates\.commit" must be an array of strings/],
+    [{ gates: { commit: 'npm test' } }, /"gates\.commit" must be an array of commands/],
     [{ gates: { verify: [''] } }, /"gates\.verify\[0\]" must be a non-empty string/],
     [{ ci: { runGates: 'no' } }, /"ci\.runGates" must be true or false/],
+    [{ ci: { runGates: false } }, /"ci\.runGates": false is gone.*Choose how to go on: remove the key/],
+    [{ gates: { verify: [7] } }, /"gates\.verify\[0\]" must be a non-empty string, or an object/],
+    [{ gates: { verify: [{ inputs: ['src/**'] }] } }, /"gates\.verify\[0\]\.run" must be a non-empty string/],
+    [{ gates: { verify: [{ run: 'x', inputs: [] }] } }, /"gates\.verify\[0\]\.inputs" must be a non-empty array of paths/],
+    [{ gates: { verify: [{ run: 'x', inputs: ['../other'] }] } }, /"gates\.verify\[0\]\.inputs" must be/],
+    [{ gates: { verify: [{ run: 'x', input: ['src/**'] }] } }, /did you mean "gates\.verify\[0\]\.inputs"\?/],
     [{ phases: ['s'] }, /"phases\[0\]" must be an id prefix of one to four capital letters/],
     [{ phases: ['ABCDE'] }, /"phases\[0\]" must be an id prefix/],
     [{ agent: { deny: {} } }, /"agent\.deny" must be an array/],

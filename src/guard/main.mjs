@@ -64,12 +64,14 @@ Commands:
   config    print the effective configuration
   gates     list the commit gates and the verify gates
   handoff   the end-of-session check: records, hooks, a clean tree, the
-            stamp, current handoff notes and recorded, pushed commits
+            gates, current handoff notes and recorded, pushed commits; when
+            the rest is in order it runs the gates with no result yet
   hooks [--activate]
             say whether the git hooks are active; --activate turns them on
   verify [--force]
-            run the gates on the committed code and write its stamp
-            (--force: run them even when the stamp exists)
+            run the gates that have not passed yet on what they read, on
+            the committed code; the worktrees of this clone share the
+            results (--force: run them all again)
   hook <agent> <event>
             called by an agent's own hooks with its JSON on stdin; agent is
             claude, codex, cursor, gemini or copilot, event is session-start,

@@ -7,10 +7,9 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { stampPath, verifiedStamp } from './gates.mjs'
+import { gatesPassed } from './gates.mjs'
 import { parseTask } from './tasks.mjs'
 import { git, repositoryRoot } from './util.mjs'
-import { fingerprint } from './workspace.mjs'
 
 const LANES_MARKDOWN = /\.(md|markdown)$/i
 
@@ -252,7 +251,7 @@ function lanesRefExists(root, ref) {
  * - base: the ref merged is measured against, such as 'origin/main', or null when none exists;
  * - lanes: [{ branch, source: 'remote', remote, ref, commit, tasks, lastCommit, ahead, verification }],
  *   ahead the commits ahead of the base (null without a base) and verification 'verified',
- *   'unverified', 'no-gates' or null (computed only for lanes that change a task);
+ *   'unknown' (no result in this clone), 'no-gates' or null (computed only for lanes that change a task);
  * - baseTasks: the base's parsed task files;
  * - pushed: the local lane names that have a remote-tracking branch;
  * - live: the branch names, local or remote, not merged into the base;
@@ -359,17 +358,8 @@ export function remoteLanes(options) {
   const gates = config.gates.commit.length + config.gates.verify.length
   if (gates === 0) for (const lane of holding) lane.verification = 'no-gates'
   else {
-    const codes = new Map()
-    for (const commit of new Set(holding.map((lane) => lane.commit))) codes.set(commit, fingerprint({ kind: 'commit', rev: commit, root }, config))
-    const stampCommits = [...codes.keys()]
-    const stamps = lanesBatch(root, stampCommits.map((commit) => `${commit}:${stampPath(config, codes.get(commit))}`))
-    const verified = new Map(
-      stampCommits.map((commit, index) => {
-        const text = stamps[index] && stamps[index].type === 'blob' ? stamps[index].data.toString('utf8') : null
-        return [commit, verifiedStamp({ read: () => text }, config, codes.get(commit)) !== null]
-      })
-    )
-    for (const lane of holding) lane.verification = verified.get(lane.commit) ? 'verified' : 'unverified'
+    const verified = new Map([...new Set(holding.map((lane) => lane.commit))].map((commit) => [commit, gatesPassed(root, commit, config)]))
+    for (const lane of holding) lane.verification = verified.get(lane.commit) ? 'verified' : 'unknown'
   }
   return { base, remote, lanes, baseTasks, pushed, live, branches }
 }

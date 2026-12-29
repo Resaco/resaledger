@@ -4,7 +4,7 @@
 // a hand-edited hook and managed block, a missing guard, a newer guard, and guard commands
 // from a subfolder with their exit codes and stdin.
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { compactDiff, compareVersions, guardVersion, normalizeManaged, withVersionHashes } from '../src/cli/update.mjs'
@@ -60,6 +60,40 @@ describe('a clean update', () => {
     assert.match(result.out, /Unchanged \(7\):\n {2}ledger\/scripts\/records\.mjs\n {2}\.githooks\/pre-commit\n {2}\.githooks\/pre-merge-commit\n {2}\.githooks\/commit-msg\n {2}\.githooks\/pre-push\n {2}\.gitattributes\n {2}AGENTS\.md \(managed block\)\n/)
     assert.match(result.out, /Nothing to change\./)
     assert.equal(r.git('status', '--porcelain').out, '')
+  })
+})
+
+describe('a project of rc.4 or older', () => {
+  const config = (r, change) => r.write('.resaledger.json', `${JSON.stringify({ ...JSON.parse(r.read('.resaledger.json')), ...change }, null, 2)}\n`)
+
+  test('its committed stamps are removed, and nothing else in verified/', () => {
+    const r = setUp()
+    r.write('ledger/verified/0123456789abcdef.json', '{}\n')
+    r.write('ledger/verified/fedcba9876543210.json', '{}\n')
+    r.write('ledger/verified/notes.txt', 'mine\n')
+    assert.equal(r.commit('chore: stamps', 'Task: maintenance').status, 0)
+    r.write('ledger/verified/aaaaaaaaaaaaaaaa.json', '{}\n')
+    const result = update(r)
+    assert.equal(result.status, 0, result.out)
+    assert.match(result.out, /Removed \(1\):\n {2}ledger\/verified\/: 2 old gate stamps; results are no longer committed\n/)
+    assert.deepEqual(readdirSync(join(r.root, 'ledger/verified')).sort(), ['aaaaaaaaaaaaaaaa.json', 'notes.txt'])
+    const committed = r.run('sh', ['-c', printedCommit(result.out)])
+    assert.equal(committed.status, 0, committed.out)
+    assert.match(update(r).out, /Nothing to change\./)
+  })
+
+  test('with ci.runGates false, update changes nothing and names the ways on; with true it goes on', () => {
+    const r = setUp()
+    config(r, { ci: { runGates: false } })
+    r.write('ledger/verified/0123456789abcdef.json', '{}\n')
+    r.git('add', '-A')
+    const before = r.git('status', '--porcelain').out
+    const refused = update(r)
+    assert.equal(refused.status, 1)
+    assert.match(refused.out, /resaledger update changed nothing:\n.*"ci\.runGates": false is gone.*Choose how to go on: remove the key.*; or take out of "gates"/)
+    assert.equal(r.git('status', '--porcelain').out, before)
+    config(r, { ci: { runGates: true } })
+    assert.equal(update(r).status, 0)
   })
 })
 

@@ -4,7 +4,6 @@
 // example. Record kinds carry the repository path of the file they show:
 //   markdown task|decision|log|plan|readme <path>   a record; all of them form one workspace
 //   text evidence <path>                            a file the evidence links to
-//   json stamp <path>                               a stamp for the first config example
 //   json config                                     a complete .resaledger.json
 //   json effective                                  what `records.mjs config` prints for { "version": 2 }
 //   text commit                                     a commit message that changes code
@@ -15,7 +14,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { DEFAULTS, PRESETS, effectiveConfigJson, parseConfig } from '../src/guard/config.mjs'
-import { verifiedStamp } from '../src/guard/gates.mjs'
 import { GITHOOKS_CONVENTIONAL } from '../src/guard/githooks.mjs'
 import { headings, relativeLinks, resolveLinkPath } from '../src/guard/markdown.mjs'
 import { checkCommit } from '../src/guard/range.mjs'
@@ -24,7 +22,7 @@ import { PACKAGE } from './helpers.mjs'
 
 const DOC = 'docs/format.md'
 const TEXT = readFileSync(join(PACKAGE, DOC), 'utf8')
-const RECORD_FOLDERS = { task: 'tasks', decision: 'decisions', log: 'log', plan: 'plan', readme: '', evidence: 'evidence', stamp: 'verified' }
+const RECORD_FOLDERS = { task: 'tasks', decision: 'decisions', log: 'log', plan: 'plan', readme: '', evidence: 'evidence' }
 const KINDS = new Set([...Object.keys(RECORD_FOLDERS), 'config', 'effective', 'commit', 'code'])
 
 /** The example blocks of the document: [{ kind, path, text, line }]. */
@@ -57,7 +55,7 @@ function exampleReader(files) {
   }
 }
 
-/** The example workspace: every record, evidence and stamp block, by path. */
+/** The example workspace: every record and evidence block, by path. */
 function exampleFiles() {
   const files = new Map()
   for (const block of BLOCKS) {
@@ -91,14 +89,8 @@ test('every record example sits in its folder and the workspace they form has no
   assert.deepEqual(checkWorkspace(workspace, reader, DEFAULT_CONFIG), [])
 })
 
-test('every configuration example is valid, and the stamp example passes for the first one', () => {
+test('every configuration example is valid', () => {
   for (const block of of('config')) assert.deepEqual(parseConfig(block.text).problems, [], `config on line ${block.line}`)
-  const config = parseConfig(of('config')[0].text).config
-  for (const block of of('stamp')) {
-    const stamp = JSON.parse(block.text)
-    assert.ok(verifiedStamp(exampleReader(exampleFiles()), config, stamp.fingerprint), `stamp on line ${block.line}`)
-    assert.equal(block.text, `${JSON.stringify(stamp, null, 2)}\n`, 'a stamp is written with two-space indentation')
-  }
 })
 
 test('the effective configuration is what records.mjs config prints for { "version": 2 }', () => {

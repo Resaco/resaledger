@@ -2,15 +2,18 @@
 // active, the tree is clean, the gates passed on this code, every task in progress has a current
 // handoff note, the unpushed commits are recorded and, in the team preset, the lane is pushed.
 import { spawnSync } from 'node:child_process'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { adoptionCommit, adoptionStart } from './adoption.mjs'
 import { loadConfig } from './config.mjs'
-import { stampPath, verifiedStamp } from './gates.mjs'
+import { gatesPassed, verifyGates } from './gates.mjs'
 import { hooksActive } from './githooks.mjs'
 import { currentLane } from './lanes.mjs'
 import { checkRange, readCommits, taskTrailers } from './range.mjs'
 import { readmeMarkerProblems } from './records.mjs'
+import { sharedFolder, writeWhole } from './results.mjs'
 import { fail, repositoryRoot } from './util.mjs'
-import { checkWorkspace, fingerprint, isCode, loadWorkspace, treeReader } from './workspace.mjs'
+import { checkWorkspace, isCode, loadWorkspace, treeReader } from './workspace.mjs'
 
 const HANDOFF_SHOWN_PATHS = 5
 const HANDOFF_NAMING_COMMITS = 200
@@ -68,28 +71,37 @@ function handoffLaneStart(root, config, lane) {
   return { kind: 'none', from: null }
 }
 
+/** The file that names the last commit of a lane that passed handoff in this clone. */
+function handoffMark(root, lane) {
+  return join(sharedFolder(root, 'handoffs'), encodeURIComponent(lane))
+}
+
 /**
  * The range of unpushed commits that handoff checks: from the upstream; else from the base
- * branch; else since the newest commit that added a stamp; else since the commit that added
- * .resaledger.json; else the last 50 commits. No range reaches past the commit that added
- * .resaledger.json, so the commits a project made before it adopted ResaLedger are never
- * judged. `from` null means every ancestor of HEAD. The stamp for the code at HEAD, which
- * this session may just have committed, does not count: the range starts at the stamp before it.
+ * branch; else since the last commit that passed handoff in this clone; else since the commit
+ * that added .resaledger.json; else the last 50 commits. No range reaches past the commit that
+ * added .resaledger.json, so the commits a project made before it adopted ResaLedger are never
+ * judged. `from` null means every ancestor of HEAD.
  */
-function handoffUnpushedRange(root, config, lane, currentStamp) {
-  const chosen = handoffChosenStart(root, config, lane, currentStamp)
+function handoffUnpushedRange(root, config, lane) {
+  const chosen = handoffChosenStart(root, config, lane)
   const from = adoptionStart(root, chosen.from, 'HEAD')
   return from === chosen.from ? chosen : { kind: 'adoption', from }
 }
 
 /** The start of the unpushed range before adoption bounds it: { kind, from }. */
-function handoffChosenStart(root, config, lane, currentStamp) {
+function handoffChosenStart(root, config, lane) {
   const start = handoffLaneStart(root, config, lane)
   if (start.kind !== 'none') return start
-  const pathspec = [`${config.dir}/verified/`]
-  if (currentStamp !== null) pathspec.push(`:(exclude)${currentStamp}`)
-  const stamped = handoffGit(root, ['log', '-1', '--diff-filter=A', '--format=%H', 'HEAD', '--', ...pathspec])
-  if (stamped.ok && stamped.out.trim() !== '') return { kind: 'stamp', from: stamped.out.trim() }
+  if (lane !== null) {
+    let mark = ''
+    try {
+      mark = readFileSync(handoffMark(root, lane), 'utf8').trim()
+    } catch {
+      // No handoff has passed on this lane here.
+    }
+    if (/^[0-9a-f]{40,64}$/.test(mark) && handoffGit(root, ['merge-base', '--is-ancestor', mark, 'HEAD']).ok) return { kind: 'handoff', from: mark }
+  }
   const adopted = adoptionCommit(root, 'HEAD')
   if (adopted !== null) return { kind: 'adoption', from: adopted }
   return { kind: 'recent', from: handoffCommit(root, `HEAD~${HANDOFF_FALLBACK_COMMITS}`) }
@@ -106,8 +118,7 @@ function handoffNamingCommits(root, rangeArgs) {
 }
 
 /**
- * Whether a commit changes code. A records-only commit that names a task, such as a claim or a
- * stamp, does not make its handoff stale: the note follows the work, not the bookkeeping.
+ * Whether a commit changes code. A records-only commit that names a task, such as a claim, does not make its handoff stale: the note follows the work, not the bookkeeping.
  */
 function handoffChangesCode(root, config, hash) {
   const { ok, out } = handoffGit(root, ['diff-tree', '--no-commit-id', '--root', '-r', '--name-only', '-z', hash])
@@ -164,7 +175,8 @@ function handoffPushProblems(root, lane) {
 /**
  * Every reason the session cannot end yet, as problems { file, line, message }, in the order
  * spec 8 lists them. context is { root, config, lane }, with lane the current branch, or null
- * in a detached HEAD, which skips the checks that need a lane.
+ * in a detached HEAD, which skips the checks that need a lane. It never runs a gate: with
+ * skipGates it leaves them out, for a caller that runs them itself.
  */
 export function handoffProblems(context) {
   const { config } = context
@@ -195,25 +207,15 @@ export function handoffProblems(context) {
     return problems
   }
 
-  let currentStamp = null
-  if (config.gates.verify.length > 0) {
-    const code = fingerprint({ kind: 'commit', rev: 'HEAD', root }, config)
-    currentStamp = stampPath(config, code)
-    if (verifiedStamp(reader, config, code) === null) {
-      problems.push({
-        file: currentStamp,
-        line: 0,
-        message: 'the gates have not passed on the code at HEAD: run verify and commit the stamp with your records'
-      })
-    }
-  }
-
   if (lane !== null) problems.push(...handoffNoteProblems(root, config, lane, workspace.tasks, dirty))
 
-  const range = handoffUnpushedRange(root, config, lane, currentStamp)
+  const range = handoffUnpushedRange(root, config, lane)
   problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root }))
 
   if (config.requirePushed && lane !== null) problems.push(...handoffPushProblems(root, lane))
+  if (!context.skipGates && config.gates.verify.length > 0 && !gatesPassed(root, 'HEAD', config)) {
+    problems.push({ file: '', line: 0, message: 'the gates have not passed on the code at HEAD: run handoff, which runs what is missing, or verify' })
+  }
   return problems
 }
 
@@ -223,7 +225,10 @@ export function handoffReport(problems) {
   return ['✖ Not ready to hand off', ...lines].join('\n')
 }
 
-/** handoff: the end-of-session check. Prints one line when the session may end; otherwise each problem, and exits 1. */
+/**
+ * handoff: the end-of-session check. When everything else is in order, it runs the gates that have
+ * no result yet. Prints one line when the session may end; otherwise each problem, and exits 1.
+ */
 export function handoffCommand(args = []) {
   for (const arg of args) fail(`unknown option "${arg}" for handoff; it takes no options`)
   let root
@@ -240,13 +245,23 @@ export function handoffCommand(args = []) {
   const lane = currentLane()
   let problems
   try {
-    problems = handoffProblems({ root, config, lane })
+    problems = handoffProblems({ root, config, lane, skipGates: true })
+    if (problems.length === 0 && config.gates.verify.length > 0) {
+      const outcome = verifyGates(root, config)
+      if (!outcome.ok) problems.push({ file: '', line: 0, message: outcome.problem ?? 'a gate failed on the code at HEAD. Fix the code; a gate is never weakened to make it pass' })
+    } else if (problems.length > 0 && config.gates.verify.length > 0 && !gatesPassed(root, 'HEAD', config)) {
+      problems.push({ file: '', line: 0, message: 'the gates have not passed on the code at HEAD: handoff runs them when the rest is in order' })
+    }
   } catch (error) {
     fail(error.message)
   }
   if (problems.length > 0) {
     console.error(handoffReport(problems))
     process.exit(1)
+  }
+  if (lane !== null) {
+    mkdirSync(sharedFolder(root, 'handoffs'), { recursive: true })
+    writeWhole(handoffMark(root, lane), `${handoffCommit(root, 'HEAD')}\n`)
   }
   const parts = ['records valid']
   parts.push(config.gates.verify.length > 0 ? 'the gates passed on this code' : 'no verify gates to pass')

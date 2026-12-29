@@ -308,25 +308,6 @@ describe('ci on a pull request', () => {
     assert.equal(readFileSync(marker, 'utf8'), 'x')
   })
 
-  test('with ci.runGates false the head must carry a stamp for its own code', () => {
-    const marker = join(temporary(), 'gate-ran').replace(/\\/g, '/')
-    const gate = `node -e "require('fs').appendFileSync(process.argv[1], 'x')" "${marker}"`
-    const r = setup({ config: { gates: { verify: [gate] }, ci: { runGates: false } } })
-    r.git('checkout', '-q', '-b', 'lane-a')
-    commit(r, task('S1', 'Bake bread', { status: 'doing', lane: 'lane-a' }), 'chore: claim S1', 'Task: S1')
-    commit(r, { 'src/a.js': '1\n' }, 'feat: a', 'Task: S1')
-    failed(ci(r, 'pull_request', pullRequest(r, 'lane-a')), /✖ gates: 1 problem; no stamp for the head \(ci\.runGates is false\)\n {2}ledger\/verified\/[0-9a-f]{16}\.json: the head [0-9a-f]{7} carries no stamp.*verify/)
-
-    const verified = r.node(GUARD, 'verify')
-    assert.equal(verified.status, 0, verified.out)
-    commit(r, {}, 'docs: verify')
-    const before = ci(r, 'pull_request', pullRequest(r, 'lane-a'))
-    passed(before)
-    assert.match(before.out, /✔ gates: the head carries its stamp ledger\/verified\/[0-9a-f]{16}\.json \(ci\.runGates is false\)/)
-    // CI ran nothing: the one run is the verify above.
-    assert.equal(readFileSync(marker, 'utf8'), 'x')
-  })
-
   test('a pull request from a fork is checked the same way, with the fork branch as its lane', () => {
     const r = setup({ tasks: [['S1', 'Bake bread']] })
     // A branch of the same name in this repository is not the fork's branch.
@@ -574,13 +555,14 @@ describe('ci and changes to enforcement', () => {
   const weakening = [
     ['gates.verify', { gates: { verify: [PASS] } }, { gates: {} }],
     ['gates.commit', { gates: { commit: [PASS] } }, { gates: { commit: ['node -e "process.exit()"'] } }],
+    ['gates.verify', { gates: { verify: [PASS] } }, { gates: { verify: [{ run: PASS, inputs: ['src/**'] }] } }],
+    ['gates.verify', { gates: { verify: [{ run: PASS, inputs: ['src/**', 'lib/**'] }] } }, { gates: { verify: [{ run: PASS, inputs: ['src/**'] }] } }],
     ['protected', { preset: 'team' }, { preset: 'team', protected: [] }],
     ['wip', { wip: 3 }, { wip: 5 }],
     ['aiAttribution', { aiAttribution: 'forbid' }, {}],
     ['agent.deny', { agent: { deny: [{ pattern: 'rm -rf', reason: 'no' }] } }, {}],
     ['base', {}, { base: 'trunk' }],
     ['branchPattern', { branchPattern: '^lane-' }, { branchPattern: '' }],
-    ['ci.runGates', {}, { ci: { runGates: false } }],
     ['requirePushed', { preset: 'team' }, { preset: 'team', requirePushed: false }],
     ['claimPush', { preset: 'team' }, { preset: 'team', claimPush: false }],
     ['codePaths', { codePaths: ['tools'] }, {}],
@@ -607,6 +589,13 @@ describe('ci and changes to enforcement', () => {
       assert.match(decided.out, new RegExp(`✔ enforcement: 1 change, 1 weakening\\n {2}${escaped}[: ].* · weakening, decided in ledger/decisions/2026-10-15-allow-it\\.md by alice`))
     })
   }
+
+  test('a gate that reads more than before is listed, not refused', () => {
+    const r = change({ '.resaledger.json': json({ gates: { verify: [{ run: PASS, inputs: ['src/**'] }] } }) }, { '.resaledger.json': json({ gates: { verify: [{ run: PASS, inputs: ['src/**', 'lib/**'] }] } }) })
+    const result = ci(r, 'pull_request', pullRequest(r, 'lane-a'))
+    passed(result)
+    assert.match(result.out, /gates\.verify: "node -e .*" read "src\/\*\*", now "src\/\*\*", "lib\/\*\*"/)
+  })
 
   test('removing a gate lists it with its command', () => {
     const r = change({ '.resaledger.json': json({ gates: { verify: [PASS] } }) }, { '.resaledger.json': json({}) })
@@ -697,10 +686,10 @@ describe('ci and changes to enforcement', () => {
   test('one decision can name several changes, and each one it does not name still fails', () => {
     const r = change({ '.resaledger.json': json({ wip: 3, aiAttribution: 'forbid' }) }, { '.resaledger.json': json({ wip: 4 }), ...decision('`wip`, aiAttribution') })
     passed(ci(r, 'pull_request', pullRequest(r, 'lane-a')))
-    commit(r, { '.resaledger.json': json({ wip: 4, ci: { runGates: false } }) }, 'chore: stop the gates', 'Task: maintenance')
+    commit(r, { '.resaledger.json': json({ wip: 4, commitStyle: 'free', base: 'trunk' }) }, 'chore: move the base', 'Task: maintenance')
     const result = ci(r, 'pull_request', pullRequest(r, 'lane-a'))
     failed(result, /✖ enforcement: 1 weakening change no decision names; 3 changes, 3 weakening/)
-    assert.match(result.out, /✖ ci\.runGates turned off/)
+    assert.match(result.out, /✖ base changed from "main" to "trunk"/)
   })
 
   test('a key the judging guard does not know passes as a listed change, and a misspelt one fails', () => {
