@@ -2618,6 +2618,14 @@ function gatesFewerTests(root, config, gates) {
     .map(({ gate, result }) => ({ command: gate.run, tests: result.tests?.passed ?? null, before: base.get(gate.run).passed }))
 }
 
+/** The commands of the gates that say how many tests ran on what HEAD holds, while no number of the base is known here. */
+function gatesUncompared(root, config, gates) {
+  const base = gatesBaseTests(root, config, gates)
+  return gateResults(root, 'HEAD', config, gates)
+    .filter(({ gate, result }) => result?.tests && !base.has(gate.run))
+    .map(({ gate }) => gate.run)
+}
+
 /**
  * Runs those of the given gates that have no result yet for what HEAD holds, or all of them with
  * force, and keeps each pass; a gate that fails loses its earlier result. A pass counts only when
@@ -7703,7 +7711,7 @@ function ciCheckLine(check, result) {
     case 'ids':
       return `ids: ${problems}${plural(counts.added, 'new id')}, against ${plural(counts.branches, 'branch', 'branches')}${note}`
     case 'tests':
-      return check.ok ? 'tests: a test file changed, or none was needed' : 'tests: code changed without a test'
+      return `${check.ok ? 'tests: a test file changed, or none was needed' : 'tests: code changed without a test'}${note}`
     case 'moved':
       return `tasks moved: ${counts.moved}`
     case 'enforcement': {
@@ -8051,9 +8059,9 @@ async function ciComment(env, options, markdown) {
 // writes the job summary, comments on the pull request (report.mjs) and sets the exit code.
 
 const CI_ZERO = /^0+$/
-// The variables that give access to the repository or to GitHub's runner services. The gates run
+// The variables that give access to the repository, to GitHub's runner services or to the folder of earlier results. The gates run
 // the pull request's code, so they never see them (spec 12).
-const CI_GATES_HIDDEN = /^(GITHUB_TOKEN|ACTIONS_.*)$/i
+const CI_GATES_HIDDEN = /^(GITHUB_TOKEN|ACTIONS_.*|RESALEDGER_RESULTS)$/i
 const CI_FETCH_HINT =
   'Fetch the full history: in GitHub Actions, give actions/checkout "fetch-depth: 0"; elsewhere, run "git fetch --unshallow" or fetch the missing commits'
 
@@ -8335,12 +8343,13 @@ function ciSameGates(root, config, one, other) {
  * - local: this is a landing in a clone, whose kept results and turns count (verifyGates);
  * - fresh: with local, no kept result counts, as for the first lane of a landing in the mode max;
  * - before: { commit, results }, the base and its folder of results, to compare the numbers of tests with.
- * In the mode max no earlier result counts, so every gate runs. gates.fewer are the gates that ran fewer tests than on the base.
+ * In the mode max no earlier result counts, so every gate runs. gates.fewer are the gates that ran fewer tests than on the base,
+ * and gates.uncompared the commands whose number the base's is not known for.
  */
 function ciGatesCheck(root, config, { checkout, same = null, results = null, local = false, fresh = false, before = null }) {
   const all = allGates(config)
   const result = { name: 'gates', ok: true, problems: [], counts: { gates: all.length }, note: checkout.note ?? null }
-  const gates = { mode: 'none', ranOn: null, passed: [], kept: [], failure: null, fewer: [] }
+  const gates = { mode: 'none', ranOn: null, passed: [], kept: [], failure: null, fewer: [], uncompared: [] }
   if (all.length === 0) return { check: { ...result, skipped: true, note: 'no gates are configured' }, gates }
   const refuse = (message) => {
     result.ok = false
@@ -8363,7 +8372,10 @@ function ciGatesCheck(root, config, { checkout, same = null, results = null, loc
   let outcome
   if (local) {
     outcome = verifyGates(root, config, all, { env: ciGatesEnv(process.env), force: fresh })
-    if (outcome.ok) gates.fewer = gatesFewerTests(root, config, all)
+    if (outcome.ok) {
+      gates.fewer = gatesFewerTests(root, config, all)
+      gates.uncompared = gatesUncompared(root, config, all)
+    }
     if (outcome.problem !== null) refuse(`the gates did not run: ${outcome.problem}`)
     gates.kept = outcome.kept.map(({ run }) => ({ command: run, why: 'passed on the same content' }))
   } else {
@@ -8389,6 +8401,7 @@ function ciGatesCheck(root, config, { checkout, same = null, results = null, loc
   gates.passed = outcome.passed
   for (const { command, tests } of local ? [] : gates.passed) {
     const was = numbers.get(command) ?? null
+    if (was === null && tests) gates.uncompared.push(command)
     if (was !== null && (!tests || tests.passed < was.passed)) gates.fewer.push({ command, tests: tests?.passed ?? null, before: was.passed })
   }
   if (outcome.failure) {
@@ -8482,7 +8495,7 @@ function ciPullRequest(root, options) {
   const max = config.mode === 'max' && !rules.adds && !release
   if (max) {
     const problem = testChangeProblem(root, configAt(head), { from: mergeBase, to: head, tasks: [...headTasks.values()].map(({ task }) => task), released: options.released ?? releasedTable() })
-    checks.push({ name: 'tests', ok: problem === null, problems: problem === null ? [] : [problem], counts: {}, note: null })
+    checks.push({ name: 'tests', ok: problem === null, problems: problem === null ? [] : [problem], counts: {}, note: gates.uncompared.length === 0 ? null : `not compared with ${config.base}, whose number of tests is not known here: ${gates.uncompared.join(', ')}` })
   }
   const more = max ? gates.fewer.map(({ command, tests, before }) => ({ id: 'tests', what: `${JSON.stringify(command)} ${tests === null ? 'no longer says how many tests ran' : `ran ${tests} tests`}, and ${config.base} has ${before}` })) : []
 

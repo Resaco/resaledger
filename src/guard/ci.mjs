@@ -22,9 +22,9 @@ import { compareTaskIds } from './work.mjs'
 import { checkWorkspace, loadWorkspace, treeReader } from './workspace.mjs'
 
 const CI_ZERO = /^0+$/
-// The variables that give access to the repository or to GitHub's runner services. The gates run
+// The variables that give access to the repository, to GitHub's runner services or to the folder of earlier results. The gates run
 // the pull request's code, so they never see them (spec 12).
-const CI_GATES_HIDDEN = /^(GITHUB_TOKEN|ACTIONS_.*)$/i
+const CI_GATES_HIDDEN = /^(GITHUB_TOKEN|ACTIONS_.*|RESALEDGER_RESULTS)$/i
 const CI_FETCH_HINT =
   'Fetch the full history: in GitHub Actions, give actions/checkout "fetch-depth: 0"; elsewhere, run "git fetch --unshallow" or fetch the missing commits'
 

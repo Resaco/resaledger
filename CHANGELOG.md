@@ -4,10 +4,6 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
-### Fixed
-
-- **The mode `max` says when it could not compare the numbers of tests**, because the base's number is not known, such as on the first pull request after the mode was turned on.
-
 ## [1.0.0-rc.6] - 2026-12-29
 
 ### Added
@@ -19,6 +15,10 @@ All notable changes to ResaLedger are recorded here. The format follows [Keep a 
 ### Changed
 
 - **`finish` tests staged work**, so that one commit holds the work, its closed task and the evidence. Before, a finished task took a commit of its own.
+
+### Fixed
+
+- **The gates in CI no longer see the folder of earlier results** (`RESALEDGER_RESULTS`). A project whose tests run the guard could leave results there that a later push read back.
 
 ## [1.0.0-rc.5] - 2026-12-29
 

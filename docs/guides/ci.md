@@ -14,7 +14,7 @@ On a pull request, `ci`:
 - refuses a task this lane holds that another open branch holds as another lane, a double claim, unless this lane took it over with `claim <id> --take`;
 - refuses a task id that also exists, as a different task, on the base or in another open branch;
 - wants evidence on every task that becomes `done`;
-- runs the gates, the land gates too, on the head merged with the base as it is now, with the base's commands and without `GITHUB_TOKEN` or GitHub's `ACTIONS_*` variables in their environment. On GitHub, a gate whose inputs are the same on the base does not run again: the push to the base runs it there;
+- runs the gates, the land gates too, on the head merged with the base as it is now, with the base's commands and without `GITHUB_TOKEN`, GitHub's `ACTIONS_*` variables or `RESALEDGER_RESULTS` in their environment. On GitHub, a gate whose inputs are the same on the base does not run again: the push to the base runs it there;
 - lists every change to the enforcement files and fails a weakening one unless the pull request adds a decision that names it ([the team guide](team.md#a-deliberate-loosening-needs-a-decision)).
 
 On a push to the base, it validates the records, checks the new commits and runs the gates on what the base now holds. It leaves out merge commits and the commits GitHub makes when it merges a pull request, which were checked in the pull request, so squash merges work. A commit counts as GitHub's when GitHub's address is its committer and it is a merge or has the subject of a squash merge, `Title (#12)`; the output says how many it left out that way. Anyone can write that address into a commit, so this check trusts it: protect the base, so that only pull requests reach it.

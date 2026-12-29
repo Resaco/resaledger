@@ -37,8 +37,8 @@ const GLOBAL_CONFIG = join(temporary('resaledger-config-'), 'gitconfig')
 writeFileSync(GLOBAL_CONFIG, '[resaledger]\n\tgateRuns = 0\n')
 
 // Variables such as GIT_DIR or GIT_INDEX_FILE leak in when the tests run inside a git hook, and
-// GitHub Actions sets GITHUB_EVENT_NAME and GITHUB_EVENT_PATH for its own run, which ci would read.
-const LEAKING = ['GIT_', 'GITHUB_', 'PRE_COMMIT_']
+// GitHub Actions sets GITHUB_EVENT_NAME, GITHUB_EVENT_PATH and RESALEDGER_RESULTS for its own run, which ci would read.
+const LEAKING = ['GIT_', 'GITHUB_', 'PRE_COMMIT_', 'RESALEDGER_']
 const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !LEAKING.some((prefix) => name.startsWith(prefix))))
 export const ENV = {
   ...inherited,

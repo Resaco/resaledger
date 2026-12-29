@@ -243,8 +243,8 @@ describe('max on GitHub', () => {
       return { status: done.status, out: `${done.stdout}${done.stderr}` }
     }
     const tests = gate()
-    // The gate empties the folder too, as a pull request's own code could.
-    const r = project('max', { verify: [`${tests.run} && node -e "const fs = require('fs'); if (fs.existsSync('test/wipe.test.js')) fs.rmSync(process.env.RESALEDGER_RESULTS, { recursive: true })"`] })
+    // The gate does not see the folder, and empties it all the same, as a pull request's own code could.
+    const r = project('max', { verify: [`${tests.run} && node -e "const fs = require('fs'); if (process.env.RESALEDGER_RESULTS) process.exit(9); if (fs.existsSync('test/wipe.test.js')) fs.rmSync(process.argv[1], { recursive: true })" "${results.replace(/\\/g, '/')}"`] })
     ok(ci(r, ['--base', 'HEAD~1', '--head', 'HEAD']))
     const kept = readdirSync(results)
     assert.equal(kept.length, 1)
