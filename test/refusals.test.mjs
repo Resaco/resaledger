@@ -109,6 +109,7 @@ describe('commit-msg when it cannot check the commit', () => {
     const tree = staged()
     tree.lose('HEAD^{tree}')
     refused(tree.judge(), /; the commit is refused/)
+    refused(tree.r.node('ledger/scripts/records.mjs', 'handoff'), /resaledger: git /)
     const file = staged()
     file.lose('HEAD:src/a.js')
     refused(file.judge(), /; the commit is refused/)
@@ -125,6 +126,25 @@ test('pre-push refuses a commit whose configuration is not valid', () => {
   const result = run(r.root, process.execPath, ['ledger/scripts/records.mjs', 'pre-push', 'origin', 'url'], line)
   assert.equal(result.status, 1, result.out)
   assert.match(result.out, /This push is refused\n +lane: \.resaledger\.json.*gates\.verify/)
+})
+
+test('the end of an agent\'s turn says that the gates have not passed, and is quiet once they have', () => {
+  const r = repository()
+  r.write('ledger/scripts/records.mjs', readFileSync(GUARD, 'utf8'))
+  r.write('ledger/README.md', README)
+  r.write('.resaledger.json', '{ "version": 2, "gates": { "verify": ["node --version"] } }\n')
+  assert.equal(r.git('add', '-A').status, 0)
+  assert.equal(r.git('commit', '-q', '-m', 'chore: start').status, 0)
+  const hook = (session, event) => run(r.root, process.execPath, ['ledger/scripts/records.mjs', 'hook', 'claude', event], JSON.stringify({ session_id: session, cwd: r.root }))
+  for (const session of ['one', 'two']) assert.equal(hook(session, 'session-start').status, 0)
+  r.write('src/a.js', '1\n')
+  assert.equal(r.git('add', '-A').status, 0)
+  assert.equal(r.git('commit', '-q', '--no-verify', '-m', 'fix: a', '-m', 'Task: maintenance').status, 0)
+  const early = hook('one', 'stop')
+  assert.equal(early.status, 2, early.out)
+  assert.match(early.out, /the gates have not passed on the code at HEAD: run handoff/)
+  assert.equal(r.node('ledger/scripts/records.mjs', 'verify').status, 0)
+  assert.doesNotMatch(hook('two', 'stop').out, /the gates have not passed/)
 })
 
 describe('before the first commit', () => {
