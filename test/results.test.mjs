@@ -1,7 +1,7 @@
 // Kept results, the numbers of tests in the output of common runners, and turns.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from './parts.mjs'
 import { pathToFileURL } from 'node:url'
@@ -43,7 +43,10 @@ describe('kept results', () => {
     r.write('a.txt', 'a\n')
     r.commit('start')
     const lane = r.worktree('lane')
-    assert.equal(sharedFolder(lane.root, 'results'), sharedFolder(r.root, 'results'))
+    // git names the folder by its real path in a worktree, and temporary folders often stand behind a
+    // link (macOS) or a short name (Windows).
+    mkdirSync(sharedFolder(r.root, 'results'), { recursive: true })
+    assert.equal(realpathSync.native(sharedFolder(lane.root, 'results')), realpathSync.native(sharedFolder(r.root, 'results')))
   })
 })
 
@@ -77,20 +80,23 @@ describe('the number of tests', () => {
 
 describe('turns', () => {
   const module = pathToFileURL(join(PACKAGE, 'src', 'guard', 'turns.mjs')).href
-  const holder = (root, file, ms) =>
-    `import { takeTurn } from ${JSON.stringify(module)}; import { appendFileSync } from 'node:fs'
+  /** Holds a turn for a while, and until so many others have said that they wait. */
+  const holder = (root, file, ms, waits = 0) =>
+    `import { takeTurn } from ${JSON.stringify(module)}; import { appendFileSync, readFileSync } from 'node:fs'
      const release = takeTurn(${JSON.stringify(root)}, () => appendFileSync(${JSON.stringify(file)}, 'w'))
-     appendFileSync(${JSON.stringify(file)}, '('); await new Promise((r) => setTimeout(r, ${ms})); appendFileSync(${JSON.stringify(file)}, ')'); release()`
+     appendFileSync(${JSON.stringify(file)}, '('); const start = Date.now()
+     do await new Promise((r) => setTimeout(r, ${ms})); while (readFileSync(${JSON.stringify(file)}, 'utf8').split('w').length - 1 < ${waits} && Date.now() - start < 20000)
+     appendFileSync(${JSON.stringify(file)}, ')'); release()`
 
   /** Starts processes that each hold a turn for a while; resolves to what they wrote, in order. */
-  async function together(count, { limit, env = {} }) {
+  async function together(count, { limit, env = {}, waits = 0 }) {
     const base = temporary()
     const file = join(base, 'order')
     const config = join(base, 'gitconfig')
     writeFileSync(config, limit === null ? '' : `[resaledger]\n\tgateRuns = ${limit}\n`)
     const children = Array.from({ length: count }, () => {
       const root = repository().root
-      const child = spawn(process.execPath, ['--input-type=module', '-e', holder(root, file, 300)], { env: { ...ENV, GIT_CONFIG_GLOBAL: config, XDG_CACHE_HOME: join(base, 'cache'), RESALEDGER_TURN: '', ...env }, stdio: 'inherit' })
+      const child = spawn(process.execPath, ['--input-type=module', '-e', holder(root, file, 300, waits)], { env: { ...ENV, GIT_CONFIG_GLOBAL: config, XDG_CACHE_HOME: join(base, 'cache'), RESALEDGER_TURN: '', ...env }, stdio: 'inherit' })
       return new Promise((resolve) => child.on('exit', resolve))
     })
     assert.deepEqual(await Promise.all(children), children.map(() => 0))
@@ -98,7 +104,7 @@ describe('turns', () => {
   }
 
   test('runs in different repositories take turns by default, and say that they wait', async () => {
-    const order = await together(3, { limit: null })
+    const order = await together(3, { limit: null, waits: 2 })
     assert.equal(order.replaceAll('w', ''), '()()()')
     assert.equal(order.match(/w/g).length, 2)
   })
@@ -120,8 +126,9 @@ describe('turns', () => {
     writeFileSync(config, '')
     const root = repository().root
     const started = Date.now()
-    const child = run(base, 'env', [`GIT_CONFIG_GLOBAL=${config}`, `XDG_CACHE_HOME=${cache}`, 'RESALEDGER_TURN=', process.execPath, '--input-type=module', '-e', holder(root, file, 1)])
-    assert.equal(child.status, 0, child.out)
+    const env = { ...ENV, GIT_CONFIG_GLOBAL: config, XDG_CACHE_HOME: cache, RESALEDGER_TURN: '' }
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', holder(root, file, 1)], { cwd: base, env, encoding: 'utf8' })
+    assert.equal(child.status, 0, child.stderr)
     assert.equal(readFileSync(file, 'utf8'), '()')
     assert.ok(Date.now() - started < budget(5000))
     assert.equal(existsSync(join(folder, '1.json')), false)
