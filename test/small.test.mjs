@@ -181,13 +181,14 @@ describe('what is never small', () => {
   const manager = (command) => `${JSON.stringify({ 'simple-git-hooks': { 'pre-commit': command } })}\n`
   for (const [name, path, before, after] of [
     ["a line in front of a hook manager's call to the guard", '.husky/pre-commit', `${CALL}\n`, `exit 0\n${CALL}\n`],
-    ['the hooks in package.json', 'package.json', manager(CALL), manager('true')]
+    ['the hooks in package.json', 'package.json', manager(CALL), manager('true')],
+    ['a new file that overrides them', '.simple-git-hooks.json', '{}\n', '{ "pre-commit": "true" }\n']
   ]) {
     test(name, () => {
       const r = project({}, { [path]: before })
       sneak(r, { [path]: after }, 'chore: a small thing', 'Task: maintenance')
       const result = ci(r)
-      refused(result, /which calls the guard/)
+      refused(result, /which holds a hook manager's hooks/)
       assert.ok(result.out.includes(`it changes ${path}, `), result.out)
     })
   }
@@ -257,7 +258,16 @@ describe('what the limit leaves out', () => {
     ok(r.git('mv', 'ledger', 'records'))
     ok(r.git('rm', '-qf', 'records/scripts/records.mjs'))
     sneak(r, { '.resaledger.json': config({ dir: 'records' }) }, 'chore: move the workspace', 'Task: maintenance')
-    refused(r.node(join(PACKAGE, 'dist', 'records.mjs'), 'ci', '--base', 'main', '--head', 'HEAD', '--lane', 'lane'), /it changes ledger\/scripts\/records\.mjs, which enforces the rules/)
+    refused(r.node(join(PACKAGE, 'dist', 'records.mjs'), 'ci', '--base', 'main', '--head', 'HEAD', '--lane', 'lane'), /it changes \.resaledger\.json, which moves the workspace away from its guard/)
+  })
+
+  test('without a base branch to compare with, no commit is let off', () => {
+    const r = project()
+    sneak(r, { [GUARD]: '#!/usr/bin/env node\n' }, 'chore: an older guard', 'Task: maintenance')
+    sneak(r, { 'src/a.js': lines(500) }, 'chore: large', 'Task: maintenance')
+    const base = r.git('rev-parse', 'main').out.trim()
+    ok(r.git('branch', '-D', 'main'))
+    refused(r.node(join(PACKAGE, 'dist', 'records.mjs'), 'ci', '--base', base, '--head', 'HEAD', '--lane', 'lane'), /"chore: large" is "Task: maintenance", but it changes 500 lines/)
   })
 
   test('a move of the workspace alone, however many files it takes', () => {

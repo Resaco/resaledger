@@ -89,16 +89,11 @@ function smallGateReason(path, words, before, after) {
   return null
 }
 
-/** Whether a changed path holds a hook manager's hooks that call the guard, before the change or after it. */
+/** Whether a change to a path changes a hook manager's hooks, whatever they call: one file of it can override another. */
 function smallHookManager(path, before, after) {
-  const read = (reader) => {
-    const text = reader.read(path) ?? ''
-    return path === 'package.json' ? JSON.stringify(smallSection(text, 'simple-git-hooks')) : text
-  }
-  if (path !== 'package.json' && !SMALL_HOOK_MANAGERS.test(path)) return false
-  const [was, now] = [read(before), read(after)]
-  // The whole text counts: a line in front of the guard's call can end the hook before it.
-  return was !== now && [was, now].some((text) => text.includes('scripts/records.mjs'))
+  if (path !== 'package.json') return SMALL_HOOK_MANAGERS.test(path)
+  const [was, now] = [before, after].map((reader) => JSON.stringify(smallSection(reader.read(path), 'simple-git-hooks')))
+  return was !== now
 }
 
 /** The base branch's commits in this clone, local and fetched. */
@@ -108,10 +103,12 @@ function smallBaseRefs(root, config) {
 
 /**
  * Whether a commit's history left the base branch where a test of the base's tree still holds, such as
- * having no configuration. A lane's own commits cannot make it so: only the base's count.
+ * having no configuration. A lane's own commits cannot make it so: only the base's count. Without a
+ * base branch to ask, only a commit being made (to null) is let off, as the first one of a repository.
  */
-function smallForkedWhere(root, config, from, test) {
+function smallForkedWhere(root, config, { from, to }, test) {
   const refs = smallBaseRefs(root, config)
+  if (refs.length === 0) return to === null
   if (from === null) return refs.every((ref) => test(treeReader({ kind: 'commit', rev: ref, root })))
   const forks = refs.map((ref) => spawnSync('git', ['merge-base', ref, from], { cwd: root, encoding: 'utf8' })).map(({ status, stdout }) => (status === 0 ? stdout.trim() : null))
   return forks.every((fork) => fork !== null && test(treeReader({ kind: 'commit', rev: fork, root })))
@@ -134,13 +131,13 @@ export function smallSize(root, config, { from, to, paths, parents = [from], rel
   const before = treeReader({ kind: 'commit', rev: start, root })
   const after = treeReader(to === null ? { kind: 'index', root } : { kind: 'commit', rev: to, root })
   const unadopted = (tree) => tree.read(CONFIG_FILE) === null
-  if (unadopted(before) && smallForkedWhere(root, config, from, unadopted)) return null
+  if (unadopted(before) && smallForkedWhere(root, config, { from, to }, unadopted)) return null
   const was = loadConfig(before).config ?? config
   const now = loadConfig(after).config
   const [oldGuard, newGuard] = [`${was.dir}/scripts/records.mjs`, `${now?.dir ?? was.dir}/scripts/records.mjs`]
   const older = (text) => text !== null && !text.includes(SMALL_MARK)
   const outdated = (tree) => unadopted(tree) || older(tree.read(`${loadConfig(tree).config?.dir ?? was.dir}/scripts/records.mjs`))
-  if (older(after.read(newGuard)) && older(before.read(oldGuard)) && smallForkedWhere(root, config, from, outdated)) return null
+  if (older(after.read(newGuard)) && older(before.read(oldGuard)) && smallForkedWhere(root, config, { from, to }, outdated)) return null
 
   const settled = new Set()
   const fixed = new Map()
@@ -154,7 +151,7 @@ export function smallSize(root, config, { from, to, paths, parents = [from], rel
   if (moved) {
     // The guard moves along: a move that loses or changes it is a change to the guard.
     const guard = after.read(newGuard)
-    if (guard === null || fixed.has(newGuard)) fixed.set(oldGuard, 'which enforces the rules and is no released version')
+    if ((guard === null && before.read(oldGuard) !== null) || fixed.has(newGuard)) fixed.set(CONFIG_FILE, 'which moves the workspace away from its guard')
     else settled.add(oldGuard).add(newGuard)
   }
   for (const [agent, { file }] of Object.entries(AGENT_CONFIGS)) {
@@ -177,7 +174,7 @@ export function smallSize(root, config, { from, to, paths, parents = [from], rel
   let lines = 0
   for (const path of counted) {
     if (path === CONFIG_FILE && fixed.has(path)) continue
-    if (smallHookManager(path, before, after)) fixed.set(path, 'which calls the guard')
+    if (smallHookManager(path, before, after)) fixed.set(path, "which holds a hook manager's hooks")
     const why = fixed.has(path) ? null : smallGateReason(path, words, before, after)
     if (why !== null) fixed.set(path, why)
     if (fixed.has(path) || SMALL_LOCKFILE.test(path) || matchesInputs(path, config.small?.paths ?? [])) continue
