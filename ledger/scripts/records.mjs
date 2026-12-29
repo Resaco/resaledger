@@ -11,7 +11,7 @@ import { isatty } from 'node:tty'
 import { fileURLToPath } from 'node:url'
 
 const VERSION = '1.0.0-rc.4'
-const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f"}}
+const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"8b6bff6d292220d536bd149004d8b3397ac6382f704ee2427dd0668bf2c1ec3f"}}
 
 // --- util.mjs ---
 // Small helpers that every part of the guard uses.
@@ -99,7 +99,7 @@ const DEFAULTS = Object.freeze({
   commitStyle: 'free',
   aiAttribution: 'allow',
   codePaths: Object.freeze([]),
-  gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]) }),
+  gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]), land: Object.freeze([]) }),
   phases: Object.freeze([]),
   agent: Object.freeze({ deny: Object.freeze([]), pushNeedsHandoff: false })
 })
@@ -130,7 +130,7 @@ const CONFIG_KEYS = [
   'agent'
 ]
 const GATE_KEYS = ['run', 'inputs']
-const CONFIG_SECTION_KEYS = { gates: ['commit', 'verify'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
+const CONFIG_SECTION_KEYS = { gates: ['commit', 'verify', 'land'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
 const DENY_RULE_KEYS = ['pattern', 'reason']
 const COMMIT_STYLES = ['free', 'conventional']
 const AI_ATTRIBUTIONS = ['allow', 'forbid']
@@ -381,7 +381,7 @@ function parseConfig(text) {
     })
     return list
   }
-  const gates = { commit: gateList('commit'), verify: gateList('verify') }
+  const gates = { commit: gateList('commit'), verify: gateList('verify'), land: gateList('land') }
 
   // ci.runGates was a choice until 1.0.0-rc.4. true is what always happens now, so it is read past.
   const ciSection = section('ci')
@@ -485,7 +485,7 @@ function loadConfig(read) {
 function effectiveConfigJson(config) {
   const { branchRegex, agent, gates, phases, unknown, ...rest } = config
   const written = (list) => list.map(({ run, inputs }) => (inputs === null ? run : { run, inputs }))
-  const plain = { ...rest, gates: { commit: written(gates.commit), verify: written(gates.verify) }, phases, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
+  const plain = { ...rest, gates: { commit: written(gates.commit), verify: written(gates.verify), land: written(gates.land) }, phases, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
   return JSON.stringify(plain, null, 2)
 }
 
@@ -1716,13 +1716,18 @@ function isSharedInput(path) {
   return INPUTS_SHARED.test(path)
 }
 
+/** Every gate of a configuration: the commit gates, the verify gates and the land gates. */
+function allGates(config) {
+  return [...config.gates.commit, ...config.gates.verify, ...config.gates.land]
+}
+
 /**
- * Which gates read a path, as a function (path, gate) → boolean for a list of gates. A gate
+ * Which gates of a configuration read a path, as a function (path, gate) → boolean. A gate
  * without inputs reads all code. A gate with inputs reads what they match, the shared files and
- * every code file that no gate of the list declares: nobody said who reads it, so all do.
+ * every code file that no gate of the configuration declares: nobody said who reads it, so all do.
  */
-function gateReaders(gates, config) {
-  const declared = gates.flatMap(({ inputs }) => inputs ?? [])
+function gateReaders(config) {
+  const declared = allGates(config).flatMap(({ inputs }) => inputs ?? [])
   return (path, gate) => {
     if (gate.inputs === null) return isCode(path, config)
     if (matchesInputs(path, gate.inputs)) return true
@@ -1731,19 +1736,13 @@ function gateReaders(gates, config) {
   }
 }
 
-/** Whether any gate reads a path. */
-function readByAnyGate(path, gates, config) {
-  const reads = gateReaders(gates, config)
-  return gates.some((gate) => reads(path, gate))
-}
-
 /**
- * Each gate with the key of its result on a tree, as [{ gate, key }]. The key is a SHA-256 over
+ * Each of the given gates with the key of its result on a tree, as [{ gate, key }]. The key is a SHA-256 over
  * the command, the platform, the Node version and the mode, object id and path of every file the
  * gate reads. Equal keys mean the same command on the same content, in any lane.
  */
 function gateKeys(root, source, gates, config) {
-  const reads = gateReaders(gates, config)
+  const reads = gateReaders(config)
   const entries = treeEntries(root, source)
   return gates.map((gate) => {
     const hash = createHash('sha256')
@@ -1800,11 +1799,11 @@ function readResult(folder, key) {
 }
 
 /** Keeps a passed gate's result, and drops the oldest ones when there are too many. */
-function keepResult(folder, key, { run, commit, seconds, tests }) {
+function keepResult(folder, key, { run, commit, seconds, tests, prefix = null }) {
   if (!RESULTS_KEY.test(key)) throw new Error('a result needs its key')
   mkdirSync(folder, { recursive: true })
   const at = new Date().toISOString()
-  writeWhole(join(folder, `${key}.json`), `${JSON.stringify({ version: RESULTS_VERSION, key, run, commit, at, seconds, tests }, null, 2)}\n`)
+  writeWhole(join(folder, `${key}.json`), `${JSON.stringify({ version: RESULTS_VERSION, key, run, commit, at, seconds, tests, ...(prefix === null ? {} : { prefix }) }, null, 2)}\n`)
   const names = readdirSync(folder).filter((name) => name.endsWith('.json'))
   if (names.length <= RESULTS_MAX) return
   const aged = names.flatMap((name) => {
@@ -1816,6 +1815,11 @@ function keepResult(folder, key, { run, commit, seconds, tests }) {
   })
   aged.sort((a, b) => b.time - a.time)
   for (const { name } of aged.slice(RESULTS_KEPT)) rmSync(join(folder, name), { force: true })
+}
+
+/** Forgets a gate's result, when the same content has failed since. */
+function dropResult(folder, key) {
+  rmSync(join(folder, `${key}.json`), { force: true })
 }
 
 /** How long a command took when it last passed here, in seconds, or null. */
@@ -1966,28 +1970,19 @@ function turnsTake(path, text) {
 }
 
 /**
- * Waits for a turn to run gates and returns the function that gives it back. onWait is called
- * once, with the turn that is in the way as { root, pid, since }, when the wait begins. Returns at
- * once when the limit is off, inside another gate run, and when the cache folder cannot be used:
- * turns spare the machine, and losing them must not stop the work.
+ * Waits until one of a folder's slots, 1 to limit, is free, takes it and returns the function that
+ * gives it back. onWait is called once, with the turn that is in the way as { root, pid, since },
+ * when the wait begins.
  */
-function takeTurn(root, onWait = () => {}) {
-  const limit = turnsLimit(root)
-  if (limit === 0 || process.env[TURN_VARIABLE]) return () => {}
-  const folder = turnsFolder()
+function takeSlot(folder, limit, root, onWait) {
   const text = JSON.stringify({ pid: process.pid, root, since: new Date().toISOString() })
   const pause = new Int32Array(new SharedArrayBuffer(4))
   let told = false
+  mkdirSync(folder, { recursive: true })
   for (;;) {
     let holder = null
     for (let slot = 1; slot <= limit; slot += 1) {
-      let taken
-      try {
-        mkdirSync(folder, { recursive: true })
-        taken = turnsTake(join(folder, `${slot}.json`), text)
-      } catch {
-        return () => {}
-      }
+      const taken = turnsTake(join(folder, `${slot}.json`), text)
       if (taken.release) return taken.release
       holder ??= taken.held
     }
@@ -1997,6 +1992,26 @@ function takeTurn(root, onWait = () => {}) {
     }
     Atomics.wait(pause, 0, 0, TURNS_WAIT_MS)
   }
+}
+
+/**
+ * Waits for a turn to run gates on this machine and returns the function that gives it back.
+ * Returns at once when the limit is off, inside another gate run, and when the cache folder
+ * cannot be used: turns spare the machine, and losing them must not stop the work.
+ */
+function takeTurn(root, onWait = () => {}) {
+  const limit = turnsLimit(root)
+  if (limit === 0 || process.env[TURN_VARIABLE]) return () => {}
+  try {
+    return takeSlot(turnsFolder(), limit, root, onWait)
+  } catch {
+    return () => {}
+  }
+}
+
+/** A turn as words for a message: where it runs, since when, and its process. */
+function turnText(turn) {
+  return `${turn.root} since ${turn.since.slice(11, 16)} UTC (process ${turn.pid})`
 }
 
 // --- gates.mjs ---
@@ -2019,7 +2034,7 @@ function gatesCommandLine(run, prefix) {
  * it proves nothing. options.env, when given, is the commands' whole environment, and
  * options.prefix goes in front of each command. options.onPass, called after each pass with the
  * gate's { command, seconds, tests, gate }, may return a reason to stop. Never exits: returns
- * { passed: [{ command, seconds, tests, gate }], failure: { command, status, output } | null }.
+ * { passed: [{ command, seconds, tests, gate }], failure: { command, status, output, gate } | null }.
  */
 function runGates(gates, options = {}) {
   const root = options.root ?? repositoryRoot()
@@ -2057,18 +2072,18 @@ function runGates(gates, options = {}) {
       if (lines.length > GATES_OUTPUT_LINES) console.error(`… ${lines.length - GATES_OUTPUT_LINES} lines above`)
       if (output.trim() !== '') console.error(lines.slice(-GATES_OUTPUT_LINES).join('\n'))
       console.error(`✖ ${command} exited with ${status}`)
-      return { passed, failure: { command, status, output } }
+      return { passed, failure: { command, status, output, gate } }
     }
     const tests = countTests(output)
     if (tests !== null && tests.total === 0) {
       console.error(`✖ ${command} passed without running a test, which proves nothing. Point it at the tests, or take it out of the gates`)
-      return { passed, failure: { command, status: 'no tests', output } }
+      return { passed, failure: { command, status: 'no tests', output, gate } }
     }
     const pass = { command, seconds, tests, gate }
     const stop = options.onPass?.(pass) ?? null
     if (stop !== null) {
       console.error(`✖ ${stop}`)
-      return { passed, failure: { command, status: 'not kept', output } }
+      return { passed, failure: { command, status: 'not kept', output, gate } }
     }
     console.log(`✔ ${command} (${seconds} s${tests === null ? '' : `, ${plural(tests.passed, 'test')}`}${options.note?.(pass) ?? ''})`)
     passed.push(pass)
@@ -2076,9 +2091,15 @@ function runGates(gates, options = {}) {
   return { passed, failure: null }
 }
 
-/** Every gate verify needs: the commit gates, then the verify gates. */
-function gatesConfigured(config) {
-  return [...config.gates.commit, ...config.gates.verify]
+/** The gates a branch must pass: the commit and verify gates, and on the base branch the land gates too. */
+function gatesFor(config, branch) {
+  return branch === config.base ? allGates(config) : [...config.gates.commit, ...config.gates.verify]
+}
+
+/** The branch the working tree is on, or null. */
+function gatesBranch(root) {
+  const result = spawnSync('git', ['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' })
+  return result.status === 0 ? result.stdout.trim() : null
 }
 
 /** The configuration from the working tree of the repository, or a refusal. */
@@ -2091,15 +2112,15 @@ function gatesLoadConfig(root) {
   return config
 }
 
-/** The gates of a commit with their results in this clone, as [{ gate, key, result }]; result null when it has none. */
-function gateResults(root, rev, config) {
+/** The given gates with their results in this clone for a commit, as [{ gate, key, result }]; result null when it has none. */
+function gateResults(root, rev, config, gates) {
   const folder = sharedFolder(root, 'results')
-  return gateKeys(root, { kind: 'commit', rev }, gatesConfigured(config), config).map(({ gate, key }) => ({ gate, key, result: readResult(folder, key) }))
+  return gateKeys(root, { kind: 'commit', rev }, gates, config).map(({ gate, key }) => ({ gate, key, result: readResult(folder, key) }))
 }
 
-/** Whether every gate has passed in this clone on what a commit holds. */
-function gatesPassed(root, rev, config) {
-  return gateResults(root, rev, config).every(({ result }) => result !== null)
+/** Whether every one of the given gates has passed in this clone on what a commit holds. */
+function gatesPassed(root, rev, config, gates) {
+  return gateResults(root, rev, config, gates).every(({ result }) => result !== null)
 }
 
 /** The paths a gate reads that have staged, unstaged or untracked changes, in git's order. */
@@ -2150,8 +2171,9 @@ function gatesShown(paths) {
 
 /** Why the working tree is not what a commit holds, in what the gates read, or null. */
 function gatesTreeProblem(root, config) {
-  const gates = gatesConfigured(config)
-  const reads = (path) => isCode(path, config) || readByAnyGate(path, gates, config)
+  const gates = allGates(config)
+  const readers = gateReaders(config)
+  const reads = (path) => isCode(path, config) || gates.some((gate) => readers(path, gate))
   const what = (paths) => (paths.every((path) => isCode(path, config)) ? 'code' : 'files the gates read')
   const uncommitted = gatesUncommitted(root, reads)
   if (uncommitted.length > 0) {
@@ -2165,11 +2187,11 @@ function gatesTreeProblem(root, config) {
 }
 
 /** The results on the base branch, by command, to compare the numbers of tests with; empty when there are none. */
-function gatesBaseTests(root, config) {
+function gatesBaseTests(root, config, gates) {
   const tests = new Map()
   for (const rev of [`refs/heads/${config.base}`, `refs/remotes/origin/${config.base}`]) {
     try {
-      for (const { gate, result } of gateResults(root, rev, config)) if (result?.tests && !tests.has(gate.run)) tests.set(gate.run, result.tests)
+      for (const { gate, result } of gateResults(root, rev, config, gates)) if (result?.tests && !tests.has(gate.run)) tests.set(gate.run, result.tests)
     } catch {
       // There is no such branch here.
     }
@@ -2178,20 +2200,20 @@ function gatesBaseTests(root, config) {
 }
 
 /**
- * Runs the gates that have no result yet for what HEAD holds, or all of them with force, and
- * keeps each pass. A pass counts only when the files the gates read are the committed ones both
- * before and after it. Waits for a turn on this machine first. Returns
- * { ok, problem, ran, kept }: problem is a refusal from before any run, kept the gates whose
- * earlier result still holds.
+ * Runs those of the given gates that have no result yet for what HEAD holds, or all of them with
+ * force, and keeps each pass; a gate that fails loses its earlier result. A pass counts only when
+ * the files the gates read are the committed ones both before and after it. Waits for a turn on
+ * this machine first. Returns { ok, problem, passed, failure, kept }: problem is a refusal from
+ * before any run, passed and failure are runGates', kept the gates whose earlier result still holds.
  */
-function verifyGates(root, config, { force = false } = {}) {
+function verifyGates(root, config, gates, { force = false, env } = {}) {
   const refused = gatesTreeProblem(root, config)
-  if (refused !== null) return { ok: false, problem: refused, ran: [], kept: [] }
+  if (refused !== null) return { ok: false, problem: refused, passed: [], failure: null, kept: [] }
   const folder = sharedFolder(root, 'results')
-  const missing = () => gateResults(root, 'HEAD', config).filter(({ result }) => force || result === null)
-  if (missing().length === 0) return { ok: true, problem: null, ran: [], kept: gatesConfigured(config) }
+  const missing = () => gateResults(root, 'HEAD', config, gates).filter(({ result }) => force || result === null)
+  if (missing().length === 0) return { ok: true, problem: null, passed: [], failure: null, kept: gates }
 
-  const release = takeTurn(root, (turn) => console.log(`… waiting: gates are running in ${turn.root} since ${turn.since.slice(11, 16)} UTC (process ${turn.pid})`))
+  const release = takeTurn(root, (turn) => console.log(`… waiting: gates are running in ${turnText(turn)}`))
   try {
     // Another worktree may have run the same gates on the same content meanwhile.
     const todo = missing()
@@ -2199,29 +2221,32 @@ function verifyGates(root, config, { force = false } = {}) {
     const keys = new Map(todo.map(({ gate, key }) => [gate, key]))
     const expected = todo.map(({ gate }) => lastSeconds(folder, gate.run))
     const total = expected.every((seconds) => seconds !== null) ? Math.round(expected.reduce((sum, seconds) => sum + seconds, 0)) : null
+    const prefix = gatePrefix(root)
+    if (prefix !== null) console.log(`… each gate runs behind "${prefix}" (git config resaledger.gatePrefix)`)
     if (todo.length > 0 && total !== null && total >= 5) console.log(`… running ${plural(todo.length, 'gate')}, about ${total} s when last run`)
-    const base = gatesBaseTests(root, config)
+    const base = gatesBaseTests(root, config, gates)
     const { passed, failure } = runGates(todo.map(({ gate }) => gate), {
       root,
-      prefix: gatePrefix(root),
+      env,
+      prefix,
       note: ({ command, tests }) => {
         const before = base.get(command)
         return tests !== null && before && before.passed !== tests.passed ? `, ${config.base} had ${before.passed}` : ''
       },
       onPass: ({ command, seconds, tests, gate }) => {
         const changed = gatesTreeProblem(root, config)
-        const now = gateKeys(root, { kind: 'commit', rev: 'HEAD' }, gatesConfigured(config), config).find((entry) => entry.gate === gate)
-        if (changed !== null || now?.key !== keys.get(gate)) {
+        const [now] = gateKeys(root, { kind: 'commit', rev: 'HEAD' }, [gate], config)
+        if (changed !== null || now.key !== keys.get(gate)) {
           return `${command} passed, but what it reads changed while it ran, so the result is not kept${changed === null ? '. Run verify again' : `: ${changed}`}`
         }
-        keepResult(folder, keys.get(gate), { run: command, commit, seconds, tests })
+        keepResult(folder, keys.get(gate), { run: command, commit, seconds, tests, prefix })
         return null
       }
     })
+    if (failure !== null) dropResult(folder, keys.get(failure.gate))
     const fewer = passed.filter(({ command, tests }) => tests !== null && base.has(command) && tests.passed < base.get(command).passed)
     for (const { command, tests } of fewer) console.log(`! ${command} ran ${plural(tests.passed, 'test')}, fewer than the ${base.get(command).passed} on ${config.base}. If tests were removed on purpose, say so in the task`)
-    const ran = passed.map(({ gate }) => gate)
-    return { ok: failure === null, problem: null, ran, kept: gatesConfigured(config).filter((gate) => !keys.has(gate)) }
+    return { ok: failure === null, problem: null, passed, failure, kept: gates.filter((gate) => !keys.has(gate)) }
   } finally {
     release()
   }
@@ -2241,15 +2266,17 @@ function verifyCommand(args = []) {
     fail('not inside a git repository')
   }
   const config = gatesLoadConfig(root)
-  if (gatesConfigured(config).length === 0) {
-    console.log('No gates are configured in .resaledger.json, so there is nothing to verify.')
+  const gates = gatesFor(config, gatesBranch(root))
+  if (gates.length === 0) {
+    const land = config.gates.land.length > 0 ? ` on this branch; the land gates run when it lands on ${config.base}` : ''
+    console.log(land === '' ? 'No gates are configured in .resaledger.json, so there is nothing to verify.' : `There is nothing to verify${land}.`)
     return
   }
   if (spawnSync('git', ['rev-parse', '--verify', '-q', 'HEAD'], { cwd: root }).status !== 0) fail('there is no commit to verify yet; commit the code first')
 
   let outcome
   try {
-    outcome = verifyGates(root, config, { force })
+    outcome = verifyGates(root, config, gates, { force })
   } catch (error) {
     fail(error.message)
   }
@@ -2258,15 +2285,15 @@ function verifyCommand(args = []) {
     console.error('✖ not verified. Fix the code; a gate is never weakened to make it pass')
     process.exit(1)
   }
-  if (outcome.ran.length === 0) {
+  if (outcome.passed.length === 0) {
     console.log('✔ already verified: every gate has passed on what it reads. Run "verify --force" to run the gates again.')
     return
   }
   for (const gate of outcome.kept) console.log(`✔ ${gate.run} (nothing it reads has changed since it passed)`)
-  console.log(`✔ verified: ${outcome.ran.length === 1 && outcome.kept.length === 0 ? 'the gate' : `all ${outcome.ran.length + outcome.kept.length} gates`} passed on this code. There is nothing to commit.`)
+  console.log(`✔ verified: ${gates.length === 1 ? 'the gate' : `all ${gates.length} gates`} passed on this code. There is nothing to commit.`)
 }
 
-/** gates: lists the commit gates and the verify gates. */
+/** gates: lists the commit gates, the verify gates and the land gates. */
 function gatesCommand() {
   let root
   try {
@@ -2282,6 +2309,7 @@ function gatesCommand() {
   }
   print('Commit gates (pre-commit runs them on every commit that changes what they read):', config.gates.commit)
   print('Verify gates ("verify" runs them after the commit gates):', config.gates.verify)
+  print(`Land gates (CI and "land" run them on the merged result, and "verify" on ${config.base}):`, config.gates.land)
 }
 
 // --- ids.mjs ---
@@ -2763,10 +2791,10 @@ function remoteLanes(options) {
 
   // Verification only for lanes that change a task: it costs a tree listing per head.
   const holding = lanes.filter((lane) => lane.tasks.length > 0)
-  const gates = config.gates.commit.length + config.gates.verify.length
-  if (gates === 0) for (const lane of holding) lane.verification = 'no-gates'
+  const gates = gatesFor(config, null)
+  if (gates.length === 0) for (const lane of holding) lane.verification = 'no-gates'
   else {
-    const verified = new Map([...new Set(holding.map((lane) => lane.commit))].map((commit) => [commit, gatesPassed(root, commit, config)]))
+    const verified = new Map([...new Set(holding.map((lane) => lane.commit))].map((commit) => [commit, gatesPassed(root, commit, config, gates)]))
     for (const lane of holding) lane.verification = verified.get(lane.commit) ? 'verified' : 'unknown'
   }
   return { base, remote, lanes, baseTasks, pushed, live, branches }
@@ -3847,7 +3875,7 @@ function preCommit(hook = 'pre-commit') {
   if (problems.length > 0) githooksRefuse(problems)
 
   const changedPaths = githooksStagedPaths()
-  const reads = gateReaders([...config.gates.commit, ...config.gates.verify], config)
+  const reads = gateReaders(config)
   const gates = config.gates.commit.filter((gate) => changedPaths.some((path) => reads(path, gate)))
   if (gates.length === 0) return
   const { failure } = runGates(gates, { root })
@@ -4475,10 +4503,20 @@ function handoffProblems(context) {
   problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root }))
 
   if (config.requirePushed && lane !== null) problems.push(...handoffPushProblems(root, lane))
-  if (!context.skipGates && config.gates.verify.length > 0 && !gatesPassed(root, 'HEAD', config)) {
+  const gates = handoffGates(config, lane)
+  if (!context.skipGates && gates.length > 0 && !gatesPassed(root, 'HEAD', config, gates)) {
     problems.push({ file: '', line: 0, message: 'the gates have not passed on the code at HEAD: run handoff, which runs what is missing, or verify' })
   }
   return problems
+}
+
+/**
+ * The gates a lane must have passed to be handed over: none when only commit gates are
+ * configured, since pre-commit ran them.
+ */
+function handoffGates(config, lane) {
+  const gates = gatesFor(config, lane)
+  return gates.length > config.gates.commit.length ? gates : []
 }
 
 /** handoff's message when it fails: a headline and one line per problem. */
@@ -4505,13 +4543,14 @@ function handoffCommand(args = []) {
     process.exit(1)
   }
   const lane = currentLane()
+  const gates = handoffGates(config, lane)
   let problems
   try {
     problems = handoffProblems({ root, config, lane, skipGates: true })
-    if (problems.length === 0 && config.gates.verify.length > 0) {
-      const outcome = verifyGates(root, config)
+    if (problems.length === 0 && gates.length > 0) {
+      const outcome = verifyGates(root, config, gates)
       if (!outcome.ok) problems.push({ file: '', line: 0, message: outcome.problem ?? 'a gate failed on the code at HEAD. Fix the code; a gate is never weakened to make it pass' })
-    } else if (problems.length > 0 && config.gates.verify.length > 0 && !gatesPassed(root, 'HEAD', config)) {
+    } else if (problems.length > 0 && gates.length > 0 && !gatesPassed(root, 'HEAD', config, gates)) {
       problems.push({ file: '', line: 0, message: 'the gates have not passed on the code at HEAD: handoff runs them when the rest is in order' })
     }
   } catch (error) {
@@ -4526,7 +4565,7 @@ function handoffCommand(args = []) {
     writeWhole(handoffMark(root, lane), `${handoffCommit(root, 'HEAD')}\n`)
   }
   const parts = ['records valid']
-  parts.push(config.gates.verify.length > 0 ? 'the gates passed on this code' : 'no verify gates to pass')
+  parts.push(gates.length > 0 ? 'the gates passed on this code' : 'no verify gates to pass')
   if (lane === null) parts.push('detached HEAD, so no lane checks')
   else {
     parts.push('every task in progress has a current handoff note')
@@ -6038,11 +6077,12 @@ function workSummary(task) {
  * Whether the gates passed on the code at HEAD: 'verified' when each has a result for it in this
  * clone, 'unverified' when not, 'no-gates' or 'no-commits' when there is nothing to check.
  */
-function workVerification(config, root) {
-  const gates = config.gates.commit.length + config.gates.verify.length
+function workVerification(config, root, lane) {
+  const wanted = gatesFor(config, lane)
+  const gates = wanted.length
   if (gates === 0) return { state: 'no-gates', gates }
   try {
-    return { state: gatesPassed(root, 'HEAD', config) ? 'verified' : 'unverified', gates }
+    return { state: gatesPassed(root, 'HEAD', config, wanted) ? 'verified' : 'unverified', gates }
   } catch {
     return { state: 'no-commits', gates }
   }
@@ -6256,8 +6296,8 @@ function workCommand(args) {
   const workspace = loadWorkspace(reader, config)
   const problems = checkWorkspace(workspace, reader, config)
   const branches = localBranches()
-  const verification = workVerification(config, root)
   const lane = currentLane()
+  const verification = workVerification(config, root, lane)
   const others = localLanes(config, branches)
   const remote = all ? remoteLanes({ root, config, local: new Set([lane, ...others.map((other) => other.branch)].filter((name) => name !== null)) }) : null
   const state = workState({ config, workspace, problems, lane, hooks, others, branches, root, verification, remote, fetched })
@@ -6631,20 +6671,50 @@ function enforcementList(id, before, after) {
   return [enforcementChange(id, removed.length > 0, `${id}: ${parts.join('; ')}`)]
 }
 
+/** Whether a gate's pattern may match Markdown, which a gate without inputs does not read. */
+function enforcementMayBeMarkdown(pattern) {
+  const extension = /\.([A-Za-z0-9]+)$/.exec(pattern)
+  return extension === null || /^(md|markdown)$/i.test(extension[1])
+}
+
 /**
- * The changes to a list of gates: its commands as a list, then, for a command on both sides,
- * what it reads. Reading less weakens, because a change outside the inputs no longer runs it.
+ * Why a gate reads less than before, or null. A gate also reads the code no gate declares, so a
+ * pattern that another gate declares now takes files away from it (spec 5.7).
  */
-function enforcementGates(id, before, after) {
-  const changes = enforcementList(id, before.map(({ run }) => run), after.map(({ run }) => run))
-  const read = (inputs) => (inputs === null ? 'everything' : enforcementQuoted(inputs))
-  for (const { run, inputs } of before) {
-    const now = after.find((gate) => gate.run === run)
-    if (!now || JSON.stringify(now.inputs) === JSON.stringify(inputs)) continue
-    const less = now.inputs !== null && (inputs === null || inputs.some((pattern) => !now.inputs.includes(pattern)))
-    changes.push(enforcementChange(id, less, `${id}: ${JSON.stringify(run)} read ${read(inputs)}, now ${read(now.inputs)}`))
-  }
-  return changes
+function enforcementReadsLess(was, now, declared) {
+  if (now.inputs === null) return was.inputs !== null && was.inputs.some(enforcementMayBeMarkdown) ? 'no Markdown' : null
+  if (was.inputs === null) return `only ${enforcementQuoted(now.inputs)}`
+  const dropped = was.inputs.filter((pattern) => !now.inputs.includes(pattern))
+  if (dropped.length > 0) return `nothing for ${enforcementQuoted(dropped)}`
+  const taken = declared.after.filter((pattern) => !declared.before.includes(pattern) && !now.inputs.includes(pattern))
+  return taken.length > 0 ? `no code under ${enforcementQuoted([...new Set(taken)])}, which another gate declares now` : null
+}
+
+/**
+ * The changes to the gates, list by list. A removed command weakens, unless another list has it
+ * now: CI runs all three lists. Reading less weakens too, because a change outside what a gate
+ * reads no longer runs it.
+ */
+function enforcementGates(before, after) {
+  const patterns = (lists) => allGates({ gates: lists }).flatMap(({ inputs }) => inputs ?? [])
+  const declared = { before: patterns(before), after: patterns(after) }
+  const kept = allGates({ gates: after })
+  return Object.keys(DEFAULTS.gates).flatMap((list) => {
+    const id = `gates.${list}`
+    const commands = before[list].map(({ run }) => run)
+    const wanted = after[list].map(({ run }) => run)
+    const elsewhere = commands.filter((run) => !wanted.includes(run) && kept.some((gate) => gate.run === run))
+    const changes = enforcementList(id, commands.filter((run) => !elsewhere.includes(run)), wanted)
+    for (const run of elsewhere) changes.push(enforcementChange(id, false, `${id}: ${JSON.stringify(run)} moved to gates.${Object.keys(after).find((name) => after[name].some((gate) => gate.run === run))}`))
+    for (const was of before[list]) {
+      const now = after[list].find(({ run }) => run === was.run) ?? kept.find(({ run }) => run === was.run)
+      if (!now) continue
+      const less = enforcementReadsLess(was, now, declared)
+      if (less !== null) changes.push(enforcementChange(id, true, `${id}: ${JSON.stringify(was.run)} now reads ${less}`))
+      else if (JSON.stringify(now.inputs) !== JSON.stringify(was.inputs)) changes.push(enforcementChange(id, false, `${id}: ${JSON.stringify(was.run)} now reads ${now.inputs === null ? 'all code' : enforcementQuoted(now.inputs)}`))
+    }
+    return changes
+  })
 }
 
 /** The changes between two effective configurations, key by key (spec 5.2). */
@@ -6683,8 +6753,7 @@ function configChanges(before, after) {
       `aiAttribution changed from "${before.aiAttribution}" to "${after.aiAttribution}"`
     ),
     ...enforcementList('codePaths', before.codePaths, after.codePaths),
-    ...enforcementGates('gates.commit', before.gates.commit, after.gates.commit),
-    ...enforcementGates('gates.verify', before.gates.verify, after.gates.verify),
+    ...enforcementGates(before.gates, after.gates),
     ...enforcementValue('phases', before.phases.join(', '), after.phases.join(', '), false, `phases changed from [${before.phases.join(', ')}] to [${after.phases.join(', ')}]`)
   ]
   const denyChanges = enforcementList('agent.deny', deny(before), deny(after))
@@ -6867,6 +6936,7 @@ function enforcementCheck(root, { from, mergeBase, head, adds, released = releas
 // The hidden first line of ResaLedger's pull request comment, which finds it again on later runs.
 const CI_COMMENT_MARKER = '<!-- resaledger:ci -->'
 const CI_COMMENT_PAGES = 10
+const CI_RANGE_WORDS = { push: 'pushed', merge_group: 'in the merge group' }
 const CI_COMMENT_TIMEOUT = 10000
 
 /** The first 7 characters of a commit id, for messages. */
@@ -6884,7 +6954,7 @@ function ciCheckLine(check, result) {
       return `records: ${problems}${recordCounts(counts.tasks, counts.decisions, counts.logs)}${note}`
     case 'commits':
       if (check.skipped) return `commits: not checked${note}`
-      return `commits: ${problems}${plural(counts.commits, 'commit')} ${result.event === 'push' ? 'pushed' : 'from the merge base to the head'}${ciGitHubExempt(counts)}${note}`
+      return `commits: ${problems}${plural(counts.commits, 'commit')} ${CI_RANGE_WORDS[result.event] ?? 'from the merge base to the head'}${ciGitHubExempt(counts)}${note}`
     case 'ownership':
       return `ownership: ${problems}${plural(counts.changed, 'task')} changed${note}`
     case 'ids':
@@ -6902,6 +6972,7 @@ function ciCheckLine(check, result) {
       const gates = result.gates
       const timings = gates.passed.map(({ command, seconds }) => `${command} ✔ ${seconds} s`)
       if (gates.failure) timings.push(`${gates.failure.command} ✖`)
+      for (const { command, why } of gates.kept) timings.push(`${command} (${why})`)
       return `gates on ${ciShort(gates.ranOn)}: ${timings.length > 0 ? timings.join(' · ') : 'not run'}${note}`
     }
     default:
@@ -6951,7 +7022,8 @@ function ciMove(task) {
 /** The CI result as plain text, for the log. */
 function ciText(result) {
   const out = []
-  if (result.event === 'push') {
+  if (result.event === 'merge_group') out.push(`ResaLedger ci: merge group, ${ciShort(result.from)}..${ciShort(result.head)}`)
+  else if (result.event === 'push') {
     out.push(`ResaLedger ci: push${result.ref ? ` to ${result.ref}` : ''}, ${result.from ? `${ciShort(result.from)}..` : ''}${ciShort(result.head)}`)
   } else {
     out.push(
@@ -6974,6 +7046,8 @@ function ciText(result) {
       for (const task of result.moved) out.push(`  ${task.id} ${task.title}: ${ciMove(task)}${task.evidence ? ` · Evidence: ${task.evidence}` : ''}`)
     }
   }
+  const host = ciHostLine(result)
+  if (host) out.push(host)
   return out.join('\n')
 }
 
@@ -7040,7 +7114,7 @@ function ciMarkdownCode(text) {
 
 /** The title of the Markdown output: what was checked, and the verdict. */
 function ciMarkdownTitle(result) {
-  const what = result.event === 'push' ? `push${result.ref ? ` to ${result.ref.replace(/^refs\/heads\//, '')}` : ''}` : 'this pull request'
+  const what = result.event === 'merge_group' ? 'the merge group' : result.event === 'push' ? `push${result.ref ? ` to ${result.ref.replace(/^refs\/heads\//, '')}` : ''}` : 'this pull request'
   const failed = result.checks.filter((check) => !check.ok).length
   const verdict = result.skipped ? 'not checked' : failed === 0 ? '✔ passed' : `✖ ${plural(failed, 'check')} failed`
   return `### ResaLedger · ${ciMarkdownText(what)} · ${verdict}`
@@ -7063,7 +7137,17 @@ function ciGatesSummary(result) {
   if (gates.mode === 'none') return `**Gates:** none configured ${from}`
   const timings = gates.passed.map(({ command, seconds }) => `${ciMarkdownCode(command)} ✔ ${seconds} s`)
   if (gates.failure) timings.push(`${ciMarkdownCode(gates.failure.command)} ✖ (exit ${gates.failure.status})`)
+  for (const { command, why } of gates.kept) timings.push(`${ciMarkdownCode(command)} (${ciMarkdownText(why)})`)
   return `**Gates** on \`${ciShort(gates.ranOn)}\`: ${timings.length > 0 ? timings.join(' · ') : 'not run'} ${from}`
+}
+
+/** What the host does about a base that moves after this check, as a sentence; null when it does not matter here. */
+function ciHostLine(result) {
+  if (!result.host || result.gates?.mode !== 'run') return null
+  const { base, rule } = result.host
+  if (rule === 'queue') return `Merging: ${base} has a merge queue, which tests what it will hold.`
+  if (rule === 'strict') return `Merging: a branch must be up to date with ${base}, so what this check tested is what ${base} will hold.`
+  return `Merging: this check sees no rule that keeps a branch up to date with ${base}. A change that lands on ${base} after this run is not tested together with this one before the merge. A merge queue or "Require branches to be up to date before merging" closes that gap.`
 }
 
 /** The enforcement lines: "unchanged", or each change with its id. */
@@ -7092,6 +7176,8 @@ function ciMarkdown(result) {
   for (const line of [ciCommitsSummary(result), ciGatesSummary(result)]) if (line) lines.push(line, '')
   const enforcement = ciEnforcementSummary(result)
   if (enforcement.length > 0) lines.push(...enforcement, '')
+  const host = ciHostLine(result)
+  if (host) lines.push(ciMarkdownText(host), '')
   if (result.rules.adds || result.release) lines.push(ciMarkdownText(ciRulesLine(result)), '')
 
   const failed = result.checks.filter((check) => !check.ok && check.name !== 'enforcement')
@@ -7143,6 +7229,27 @@ async function ciRequest(url, method, token, body) {
   })
   if (!response.ok) throw new Error(`${method} ${new URL(url).pathname} answered ${response.status}`)
   return response.status === 204 ? null : response.json()
+}
+
+/**
+ * What GitHub's rules say about a base that moves while a pull request waits: { base, rule } with
+ * rule 'queue' (a merge queue), 'strict' (a branch must be up to date) or 'unseen', or null when
+ * this is no pull request from the event. Classic branch protection cannot be read with a job's
+ * token, so it counts as unseen. Never throws and prints nothing.
+ */
+async function ciHost(env, options, result) {
+  if (options.event !== 'pull_request' || options.source !== 'github' || !options.baseRef || result.gates?.mode !== 'run') return null
+  const unseen = { base: options.baseRef, rule: 'unseen' }
+  if (!env.GITHUB_TOKEN || !env.GITHUB_REPOSITORY) return unseen
+  try {
+    const api = (env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '')
+    const rules = await ciRequest(`${api}/repos/${env.GITHUB_REPOSITORY}/rules/branches/${encodeURIComponent(options.baseRef)}`, 'GET', env.GITHUB_TOKEN)
+    if (rules.some(({ type }) => type === 'merge_queue')) return { ...unseen, rule: 'queue' }
+    if (rules.some(({ type, parameters }) => type === 'required_status_checks' && parameters?.strict_required_status_checks_policy === true)) return { ...unseen, rule: 'strict' }
+  } catch {
+    // The rules could not be read, which the output says.
+  }
+  return unseen
 }
 
 /**
@@ -7442,41 +7549,104 @@ function ciGatesEnv(env) {
 }
 
 /**
- * The gates of a pull request: the base's commit gates and then its verify gates run in the
- * working tree, which the workflow checks out at the head. A working tree that is not at the
- * head fails the check without running them, since they would judge other code.
+ * What a pull request's checkout holds: { ranOn, merged, problem, note }. It is the head, or the
+ * head merged with the base, as the workflow and land prepare it: a commit that has both in its
+ * history. Anything else is a problem, since the gates would judge other code. A head that lacks
+ * the base's newest commits is tested as it is, and the note says so.
  */
-function ciGatesCheck(root, config, head) {
-  const commands = gatesConfigured(config)
-  const result = { name: 'gates', ok: true, problems: [], counts: { gates: commands.length }, note: null }
-  const gates = { mode: 'none', ranOn: null, passed: [], failure: null }
-  if (commands.length === 0) return { check: { ...result, skipped: true, note: 'no gates are configured' }, gates }
+function ciCheckout(root, base, head, baseName) {
+  const ranOn = ciCommit(root, 'HEAD')
+  const checkout = { ranOn, merged: false, problem: null, note: null }
+  if (ranOn === head) {
+    const behind = Number(ciGit(root, ['rev-list', '--count', `${head}..${base}`]))
+    if (behind > 0) checkout.note = `${baseName} has ${behind} newer ${behind === 1 ? 'commit' : 'commits'}, and the merged result was not tested: merge ${baseName} into the branch, or run "npx resaledger update" for a workflow that does`
+  } else if (ranOn !== null && ciIsAncestor(root, head, ranOn) && ciIsAncestor(root, base, ranOn)) {
+    checkout.merged = true
+    checkout.note = `the head merged with ${baseName} at ${ciShort(base)}`
+  } else {
+    checkout.problem = `the working tree is at ${ciShort(ranOn)}, not at the head ${ciShort(head)}`
+  }
+  return checkout
+}
+
+/** The gates that read the same on two commits, each with its own configuration's folder. */
+function ciSameGates(root, config, one, other) {
+  const keys = (commit) => gateKeys(root, { kind: 'commit', rev: commit }, allGates(config), ciTreeConfig(root, commit, config)).map(({ key }) => key)
+  const [before, after] = [keys(one), keys(other)]
+  return allGates(config).filter((gate, index) => before[index] === after[index])
+}
+
+/**
+ * The gates check: every gate of the configuration on what the checkout holds. options:
+ * - checkout: from ciCheckout, or { ranOn } for a commit that is checked out as it is;
+ * - same: { commit, name }, a commit whose own check runs the gates: a gate that reads the same
+ *   there does not run again, because this change cannot be what breaks it;
+ * - results: a folder of results that only checks of the base branch write;
+ * - local: this is a landing in a clone, whose kept results and turns count (verifyGates).
+ */
+function ciGatesCheck(root, config, { checkout, same = null, results = null, local = false }) {
+  const all = allGates(config)
+  const result = { name: 'gates', ok: true, problems: [], counts: { gates: all.length }, note: checkout.note ?? null }
+  const gates = { mode: 'none', ranOn: null, passed: [], kept: [], failure: null }
+  if (all.length === 0) return { check: { ...result, skipped: true, note: 'no gates are configured' }, gates }
+  const refuse = (message) => {
+    result.ok = false
+    result.problems.push({ file: '', line: 0, message })
+  }
 
   gates.mode = 'run'
-  gates.ranOn = ciCommit(root, 'HEAD')
-  if (gates.ranOn !== head) {
-    result.note = `the working tree is at ${ciShort(gates.ranOn)}, not at the head ${ciShort(head)}`
-    result.ok = false
-    result.problems.push({ file: '', line: 0, message: `the gates did not run: ${result.note}, so they would judge other code. Check out the head before running ci` })
+  gates.ranOn = checkout.ranOn
+  if (checkout.problem) {
+    result.note = checkout.problem
+    refuse(`the gates did not run: ${checkout.problem}, so they would judge other code. Check out the head before running ci`)
     return { check: result, gates }
   }
-  const { passed, failure } = runGates(commands, { root, env: ciGatesEnv(process.env) })
-  gates.passed = passed
-  if (failure) {
-    gates.failure = { command: failure.command, status: failure.status }
-    result.ok = false
-    result.problems.push({
-      file: '',
-      line: 0,
-      message: `the gate "${failure.command}" failed with ${failure.status} on ${ciShort(gates.ranOn)}. Fix the code; a gate is never weakened to make it pass`
+  let outcome
+  if (local) {
+    outcome = verifyGates(root, config, all, { env: ciGatesEnv(process.env) })
+    if (outcome.problem !== null) refuse(`the gates did not run: ${outcome.problem}`)
+    gates.kept = outcome.kept.map(({ run }) => ({ command: run, why: 'passed on the same content' }))
+  } else {
+    const keep = (gate, why) => gates.kept.push({ command: gate.run, why })
+    const unchanged = same === null ? [] : ciSameGates(root, config, same.commit, gates.ranOn)
+    const keys = results === null ? new Map() : new Map(gateKeys(root, { kind: 'commit', rev: gates.ranOn }, all, config).map(({ gate, key }) => [gate, key]))
+    const todo = all.filter((gate) => {
+      if (unchanged.includes(gate)) keep(gate, `reads the same as ${same.name} at ${ciShort(same.commit)}, which its own check tests`)
+      else if (keys.has(gate) && readResult(results, keys.get(gate)) !== null) keep(gate, 'passed on the same content')
+      else return true
+      return false
     })
+    outcome = runGates(todo, {
+      root,
+      env: ciGatesEnv(process.env),
+      onPass: ({ command, seconds, tests, gate }) => {
+        if (keys.has(gate)) keepResult(results, keys.get(gate), { run: command, commit: gates.ranOn, seconds, tests })
+        return null
+      }
+    })
+  }
+  gates.passed = outcome.passed
+  if (outcome.failure) {
+    const { command, status } = outcome.failure
+    gates.failure = { command, status }
+    refuse(`the gate "${command}" failed with ${status} on ${ciShort(gates.ranOn)}. Fix the code; a gate is never weakened to make it pass`)
   }
   return { check: result, gates }
 }
 
+/**
+ * The newest commit of a pull request's base in the clone: the event names the base as it was
+ * when the event happened, and the branch may have moved since.
+ */
+function ciBaseTip(root, options) {
+  if (options.source !== 'github' || !options.baseRef) return options.base
+  const tip = ciCommit(root, `refs/remotes/origin/${options.baseRef}`)
+  return tip !== null && ciCommit(root, options.base) !== null && ciIsAncestor(root, options.base, tip) ? tip : options.base
+}
+
 /** The checks of a pull request, in order, and its result. */
 function ciPullRequest(root, options) {
-  const [base, head] = ciRequireHistory(root, [options.base, options.head])
+  const [base, head] = ciRequireHistory(root, [ciBaseTip(root, options), options.head])
   const mergeBase = ciMergeBase(root, base, head)
   const rules = ciRules(root, { commit: base, from: 'base' }, { commit: head, from: 'head' })
   const { config } = rules
@@ -7488,7 +7658,15 @@ function ciPullRequest(root, options) {
   const headTasks = tasksAt(head)
   const baseTasks = base === mergeBase ? mergeBaseTasks : tasksAt(base)
 
+  const checkout = ciCheckout(root, base, head, options.baseRef ?? config.base)
   const checks = [ciRecordsCheck(root, head, configAt(head))]
+  if (checkout.merged) {
+    // Two lanes whose records are each valid can still clash, such as over one new id.
+    const known = new Set(checks[0].problems.map(({ file, message }) => `${file} ${message}`))
+    const more = ciRecordsCheck(root, checkout.ranOn, configAt(checkout.ranOn)).problems.filter(({ file, message }) => !known.has(`${file} ${message}`))
+    checks[0].problems.push(...more)
+    checks[0].ok = checks[0].problems.length === 0
+  }
   checks.push(ciCommitsCheck(root, mergeBase, head, config, lane, false, null))
 
   // A release pull request: the head is the base branch itself (develop → main). Every task change in it came
@@ -7529,7 +7707,9 @@ function ciPullRequest(root, options) {
   const moved = ciMovedTasks(mergeBaseTasks, headTasks)
   checks.push({ name: 'moved', ok: true, problems: [], counts: { moved: moved.length }, note: null })
 
-  const { check, gates } = ciGatesCheck(root, configAt(head), head)
+  // On GitHub, the push to the base runs the gates there, so a gate this change does not touch rests.
+  const same = options.source === 'github' && !rules.adds ? { commit: base, name: options.baseRef ?? config.base } : null
+  const { check, gates } = ciGatesCheck(root, configAt(head), { checkout, same, local: options.local })
   checks.push(check)
 
   // The pull request's own changes start at the merge base; a merge base from before the base
@@ -7538,7 +7718,7 @@ function ciPullRequest(root, options) {
   const from = mergeBaseConfig ? mergeBase : base
   const enforcement = enforcementCheck(root, { from, mergeBase, head, adds: rules.adds, released: options.released ?? releasedTable() })
   checks.push(enforcement.check)
-  return { mergeBase, rules, checks, moved, gates, enforcement: enforcement.changes }
+  return { base, mergeBase, rules, checks, moved, gates, enforcement: enforcement.changes }
 }
 
 /**
@@ -7575,7 +7755,17 @@ function ciPush(root, options) {
   const tasksAt = (commit) => taskRecordsById(treeReader({ kind: 'commit', rev: commit, root }), ciTreeConfig(root, commit, config).dir)
   const moved = from === null ? [] : ciMovedTasks(tasksAt(from), tasksAt(after))
   checks.push({ name: 'moved', ok: true, problems: [], counts: { moved: moved.length }, note: null })
-  return { from, rules, checks, moved, gates: null, enforcement: null }
+  // What reached the base is tested there, by its own configuration: two pull requests that each
+  // passed can break each other. The merge queue's branch holds exactly what the base becomes.
+  const queued = options.event === 'merge_group'
+  if (!queued && options.ref !== `refs/heads/${config.base}`) return { from, rules, checks, moved, gates: null, enforcement: null }
+  const own = loadConfig(treeReader({ kind: 'commit', rev: after, root })).config ?? config
+  const ranOn = ciCommit(root, 'HEAD')
+  const problem = ranOn === after ? null : `the working tree is at ${ciShort(ranOn)}, not at the head ${ciShort(after)}`
+  const same = queued && before !== null && !rules.adds ? { commit: before, name: 'the commit before it' } : null
+  const { check, gates } = ciGatesCheck(root, own, { checkout: { ranOn, problem }, same, results: queued ? null : options.results ?? null })
+  checks.push(check)
+  return { from, rules, checks, moved, gates, enforcement: null }
 }
 
 /**
@@ -7592,9 +7782,10 @@ function ciRelease(folder) {
 }
 
 /**
- * The CI check as data. options is { event, source, base, head, lane, fork, number } for a pull
- * request or { event: 'push', source, before, after, ref } for a push, plus an optional root,
- * release (an unpacked package's folder) and onlyBasePushes.
+ * The CI check as data. options is { event, source, base, baseRef, head, lane, fork, number, local }
+ * for a pull request or { event: 'push' | 'merge_group', source, before, after, ref, results } for a
+ * push or a merge queue's group, plus an optional root, release (an unpacked package's folder) and
+ * onlyBasePushes.
  *
  * Returns { event, source, base, head, lane, fork, ref, mergeBase, from, rules, checks, moved,
  * gates, enforcement, release, skipped, ok }:
@@ -7602,9 +7793,10 @@ function ciRelease(folder) {
  *   ResaLedger and is judged by its own rules);
  * - checks: [{ name, ok, skipped?, problems, counts, note }] in the order they ran: records,
  *   commits, ownership, ids, moved, gates, enforcement for a pull request; records, commits,
- *   moved for a push;
+ *   moved for a push, and gates for a push to the base or a merge queue's group;
  * - moved: [{ id, title, file, from, to, evidence }];
- * - gates: { mode: 'run' | 'none', ranOn, passed: [{ command, seconds, tests }], failure } for a pull request, null for a push;
+ * - gates: { mode: 'run' | 'none', ranOn, passed: [{ command, seconds, tests }], kept: [{ command, why }],
+ *   failure }, or null for a push to another branch;
  * - enforcement: for a pull request, the changes to enforcement from the merge base to the head,
  *   [{ id, kind: 'listed' | 'weakening', file, what, decidedBy: { file, by } | null }]; empty
  *   when nothing changed or when the change adds ResaLedger; null for a push;
@@ -7621,13 +7813,13 @@ function ciResult(options) {
       throw new CiError('not inside a git repository')
     }
   }
-  const pullRequest = options.event !== 'push'
+  const pullRequest = options.event === 'pull_request'
   const release = options.release ? ciRelease(options.release) : null
   const outcome = pullRequest ? ciPullRequest(root, { ...options, released: release?.table }) : ciPush(root, options)
   return {
     event: options.event,
     source: options.source ?? 'flags',
-    base: pullRequest ? ciCommit(root, options.base) : null,
+    base: pullRequest ? outcome.base : null,
     head: pullRequest ? ciCommit(root, options.head) : ciCommit(root, options.after),
     lane: pullRequest ? options.lane : null,
     fork: pullRequest ? Boolean(options.fork) : false,
@@ -7646,15 +7838,19 @@ function ciResult(options) {
   }
 }
 
-const CI_USAGE = 'use --base <rev> --head <rev> [--lane <branch>], --release <folder> and --only-base-pushes'
+const CI_USAGE = 'use --base <rev> --head <rev> [--lane <branch>], --release <folder>, --only-base-pushes and --local'
 
 /** The flags of ci: { base, head, lane, release, onlyBasePushes }; throws on an unknown one. */
 function ciFlags(args) {
-  const flags = { onlyBasePushes: false }
+  const flags = { onlyBasePushes: false, local: false }
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     if (arg === '--only-base-pushes') {
       flags.onlyBasePushes = true
+      continue
+    }
+    if (arg === '--local') {
+      flags.local = true
       continue
     }
     if (!['--base', '--head', '--lane', '--release'].includes(arg)) throw new CiError(`unknown option "${arg}" for ci; ${CI_USAGE}`)
@@ -7672,11 +7868,13 @@ function ciFlags(args) {
  * check a push of the commits from --base to --head. --release and --only-base-pushes apply to both.
  */
 function ciOptions(args, env = process.env) {
-  const { base, head, lane, release = null, onlyBasePushes } = ciFlags(args)
-  const extra = { release, onlyBasePushes }
+  const { base, head, lane, release = null, onlyBasePushes, local } = ciFlags(args)
+  // The folder with the results of the base branch's own checks, which the workflow brings back.
+  const extra = { release, onlyBasePushes, results: env.RESALEDGER_RESULTS || null }
+  if (local && !(base && head && lane)) throw new CiError('--local is for the check of a landing: it needs --base, --head and --lane')
   if (base || head || lane) {
     if (!base || !head) throw new CiError('ci needs both --base <rev> and --head <rev>, and --lane <branch> for a pull request')
-    if (lane) return { event: 'pull_request', source: 'flags', base, head, lane, fork: false, number: null, ...extra }
+    if (lane) return { event: 'pull_request', source: 'flags', base, head, lane, fork: false, number: null, local, ...extra }
     return { event: 'push', source: 'flags', before: base, after: head, ref: null, ...extra }
   }
 
@@ -7700,17 +7898,22 @@ function ciOptions(args, env = process.env) {
     const baseRepo = pr.base.repo?.full_name ?? null
     const headRepo = pr.head.repo?.full_name ?? null
     const number = Number.isInteger(pr.number) ? pr.number : null
-    return { event: 'pull_request', source: 'github', base: pr.base.sha, head: pr.head.sha, lane: pr.head.ref, fork: headRepo === null || headRepo !== baseRepo, number, ...extra }
+    return { event: 'pull_request', source: 'github', base: pr.base.sha, baseRef: pr.base.ref ?? null, head: pr.head.sha, lane: pr.head.ref, fork: headRepo === null || headRepo !== baseRepo, number, ...extra }
+  }
+  if (name === 'merge_group') {
+    const group = payload.merge_group
+    if (!group?.base_sha || !group?.head_sha) throw new CiError('the merge_group event has no merge_group.base_sha and head_sha')
+    return { event: 'merge_group', source: 'github', before: group.base_sha, after: group.head_sha, ref: group.base_ref ?? null, ...extra }
   }
   if (name === 'push') {
     if (!payload.after) throw new CiError('the push event has no "after" commit')
     return { event: 'push', source: 'github', before: payload.before ?? null, after: payload.after, ref: payload.ref ?? null, ...extra }
   }
-  throw new CiError(`the ${name} event is not one ci checks; run it on pull_request and push, or pass --base <rev> --head <rev> [--lane <branch>]`)
+  throw new CiError(`the ${name} event is not one ci checks; run it on pull_request, merge_group and push, or pass --base <rev> --head <rev> [--lane <branch>]`)
 }
 
 /**
- * ci [--base <rev> --head <rev> [--lane <branch>]] [--release <folder>] [--only-base-pushes]:
+ * ci [--base <rev> --head <rev> [--lane <branch>]] [--release <folder>] [--only-base-pushes] [--local]:
  * runs the CI check and prints it; writes the job summary when GITHUB_STEP_SUMMARY is set, also
  * when the check fails or cannot run; comments on the pull request when it can; exits 1 when a
  * check fails.
@@ -7727,6 +7930,7 @@ async function ciCommand(args, env = process.env) {
     writeSummary(env, ciErrorMarkdown(error.message))
     fail(error.message)
   }
+  result.host = await ciHost(env, options, result)
   console.log(ciText(result))
   const markdown = ciMarkdown(result)
   writeSummary(env, markdown)
@@ -8371,6 +8575,189 @@ function taskCommand(id) {
   process.stdout.write(`\n${path}${link.anchor ? `#${link.anchor}` : ''}\n\n${shown.replace(/\s+$/, '')}\n`)
 }
 
+// --- land.mjs ---
+// land (spec 8): puts finished lanes on the base branch of a solo project without CI. It merges
+// the lanes with the base in a lane's own worktree, has the base's guard judge the result by the
+// base's rules, and moves the base only to what was tested.
+
+const LAND_SHOWN_PATHS = 5
+
+/** Runs git in a folder: { ok, out, error } with both outputs trimmed. */
+function landGit(root, ...args) {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+  if (result.error) throw result.error
+  return { ok: result.status === 0, out: result.stdout.trim(), error: `${result.stderr}${result.stdout}`.trim() }
+}
+
+function landCommit(root, rev) {
+  const { ok, out } = landGit(root, 'rev-parse', '--verify', '-q', `${rev}^{commit}`)
+  return ok ? out : null
+}
+
+/** The local worktrees by the branch they have checked out. */
+function landWorktrees(root) {
+  const worktrees = new Map()
+  let path = null
+  for (const line of landGit(root, 'worktree', 'list', '--porcelain').out.split('\n')) {
+    if (line.startsWith('worktree ')) path = line.slice('worktree '.length)
+    else if (line.startsWith('branch refs/heads/')) worktrees.set(line.slice('branch refs/heads/'.length), path)
+  }
+  return worktrees
+}
+
+/** Why a lane cannot land, or null. */
+function landLaneProblem(root, lane, base, worktrees) {
+  if (lane === base) return `${base} is the base branch itself: name the lane to land, or run land in its worktree`
+  const commit = landCommit(root, `refs/heads/${lane}`)
+  if (commit === null) return `there is no local branch "${lane}"`
+  if (landGit(root, 'merge-base', '--is-ancestor', commit, `refs/heads/${base}`).ok) return `${lane} has nothing to land: ${base} has all its commits`
+  const path = worktrees.get(lane)
+  if (path === undefined) return `${lane} is checked out in no worktree, and the gates need one: run "git switch ${lane}" first`
+  const dirty = landGit(path, 'status', '--porcelain').out
+  if (dirty !== '') return `${lane} has uncommitted work in ${path}: commit it first, since only commits land`
+  return null
+}
+
+/** Why the base cannot take a landing, or null. */
+function landBaseProblem(root, config) {
+  const { base } = config
+  if (config.protected.includes(base)) return `${base} is protected, so changes reach it through a pull request, where CI tests the merged result`
+  const upstream = landGit(root, 'rev-parse', '--verify', '-q', `refs/heads/${base}@{upstream}`)
+  if (upstream.ok && !landGit(root, 'merge-base', '--is-ancestor', upstream.out, `refs/heads/${base}`).ok) {
+    return `${base} does not have every commit of its upstream: pull it first, so that the lane is tested with them`
+  }
+  return null
+}
+
+/** Merges a lane into the detached HEAD of a worktree; null, or why it cannot be merged. */
+function landMerge(worktree, lane, base) {
+  const merged = landGit(worktree, 'merge', '-q', '--no-ff', '-m', `Merge branch '${lane}'`, `refs/heads/${lane}`)
+  if (merged.ok) return null
+  const paths = landGit(worktree, 'diff', '--name-only', '--diff-filter=U').out.split('\n').filter((path) => path !== '')
+  landGit(worktree, 'merge', '--abort')
+  if (paths.length === 0) return `git did not merge ${lane}:\n${merged.error}`
+  const shown = `${paths.slice(0, LAND_SHOWN_PATHS).join(', ')}${paths.length > LAND_SHOWN_PATHS ? ` and ${paths.length - LAND_SHOWN_PATHS} more` : ''}`
+  return `${lane} conflicts with what ${base} would hold, in ${shown}. Merge ${base} into the lane, resolve it, commit and land again`
+}
+
+/** The guard that judges a landing: the base's own, or this one while the base's is older than land. */
+function landJudge(root, config, folder) {
+  const text = treeReader({ kind: 'commit', rev: `refs/heads/${config.base}`, root }).read(`${config.dir}/scripts/records.mjs`)
+  if (text === null || !text.includes("'--local'")) {
+    console.log(`! The guard on ${config.base} is older than land, so the guard of this command judges the landing.`)
+    return process.argv[1]
+  }
+  const file = join(folder, 'records.mjs')
+  writeFileSync(file, text)
+  return file
+}
+
+/** Moves the base to a tested commit; null, or why it did not move. */
+function landMove(root, base, before, commit) {
+  const path = landWorktrees(root).get(base)
+  const moved = path === undefined ? landGit(root, 'update-ref', '-m', 'land', `refs/heads/${base}`, commit, before) : landGit(path, 'merge', '-q', '--ff-only', commit)
+  if (moved.ok) return null
+  if (landCommit(root, `refs/heads/${base}`) !== before) return `${base} moved while the gates ran, so what they tested is not what it would hold. Run land again`
+  return `${base} was not moved${path === undefined ? '' : ` in ${path}`}: ${moved.error}`
+}
+
+/**
+ * Lands lanes as one: merges them on top of the base in the last lane's worktree, checks each by
+ * the base's rules with the gates on the merged result, and moves the base there. The worktree
+ * goes back to its lane whatever happens, and the lanes stay as they were. Returns null, or why
+ * nothing landed.
+ */
+function landTogether(root, config, lanes) {
+  const { base } = config
+  const before = landCommit(root, `refs/heads/${base}`)
+  const last = lanes.at(-1)
+  const worktree = landWorktrees(root).get(last)
+  const folder = mkdtempSync(join(tmpdir(), 'resaledger-land-'))
+  const detached = landGit(worktree, 'checkout', '-q', '--detach', before)
+  if (!detached.ok) {
+    rmSync(folder, { recursive: true, force: true })
+    return `git could not check out ${base} in ${worktree}: ${detached.error}`
+  }
+  try {
+    for (const lane of lanes) {
+      const problem = landMerge(worktree, lane, base)
+      if (problem !== null) return problem
+    }
+    const judge = landJudge(root, config, folder)
+    for (const lane of lanes) {
+      const args = ['ci', '--local', '--base', before, '--head', landCommit(root, `refs/heads/${lane}`), '--lane', lane]
+      const result = spawnSync(process.execPath, [judge, ...args], { cwd: worktree, stdio: ['ignore', 'inherit', 'inherit'] })
+      if (result.status !== 0) return `${lane} did not pass on the merged result. Merge ${base} into the lane to see it there, fix it, commit and land again`
+    }
+    return landMove(root, base, before, landCommit(worktree, 'HEAD'))
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+    const back = landGit(worktree, 'checkout', '-q', last)
+    if (!back.ok) console.error(`! ${worktree} is still on the merged result; go back with "git checkout ${last}": ${back.error}`)
+  }
+}
+
+/**
+ * land [<lane> …]: lands this lane, or the named ones. Several are tested once, together; when
+ * that fails, each is tried alone, so one bad lane does not stop the others.
+ */
+function landCommand(args = []) {
+  const option = args.find((arg) => arg.startsWith('-'))
+  if (option !== undefined) fail(`unknown option "${option}" for land; it takes the names of the lanes to land`)
+  let root
+  try {
+    root = repositoryRoot()
+  } catch {
+    fail('not inside a git repository')
+  }
+  const here = loadConfig(treeReader({ kind: 'worktree', root }))
+  if (!here.config) fail(`${here.problems[0].file}: ${here.problems[0].message}`)
+  if (landCommit(root, `refs/heads/${here.config.base}`) === null) fail(`there is no local branch "${here.config.base}" to land on`)
+  // The rules are the base's, so a lane cannot loosen what judges it.
+  const { config, problems } = loadConfig(treeReader({ kind: 'commit', rev: `refs/heads/${here.config.base}`, root }))
+  if (!config) fail(`${here.config.base} has no valid .resaledger.json${problems.length > 0 ? `: ${problems[0].message}` : ''}`)
+  const lane = currentLane()
+  if (args.length === 0 && lane === null) fail('the HEAD is detached, so there is no lane here: name the lane to land')
+  const lanes = [...new Set(args.length > 0 ? args : [lane])]
+
+  // git and the gates get the interrupt themselves; this process stays to put the worktree back.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => {})
+  const release = takeSlot(sharedFolder(root, 'land'), 1, root, (turn) => console.log(`… waiting: another landing runs in ${turnText(turn)}`))
+  const landed = []
+  const refused = []
+  try {
+    const worktrees = landWorktrees(root)
+    const problem = landBaseProblem(root, config)
+    if (problem !== null) refused.push(problem)
+    else {
+      const ready = lanes.filter((name) => {
+        const reason = landLaneProblem(root, name, config.base, worktrees)
+        if (reason !== null) refused.push(reason)
+        return reason === null
+      })
+      const attempt = (names) => {
+        const reason = landTogether(root, config, names)
+        if (reason === null) landed.push(...names)
+        return reason
+      }
+      const reason = ready.length > 0 ? attempt(ready) : null
+      if (reason !== null && ready.length === 1) refused.push(reason)
+      else if (reason !== null) {
+        console.log(`! The ${ready.length} lanes do not land together: ${reason}\nTrying them one at a time.`)
+        for (const name of ready) {
+          const alone = attempt([name])
+          if (alone !== null) refused.push(alone)
+        }
+      }
+    }
+  } finally {
+    release()
+  }
+  if (landed.length > 0) console.log(`✔ landed ${landed.join(', ')}: ${config.base} is at ${landCommit(root, `refs/heads/${config.base}`).slice(0, 7)}, and the ${plural(landed.length, 'lane')} can be removed`)
+  for (const reason of refused) console.error(`✖ ${reason}`)
+  if (refused.length > 0) process.exit(1)
+}
+
 // --- main.mjs ---
 // The command line of the guard. This module runs last in the bundle.
 // VERSION is defined by scripts/bundle.mjs from package.json.
@@ -8411,24 +8798,31 @@ Commands:
             (--index: the staged files; --rev <rev>: a commit;
             --range <from>..<to>: also that every commit names its task)
   ci [--base <rev> --head <rev> [--lane <branch>]] [--release <folder>]
-     [--only-base-pushes]
+     [--only-base-pushes] [--local]
             the CI check of a pull request or a push, read from the GitHub
             event; with --lane, a pull request from that lane, and without
             it, a push of the commits from --base to --head. It writes the
             job summary and comments on the pull request when it can.
             --release counts an unpacked resaledger package as released;
             --only-base-pushes checks only pushes to the base or a
-            protected branch
+            protected branch; --local is how land calls it: results kept
+            in the clone count
   config    print the effective configuration
-  gates     list the commit gates and the verify gates
+  gates     list the commit gates, the verify gates and the land gates
   handoff   the end-of-session check: records, hooks, a clean tree, the
             gates, current handoff notes and recorded, pushed commits; when
             the rest is in order it runs the gates with no result yet
+  land [<lane> ...]
+            put this lane, or the named ones, on the base branch where no
+            pull request does: merges them with the base in a worktree,
+            runs the base's rules and gates on the merged result, and
+            moves the base only when they pass; several lanes are tested
+            together, and one at a time when that fails
   hooks [--activate]
             say whether the git hooks are active; --activate turns them on
   verify [--force]
             run the gates that have not passed yet on what they read, on
-            the committed code; the worktrees of this clone share the
+            the committed code, and on the base branch the land gates too; the worktrees of this clone share the
             results (--force: run them all again)
   hook <agent> <event>
             called by an agent's own hooks with its JSON on stdin; agent is
@@ -8557,6 +8951,7 @@ function main(argv) {
   else if (command === 'gates') gatesCommand()
   else if (command === 'verify') verifyCommand(argv.slice(1))
   else if (command === 'handoff') handoffCommand(argv.slice(1))
+  else if (command === 'land') landCommand(argv.slice(1))
   else if (command === 'hooks') hooksCommand(argv.slice(1))
   else if (command === 'pre-commit' || command === 'pre-merge-commit') preCommit(command)
   else if (command === 'commit-msg') {
