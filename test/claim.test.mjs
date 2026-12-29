@@ -55,6 +55,10 @@ function workspace({ config = {}, tasks = [] } = {}) {
 }
 
 const claim = (r, ...args) => r.node('ledger/scripts/records.mjs', 'claim', ...args)
+function refusedAtWork(result, lane) {
+  assert.equal(result.status, 1, result.out)
+  assert.ok(result.out.includes(`is held by lane "${lane}", which is at work: `), result.out)
+}
 const git = (r, ...args) => {
   const result = r.git(...args)
   assert.equal(result.status, 0, result.out)
@@ -135,11 +139,11 @@ test('an existing Lane line is replaced, and a missing one goes after Status and
   const refused = claim(r, 'S1')
   assert.equal(refused.status, 1)
   assert.match(refused.out, /lane "old", in this worktree/)
-  // The branch old does not exist, so the takeover names the commit the claim was seen at.
+  // The branch old does not exist, so nobody is at work, and the takeover names the commit the claim was seen at.
   const head = git(r, 'rev-parse', '--short', 'HEAD')
   const taken = claim(r, 'S1', '--take')
   assert.equal(taken.status, 0, taken.out)
-  assert.equal(r.read('ledger/tasks/S1.md'), `# S1 One\n\n- Status: doing\n- Lane: main\n- Taken over from: old at ${head}\n- Waiting for: S2\n\n## Plan\n\nGo.\n`)
+  assert.equal(r.read('ledger/tasks/S1.md'), `# S1 One\n\n- Status: doing\n- Lane: main\n- Taken over from: old at ${head}, takeover 1\n- Waiting for: S2\n\n## Plan\n\nGo.\n`)
 })
 
 test('refuses a bad id, an unknown id, a done task, a dropped task and a detached HEAD', () => {
@@ -213,10 +217,11 @@ test('a double claim between two worktrees is refused; --take records the takeov
   const b = a.worktree('b')
   git(b, 'reset', '-q', '--hard', 'a')
   assert.equal(claim(b, 'S1').status, 1)
-  const taken = claim(b, 'S1', '--take')
+  refusedAtWork(claim(b, 'S1', '--take'), 'a')
+  const taken = claim(b, 'S1', '--take', '--anyway')
   assert.equal(taken.status, 0, taken.out)
   assert.match(taken.out, new RegExp(`^✔ S1 claimed in lane b, taken over from a at ${short}\\n`))
-  assert.match(b.read('ledger/tasks/S1.md'), new RegExp(`- Status: doing\\n- Lane: b\\n- Taken over from: a at ${short}\\n`))
+  assert.match(b.read('ledger/tasks/S1.md'), new RegExp(`- Status: doing\\n- Lane: b\\n- Taken over from: a at ${short}, takeover 1\\n`))
   const committed = b.commit('chore: take over S1', 'Task: S1')
   assert.equal(committed.status, 0, committed.out)
 
@@ -250,7 +255,9 @@ test('team: two clones through the bare remote; the first claim makes a lane bra
 
   // --take on a protected base makes a new lane that records the takeover, and pushes it.
   const short = git(r, 'rev-parse', '--short', 'origin/feat/s1-bake-the-bread')
-  const taken = claim(r, 'S1', '--take', '--branch', 'feat/s1-again')
+  refusedAtWork(claim(r, 'S1', '--take', '--branch', 'feat/s1-again'), 'feat/s1-bake-the-bread')
+  assert.equal(git(r, 'branch', '--show-current'), 'main')
+  const taken = claim(r, 'S1', '--take', '--anyway', '--branch', 'feat/s1-again')
   assert.equal(taken.status, 0, taken.out)
   assert.match(taken.out, new RegExp(`taken over from feat/s1-bake-the-bread at ${short}, committed and pushed`))
 })
@@ -321,5 +328,5 @@ test('--push: a claim commit the hooks refuse is reported, and --push without a 
 
 test('help lists claim', () => {
   const r = workspace()
-  assert.match(r.node('ledger/scripts/records.mjs', 'help').out, /\n {2}claim <id> \[--take\] \[--branch <name>\] \[--worktree <path>\] \[--push\]\n/)
+  assert.match(r.node('ledger/scripts/records.mjs', 'help').out, /\n {2}claim <id> \[--take \[--anyway\]\] \[--branch <name>\] \[--worktree <path>\] \[--push\]\n/)
 })

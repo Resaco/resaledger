@@ -37,11 +37,13 @@ Commands:
             a decision file with today's date
   new log "<title>"
             a log entry with today's date and this lane
-  claim <id> [--take] [--branch <name>] [--worktree <path>] [--push]
+  claim <id> [--take [--anyway]] [--branch <name>] [--worktree <path>] [--push]
             take a task: refuses one another lane holds (here, in another
             worktree or on a pushed branch; team fetches first), sets
             Status: doing and Lane, and checks the WIP limit and the plan;
-            --take takes it over and records where from; on a protected
+            --take takes it over from a lane that has gone quiet, starts
+            from its commits and records where from; --anyway, for a
+            person, takes it from a lane at work too; on a protected
             base, or with --branch, it creates the lane branch first;
             --worktree creates it in a new worktree; with claimPush or
             --push it commits the claim alone and pushes the branch

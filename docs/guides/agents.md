@@ -109,6 +109,7 @@ none
 - a forced push;
 - a push to a protected branch, and file edits on a protected branch;
 - commands that throw work away (`git reset --hard`, `git clean -f`, `git checkout` of paths, `git restore`, `git switch -f`) in a protected branch's checkout, or in a worktree other than the one the session started in;
+- `claim --take --anyway`, which takes a task from a lane that is at work: a person decides that;
 - the project's own `agent.deny` commands;
 - with `agent.pushNeedsHandoff`, a `git push` while `handoff` fails ([below](#push-only-what-is-handed-over)).
 

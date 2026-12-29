@@ -15,6 +15,7 @@ export const DEFAULTS = Object.freeze({
   branchPattern: '',
   branchPrefix: '',
   wip: 3,
+  lease: 30,
   commitStyle: 'free',
   aiAttribution: 'allow',
   codePaths: Object.freeze([]),
@@ -44,6 +45,7 @@ const CONFIG_KEYS = [
   'branchPattern',
   'branchPrefix',
   'wip',
+  'lease',
   'commitStyle',
   'aiAttribution',
   'codePaths',
@@ -257,6 +259,11 @@ export function parseConfig(text) {
     if (!Number.isInteger(raw.wip) || raw.wip < 1) report(['wip'], `"wip" must be a positive integer, such as ${DEFAULTS.wip}, not ${JSON.stringify(raw.wip)}`)
     else wip = raw.wip
   }
+  let lease = DEFAULTS.lease
+  if ('lease' in raw) {
+    if (!Number.isInteger(raw.lease) || raw.lease < 1) report(['lease'], `"lease" must be a positive integer, the minutes after which a quiet lane's task can be taken, such as ${DEFAULTS.lease}, not ${JSON.stringify(raw.lease)}`)
+    else lease = raw.lease
+  }
 
   const commitStyle = oneOf('commitStyle', COMMIT_STYLES, DEFAULTS.commitStyle)
   const aiAttribution = oneOf('aiAttribution', AI_ATTRIBUTIONS, DEFAULTS.aiAttribution)
@@ -386,6 +393,7 @@ export function parseConfig(text) {
     branchRegex,
     branchPrefix,
     wip,
+    lease,
     commitStyle,
     aiAttribution,
     codePaths,

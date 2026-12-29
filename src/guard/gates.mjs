@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig } from './config.mjs'
 import { allGates, gateKeys, gateReaders } from './inputs.mjs'
+import { beatLane, leaseFolder } from './lease.mjs'
 import { countTests, dropResult, keepResult, lastSeconds, readResult, sharedFolder } from './results.mjs'
 import { gatePrefix, takeTurn, TURN_VARIABLE, turnText } from './turns.mjs'
 import { fail, plural, repositoryRoot } from './util.mjs'
@@ -13,6 +14,8 @@ import { isCode, treeReader } from './workspace.mjs'
 
 const GATES_OUTPUT_LINES = 80
 const GATES_SHOWN_PATHS = 5
+// How long a gate run says it takes when it has not run here before, in seconds.
+const GATES_UNKNOWN_SECONDS = 30 * 60
 
 /** A command as the shell runs it, with a personal prefix in front of the whole of it. */
 function gatesCommandLine(run, prefix) {
@@ -206,7 +209,10 @@ export function verifyGates(root, config, gates, { force = false, env } = {}) {
   const missing = () => gateResults(root, 'HEAD', config, gates).filter(({ result }) => force || result === null)
   if (missing().length === 0) return { ok: true, problem: null, passed: [], failure: null, kept: gates }
 
-  const release = takeTurn(root, (turn) => console.log(`… waiting: gates are running in ${turnText(turn)}`))
+  // The run is a sign of life of its lane, so that nobody takes its tasks meanwhile.
+  const lane = gatesBranch(root)
+  const beats = leaseFolder(root)
+  const release = takeTurn(root, (turn) => console.log(`… waiting: gates are running in ${turnText(turn)}`), () => beatLane(beats, lane))
   try {
     // Another worktree may have run the same gates on the same content meanwhile.
     const todo = missing()
@@ -217,6 +223,7 @@ export function verifyGates(root, config, gates, { force = false, env } = {}) {
     const prefix = gatePrefix(root)
     if (prefix !== null) console.log(`… each gate runs behind "${prefix}" (git config resaledger.gatePrefix)`)
     if (todo.length > 0 && total !== null && total >= 5) console.log(`… running ${plural(todo.length, 'gate')}, about ${total} s when last run`)
+    if (todo.length > 0) beatLane(beats, lane, Date.now() + (total ?? GATES_UNKNOWN_SECONDS) * 1000)
     const base = gatesBaseTests(root, config, gates)
     const { passed, failure } = runGates(todo.map(({ gate }) => gate), {
       root,
@@ -241,6 +248,7 @@ export function verifyGates(root, config, gates, { force = false, env } = {}) {
     for (const { command, tests } of fewer) console.log(`! ${command} ran ${plural(tests.passed, 'test')}, fewer than the ${base.get(command).passed} on ${config.base}. If tests were removed on purpose, say so in the task`)
     return { ok: failure === null, problem: null, passed, failure, kept: gates.filter((gate) => !keys.has(gate)) }
   } finally {
+    beatLane(beats, lane, null)
     release()
   }
 }

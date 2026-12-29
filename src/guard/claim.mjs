@@ -1,6 +1,7 @@
 // claim (spec 6.3 and 6.5): take a task safely. It refuses a task that another visible lane
 // holds (this worktree, the other local worktrees and the pushed branches as last fetched; the
-// team preset fetches first) unless --take records the takeover. On a protected base, or with
+// team preset fetches first) unless --take records the takeover. A lane that is still at work keeps
+// its task, and a takeover starts from the old lane's commits, so that its work is not lost. On a protected base, or with
 // --branch or --worktree, it creates the lane first. It sets Status and Lane, keeping the rest of
 // the file byte for byte, after checking the WIP limit and the plan. With claimPush or --push it
 // commits the claim on its own, through the hooks, and pushes the branch.
@@ -9,9 +10,10 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { loadConfig } from './config.mjs'
 import { currentLane, defaultRemote, laneTasks, localLanes, remoteLanes } from './lanes.mjs'
+import { beatLane, laneAtWork, laneLife, leaseFolder, lifeText } from './lease.mjs'
 import { planStatus } from './records.mjs'
-import { parseTask, slugify, TASK_ID, validateTask } from './tasks.mjs'
-import { fail, repositoryRoot } from './util.mjs'
+import { outranksTask, parseTask, slugify, takeoverOf, TASK_ID, validateTask } from './tasks.mjs'
+import { fail, plural, repositoryRoot } from './util.mjs'
 import { treeReader } from './workspace.mjs'
 
 const CLAIM_FETCH_TIMEOUT = 60 * 1000
@@ -37,12 +39,13 @@ function claimGitReason(result) {
   return lines.find((line) => line !== '') ?? `git exited with ${result.status}`
 }
 
-/** The arguments of claim, as { id, take, branch, worktree, push }. */
+/** The arguments of claim, as { id, take, anyway, branch, worktree, push }. */
 function claimParseArgs(args) {
-  const options = { id: null, take: false, branch: null, worktree: null, push: false }
+  const options = { id: null, take: false, anyway: false, branch: null, worktree: null, push: false }
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     if (arg === '--take') options.take = true
+    else if (arg === '--anyway') options.anyway = true
     else if (arg === '--push') options.push = true
     else if (arg === '--branch' || arg === '--worktree') {
       const value = args[index + 1]
@@ -50,11 +53,12 @@ function claimParseArgs(args) {
         claimRefuse(`${arg} needs a value, such as ${arg === '--branch' ? '--branch s4-store-documents' : '--worktree ../s4'}`)
       options[arg.slice(2)] = value
       index += 1
-    } else if (arg.startsWith('--')) claimRefuse(`unknown option "${arg}" for claim; use --take, --branch <name>, --worktree <path> or --push`)
+    } else if (arg.startsWith('--')) claimRefuse(`unknown option "${arg}" for claim; use --take, --anyway, --branch <name>, --worktree <path> or --push`)
     else if (options.id === null) options.id = arg
     else claimRefuse(`claim takes one task id, not "${options.id}" and "${arg}"`)
   }
   if (options.id === null) claimRefuse('claim needs a task id, as in claim S4')
+  if (options.anyway && !options.take) claimRefuse('--anyway goes with --take')
   if (!TASK_ID.test(options.id)) claimRefuse(`"${options.id}" is not a task id: write one to four capital letters and a number, such as S4 or S4.1`)
   return options
 }
@@ -86,29 +90,43 @@ function claimHolder(task) {
 
 /**
  * The lanes other than `lane` (null for none) that hold the task anywhere visible, as [{ lane, where, commit }],
- * the first sighting of each lane. A lane that some visible copy says was taken over from (with
- * claim --take) no longer holds the task. sources is [{ where, tasks, commit }].
+ * the first sighting of each lane. A lane whose copy another lane's outranks, having taken the task
+ * over with claim --take, no longer holds it. sources is [{ where, tasks, commit }].
  */
 function claimOtherHolders(id, lane, sources) {
   const copies = sources.flatMap((source) => source.tasks.filter((task) => task.id === id).map((task) => ({ task, source })))
-  const replaced = new Set(copies.flatMap(({ task }) => (task.takenOverFrom ? task.takenOverFrom.split(/[\s,;`]+/) : [])))
+  const held = copies.filter(({ task }) => claimHolder(task))
+  const outranked = (holder) => held.some(({ task }) => held.every((each) => each.task.lane !== holder || outranksTask(task, each.task)))
   const holders = new Map()
-  for (const { task, source } of copies) {
+  for (const { task, source } of held) {
     const holder = claimHolder(task)
-    if (!holder || holder === lane || replaced.has(holder) || holders.has(holder)) continue
+    if (holder === lane || holders.has(holder) || outranked(holder)) continue
     holders.set(holder, { lane: holder, where: source.where, commit: source.commit ?? null })
   }
   return [...holders.values()]
 }
 
-/** The short id of a holder's newest commit: its local branch, else where the claim was seen. */
-function claimHolderCommit(root, holder) {
-  for (const rev of [`refs/heads/${holder.lane}`, holder.commit]) {
-    if (!rev) continue
-    const result = claimGit(root, ['rev-parse', '--verify', '-q', '--short', `${rev}^{commit}`])
-    if (result.status === 0 && result.stdout !== '') return result.stdout
+/**
+ * A holder's newest commit, as { commit, name }: the tip of its branch, local or fetched, whichever
+ * has the other; name is what git merge takes. null when the lane has no branch here.
+ */
+function claimHolderTip(root, remote, lane) {
+  const read = (ref) => {
+    const result = claimGit(root, ['rev-parse', '--verify', '-q', `${ref}^{commit}`])
+    return result.status === 0 && result.stdout !== '' ? result.stdout : null
   }
-  return null
+  const local = read(`refs/heads/${lane}`)
+  const fetched = remote === null ? null : read(`refs/remotes/${remote}/${lane}`)
+  if (fetched !== null && (local === null || claimGit(root, ['merge-base', '--is-ancestor', local, fetched]).status === 0)) return { commit: fetched, name: `${remote}/${lane}` }
+  return local === null ? null : { commit: local, name: lane }
+}
+
+/** How many commits of a tip neither HEAD nor the base branch has. */
+function claimMissingCommits(root, config, remote, tip) {
+  const bases = [`refs/heads/${config.base}`, `refs/remotes/${remote}/${config.base}`].filter((ref) => claimGit(root, ['rev-parse', '--verify', '-q', ref]).status === 0)
+  const counted = claimGit(root, ['rev-list', '--count', tip, '^HEAD', ...bases.map((ref) => `^${ref}`)])
+  if (counted.status !== 0) claimRefuse(`could not compare the lanes: ${claimGitReason(counted)}`)
+  return Number(counted.stdout)
 }
 
 /**
@@ -164,7 +182,8 @@ function claimCommit(cwd, file, id) {
 }
 
 /**
- * claim <id> [--take] [--branch <name>] [--worktree <path>] [--push]: takes a task for a lane.
+ * claim <id> [--take [--anyway]] [--branch <name>] [--worktree <path>] [--push]: takes a task for a
+ * lane. --anyway, for a person, takes it from a lane at work or without that lane's commits.
  * Prints one line saying what happened, then the next step.
  */
 export function claimCommand(args) {
@@ -213,9 +232,6 @@ export function claimCommand(args) {
   if (mode === 'worktree') {
     worktreePath = resolve(options.worktree)
     if (existsSync(worktreePath)) claimRefuse(`${options.worktree} already exists; give --worktree a new folder`)
-    const committed = treeReader({ kind: 'commit', rev: 'HEAD', root }).read(task.file)
-    if (committed !== reader.read(task.file))
-      claimRefuse(`${task.file} has changes that are not committed, and the new worktree starts from the last commit. Commit the task file first, then claim it`)
   }
 
   const remote = defaultRemote(root, config.base)
@@ -240,7 +256,7 @@ export function claimCommand(args) {
   } catch (error) {
     notes.push(`could not read the pushed branches: ${error.message}`)
   }
-  for (const note of notes) console.error(`! ${note}`)
+  for (const note of notes.splice(0)) console.error(`! ${note}`)
 
   // A new branch holds nothing yet: a lane of the same name elsewhere is another lane.
   const holders = claimOtherHolders(id, mode === 'here' ? lane : null, sources)
@@ -253,15 +269,54 @@ export function claimCommand(args) {
       ]
     )
   }
+  // A lane that is at work keeps its task. The lane of this worktree may give its own away.
+  const lives = holders.map((holder) => ({ holder, life: laneLife(root, holder.lane) }))
+  // The committed lease counts: an edit to the configuration that is not committed shortens nothing.
+  const lease = loadConfig(treeReader({ kind: 'commit', rev: 'HEAD', root })).config?.lease ?? config.lease
+  const busy = lives.find(({ holder, life }) => holder.lane !== here && laneAtWork(life, lease))
+  if (busy && !options.anyway) {
+    claimRefuse(`${id} is held by lane "${busy.holder.lane}", which is at work: ${lifeText(busy.life)}`, [
+      `A task can be taken over once its lane has been quiet for ${plural(lease, 'minute')}.`,
+      `Someone who knows that the lane has stopped can add --anyway. An agent asks its user first.`
+    ])
+  }
+
+  // The new lane starts from the old one's commits, so that its work comes along.
+  const tips = holders.map((holder) => ({ holder, tip: claimHolderTip(root, remote, holder.lane) }))
+  const missing = tips.filter(({ tip }) => tip !== null).map(({ holder, tip }) => ({ holder, tip, count: claimMissingCommits(root, config, remote, tip.commit) })).filter(({ count }) => count > 0)
+  let start = null
+  if (missing.length > 0 && !options.anyway) {
+    if (mode === 'here') {
+      const [{ holder, tip, count }] = missing
+      claimRefuse(`lane "${holder.lane}" has ${plural(count, 'commit')} that this branch does not have, so taking ${id} here would leave its work behind`, [
+        `Bring them along with "git merge ${tip.name}" and claim again, or start from them: "${guard} claim ${id} --take --branch <name>".`,
+        `Someone who wants to start over without them can add --anyway.`
+      ])
+    }
+    start = missing[0].tip.commit
+    for (const { holder, tip, count } of missing.slice(1)) notes.push(`the new lane does not have ${plural(count, 'commit')} of lane "${holder.lane}": merge ${tip.name} for them`)
+  }
+  if (mode !== 'here' && (mode === 'worktree' || start !== null)) {
+    const committed = treeReader({ kind: 'commit', rev: 'HEAD', root }).read(task.file)
+    if (committed !== reader.read(task.file))
+      claimRefuse(`${task.file} has changes that are not committed, and the new ${mode} starts from ${start === null ? 'the last commit' : `lane "${missing[0].holder.lane}"`}. Commit the task file first, then claim it`)
+  }
+  for (const { holder } of tips) {
+    const at = others.find((other) => other.branch === holder.lane)?.path
+    const dirty = at === undefined ? '' : claimGit(at, ['status', '--porcelain']).stdout
+    if (dirty !== '') notes.push(`the worktree of lane "${holder.lane}" at ${at} has ${plural(dirty.split('\n').length, 'uncommitted path')}, which stay there`)
+  }
+  for (const note of notes) console.error(`! ${note}`)
   if (mode === 'here' && holders.length === 0 && task.status === 'doing' && task.lane === lane) {
     console.log(`✔ ${id} is already claimed in lane ${lane}; nothing changed`)
     console.log(`Next: ${guard} task ${id} for the plan, then work; run ${guard} handoff before you stop.`)
     return
   }
-  const takenOver = holders.map((holder) => {
-    const commit = claimHolderCommit(root, holder)
-    return commit ? `${holder.lane} at ${commit}` : holder.lane
+  const takenOver = tips.map(({ holder, tip }) => {
+    const commit = tip?.commit ?? holder.commit
+    return commit ? `${holder.lane} at ${claimGit(root, ['rev-parse', '--short', commit]).stdout}` : holder.lane
   })
+  const number = 1 + Math.max(0, ...sources.flatMap((source) => source.tasks.filter((each) => each.id === id).map((each) => takeoverOf(each).number)))
 
   // The claim, checked before anything changes: the WIP limit, then the plan and the file's shape.
   const doing = tasks.filter((each) => each.id !== id && each.status === 'doing' && each.lane === lane).map((each) => each.id)
@@ -269,19 +324,22 @@ export function claimCommand(args) {
     claimRefuse(
       `the lane ${lane} already has ${doing.length} task${doing.length === 1 ? '' : 's'} doing (${doing.join(', ')}), and the limit is ${config.wip}. Finish one, or set it back to todo or blocked, then claim ${id}`
     )
-  const text = reader.read(task.file) ?? ''
-  const claimed = claimText(text, lane, takenOver.length > 0 ? takenOver.join(', ') : null)
+  // The task as the new lane has it: the old lane's copy when it starts from there.
+  const from = start === null ? reader : treeReader({ kind: 'commit', rev: start, root })
+  const copy = start === null ? task : (laneTasks(from, config.dir).find((each) => each.id === id) ?? task)
+  const text = from.read(copy.file) ?? reader.read(task.file) ?? ''
+  const claimed = claimText(text, lane, takenOver.length > 0 ? `${takenOver.join(', ')}, takeover ${number}` : null)
   const context = {
-    exists: (path) => reader.exists(path),
-    read: (path) => reader.read(path),
+    exists: (path) => from.exists(path),
+    read: (path) => from.read(path),
     planStatus: (path) => {
-      const plan = reader.read(path)
+      const plan = from.read(path)
       return plan === null ? null : planStatus(plan)
     },
     taskIds: new Set(tasks.map((each) => each.id).filter(Boolean)),
     config
   }
-  const problems = validateTask(parseTask(task.file, claimed), context)
+  const problems = validateTask(parseTask(copy.file, claimed), context)
   if (problems.length > 0) {
     const planMissing = problems.some((problem) => /needs a plan|is a proposal|^Plan /.test(problem.message))
     claimRefuse(
@@ -298,19 +356,20 @@ export function claimCommand(args) {
     claimRefuse(`a branch named "${lane}" is already pushed to ${remote}. Name a new branch with --branch <name>`)
   let target = root
   if (mode === 'branch') {
-    const created = claimGit(root, ['checkout', '-q', '-b', lane])
+    const created = claimGit(root, ['checkout', '-q', '--no-track', '-b', lane, ...(start === null ? [] : [start])])
     if (created.status !== 0) claimRefuse(`could not create the branch ${lane}: ${claimGitReason(created)}`)
   } else if (mode === 'worktree') {
-    const created = claimGit(root, ['worktree', 'add', '-q', '-b', lane, worktreePath])
+    const created = claimGit(root, ['worktree', 'add', '-q', '--no-track', '-b', lane, worktreePath, ...(start === null ? [] : [start])])
     if (created.status !== 0) claimRefuse(`could not create the worktree ${options.worktree}: ${claimGitReason(created)}`)
     target = worktreePath
   }
-  writeFileSync(join(target, task.file), claimed)
+  writeFileSync(join(target, copy.file), claimed)
+  beatLane(leaseFolder(root), lane)
 
   let pushedTo = null
   let unpushed = null
   if (push) {
-    claimCommit(target, task.file, id)
+    claimCommit(target, copy.file, id)
     if (remote === null) unpushed = 'there is no remote, so the claim commit is not pushed. Add a remote and push the branch'
     else {
       const result = spawnSync('git', ['push', '-q', '-u', remote, lane], { cwd: target, encoding: 'utf8', stdio: ['inherit', 'pipe', 'pipe'] })
@@ -328,6 +387,7 @@ export function claimCommand(args) {
   else if (mode === 'worktree') how.push(`on the new branch ${lane} in the worktree ${options.worktree}`)
   else how.push(`in lane ${lane}`)
   if (takenOver.length > 0) how.push(`taken over from ${takenOver.join(', ')}`)
+  if (start !== null) how.push('starting from its commits')
   if (pushedTo !== null) how.push(`committed and pushed to ${pushedTo}/${lane}`)
   else if (push) how.push('committed')
   console.log(`✔ ${id} claimed ${how.join(', ')}`)

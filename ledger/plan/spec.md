@@ -157,6 +157,7 @@ Every other key has a default. Keys marked † take their default from the prese
 | `branchPattern` | `""` | An optional regular expression for lane branch names. |
 | `branchPrefix` | `""` | A prefix for branches that `claim` creates, such as `feat/`. |
 | `wip` | `3` | Tasks in progress per lane. |
+| `lease` | `30` | Minutes a lane must have been quiet before its task can be taken over ([6.5](#65-handing-over)). |
 | `commitStyle` | `"free"` | `conventional` requires Conventional Commits headers. |
 | `aiAttribution` | `"allow"` | `forbid` rejects co-author and similar trailers that name a model or a vendor. |
 | `codePaths` | `[]` | Folders inside the workspace whose files count as code, written by the same rule as `dir`. |
@@ -224,7 +225,7 @@ As built: one row per revision instead of a JSON column, because revisions are l
 | Waiting for | when `blocked` | Who or what unblocks it: `owner`, a person, a task id, an outside party. |
 | Reason | when `dropped` | Why: split into other tasks, superseded, not needed. |
 | Issue | no | The issue the task came from, as a link or `#123`. |
-| Taken over from | no | Written by `claim --take`: the previous lane and commit. |
+| Taken over from | no | Written by `claim --take`: the previous lane and commit, and the takeover's number: `s4-old at 1a2b3c4, takeover 2`. |
 
 Other fields are allowed and kept. A field name close to a known one, such as `Staus`, is reported as a likely typo: within two letters of a known name of six letters or more, or within one letter of a shorter one, a swap of two neighbouring letters counting as one, so that a free field such as `Later` is not taken for `Lane` while `Lnae` is.
 
@@ -334,7 +335,7 @@ This is what makes the parallel-lanes acceptance test ([section 16](#16-testing)
 
 `claim <id>`:
 
-1. Refuses if another lane holds the task anywhere it can see: this worktree, other local worktrees, and pushed branches as last fetched. The team preset fetches first. `--take` takes the task over.
+1. Refuses if another lane holds the task anywhere it can see: this worktree, other local worktrees, and pushed branches as last fetched. The team preset fetches first. `--take` takes the task over from a lane that has gone quiet ([6.5](#65-handing-over)).
 2. On a protected branch (team), it first creates the lane: a branch named `<branchPrefix><id>-<slug>` with the id in lowercase (`s4-store-documents`), or `--branch <name>`. `--worktree <path>` creates the branch in a new worktree, which is how a solo developer starts a parallel agent.
 3. Sets Status to `doing` and Lane to the branch, and checks the WIP limit and that a plan exists.
 4. With `claimPush` (the team default) or `--push`, commits the claim on its own (`chore: claim S4` with `Task: S4`) and pushes the branch, so others see it at once. Opening a draft pull request is the team's choice.
@@ -352,7 +353,11 @@ For each lane, `work --all` shows the tasks it holds, the commits ahead of the b
 ### 6.5 Handing over
 
 - **On the same branch.** The next person or agent checks out the branch, reads the Handoff and continues. The lane stays the same, so no file changes owner. This is the normal case, also when a cloud agent continues a local session.
-- **On a new branch.** `claim <id> --take` on a branch that starts from the old one records `Taken over from: <old lane> at <commit>`. The old lane must not change that task again, and CI refuses it if it does. A handed-over commit is frozen: follow-ups are plain commits on top, never a rebase.
+- **On a new branch.** `claim <id> --take --branch <name>` (or `--worktree`) starts the new branch from the old lane's tip and records `Taken over from: <old lane> at <commit>, takeover <n>`. On an existing branch that lacks commits of the old lane, it refuses and says how to merge them. It names uncommitted files in the old lane's worktree, which stay there. The old lane must not change that task again, and CI refuses it if it does. A handed-over commit is frozen: follow-ups are plain commits on top, never a rebase.
+
+**A lane at work keeps its task.** `claim --take` is refused while the lane has shown a sign of life within `lease` minutes: a commit on its branch, local or fetched; a heartbeat, which the agent hooks refresh at most once a minute; or a gate run, which says when it expects to end, from the time it took before. Heartbeats and gate runs are kept in the clone's common git folder, so another machine sees only commits. A time in the future is no sign. `work` shows a quiet lane, and always the age of its last commit, so a loop that only refreshes the heartbeat is seen. `--anyway` overrides both refusals; the agent hooks refuse it, because a person decides. A lane whose branch is gone holds nothing back.
+
+**Takeovers are numbered**, one more than the highest number among the visible copies of the task. When several lanes hold a task, the highest number does. Two lanes that take it over at once get the same number, and the one whose name sorts first holds it. The first takeover counts only against the lane it names. The other lanes' copies fail in pre-commit, `handoff` and `ci`, which name the lane that holds the task now; `work` warns.
 
 ### 6.6 Work in progress
 
@@ -475,6 +480,7 @@ One implementation serves every column. A hook calls the same functions as `ci`.
   | `branchPattern` | removed or changed | added where there was none |
   | `branchPrefix` | | any change |
   | `wip` | raised | lowered |
+  | `lease` | shortened | lengthened |
   | `commitStyle` | `conventional` to `free` | `free` to `conventional` |
   | `aiAttribution` | `forbid` to `allow` | `allow` to `forbid` |
   | `codePaths` | a folder removed | a folder added |

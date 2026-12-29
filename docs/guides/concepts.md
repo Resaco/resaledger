@@ -33,7 +33,11 @@ A task that is `doing` belongs to the lane in its `Lane:` field, and only that l
 
 - `claim <id> --worktree <path>` creates a branch and a worktree for the task first. A person starts a parallel agent this way.
 - In the team preset, `claim` on the protected base creates the lane branch, commits the claim and pushes it, so everyone sees it at once.
-- `claim <id> --take` takes over a task whose lane has stopped, and records where it came from.
+- `claim <id> --take` takes over a task whose lane has stopped. It starts from the old lane's commits, and records where the task came from.
+
+A lane that is at work keeps its task. Its commits, its agent's tool calls and its gate runs are signs of life, and a task can be taken over once its lane has shown none for 30 minutes (`lease` in the configuration). `work` shows which lanes are quiet, with the age of their last commit. Tool calls and gate runs are seen only on the same machine; of a lane elsewhere, you see its pushed commits. Someone who knows that a lane has stopped adds `--anyway`; the agent hooks refuse it to agents, who ask their user.
+
+Takeovers are numbered. When several lanes say they hold a task, the latest takeover does, and the others are told to stop, by `work`, `handoff` and CI.
 
 Claims are detected, not locked: there is no server. A double claim is visible after one fetch, and CI reports a task held in two open branches: the pull request fails until one lane gives the task up or the other takes it over.
 

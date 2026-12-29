@@ -6,9 +6,12 @@ import { spawnSync } from 'node:child_process'
 import { loadConfig } from './config.mjs'
 import { gatesFor, gatesPassed } from './gates.mjs'
 import { activateHooks, hooksActive } from './githooks.mjs'
+import { laneAtWork, laneLife, lifeText } from './lease.mjs'
 import { currentLane, defaultRemote, localBranches, localLanes, remoteLanes } from './lanes.mjs'
+import { takenTasks } from './ownership.mjs'
 import { unnamedCommits } from './range.mjs'
 import { smallCommitLine, smallLaneStart } from './small.mjs'
+import { outranksTask } from './tasks.mjs'
 import { fail, repositoryRoot } from './util.mjs'
 import { checkWorkspace, loadWorkspace, treeReader } from './workspace.mjs'
 
@@ -74,11 +77,6 @@ function workHeldBy(lane) {
     .sort(compareTaskIds)
 }
 
-/** The lane named first in a "Taken over from" value, such as "s4-old at 1a2b3c4". */
-function workTakenFrom(task) {
-  return task.takenOverFrom ? task.takenOverFrom.split(/\s+/)[0] : null
-}
-
 /** Ids that are doing in more than one lane, as [{ id, lanes }], across every visible tree. */
 function workDoubleClaims(lanes) {
   const claims = new Map() // id → Map of lane → the tasks that name it
@@ -93,9 +91,9 @@ function workDoubleClaims(lanes) {
   }
   const doubles = []
   for (const [id, byLane] of claims) {
-    // A lane that took the task over with claim --take replaces the lane it names.
-    const replaced = new Set([...byLane.values()].flat().map(workTakenFrom).filter(Boolean))
-    const holders = [...byLane.keys()].filter((lane) => !replaced.has(lane))
+    // A lane that took the task over with claim --take outranks the one it took it from.
+    const copies = [...byLane.values()].flat()
+    const holders = [...byLane].filter(([, own]) => !copies.some((copy) => own.every((task) => outranksTask(copy, task)))).map(([lane]) => lane)
     if (holders.length > 1) doubles.push({ id, lanes: holders.sort() })
   }
   return doubles.sort((a, b) => compareTaskIds(a.id, b.id))
@@ -219,6 +217,10 @@ function workState(options) {
       const shown = { branch: each.branch, path: each.path, source: each.source, holds: each.branch === null ? [] : workHeldBy(each) }
       if (each.lastCommit) shown.lastCommit = each.lastCommit
       if (each.pushed !== undefined) shown.pushed = each.pushed
+      if (each.source === 'worktree' && shown.holds.length > 0) {
+        const life = laneLife(root, each.branch)
+        shown.life = { atWork: laneAtWork(life, config.lease), lastSeen: life.at === null ? null : new Date(life.at).toISOString(), text: lifeText(life) }
+      }
       if (each.source === 'remote') {
         Object.assign(shown, { pushed: true, remote: each.remote, ref: each.ref, commit: each.commit, ahead: each.ahead, verification: each.verification })
       }
@@ -233,6 +235,7 @@ function workState(options) {
     verification,
     warnings: {
       doubleClaims: workDoubleClaims(lanes),
+      takenOver: takenTasks(tasks, lane, lanes.filter((each) => each.source !== 'this').flatMap((each) => each.tasks)).map(({ id, holder, message }) => ({ id, holder, message })),
       staleClaims: workStaleClaims([...lanes.map((each) => each.tasks), remote?.baseTasks ?? []], known, merged),
       problems
     },
@@ -267,7 +270,7 @@ function workText(state) {
   const holds = (lane) => (lane.holds.length > 0 ? lane.holds.join(', ') : 'holds nothing')
   section(
     'Other lanes',
-    state.lanes.filter((lane) => lane.source === 'worktree').map((lane) => `  ${lane.branch}: ${holds(lane)}${lane.pushed ? ' · pushed' : ''}`)
+    state.lanes.filter((lane) => lane.source === 'worktree').map((lane) => `  ${lane.branch}: ${holds(lane)}${lane.pushed ? ' · pushed' : ''}${lane.life ? ` · ${lane.life.atWork ? '' : 'quiet: '}${lane.life.text}` : ''}`)
   )
   if ('base' in state) {
     // Only this clone's results are known, so nothing is said about a lane verified elsewhere.
@@ -287,6 +290,7 @@ function workText(state) {
   }
 
   const warnings = [
+    ...state.warnings.takenOver.map((claim) => `  ${claim.message}`),
     ...state.warnings.doubleClaims.map((claim) => `  ${claim.id} is doing in ${claim.lanes.length} lanes: ${claim.lanes.join(', ')}. One of them sets it back or takes it over with claim --take`),
     ...state.warnings.staleClaims.map((claim) => {
       const why = claim.reason === 'merged' ? `is merged into ${state.base}` : claim.reason === 'gone' ? 'is gone' : 'is no branch here'

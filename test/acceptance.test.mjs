@@ -171,7 +171,7 @@ function assertMerged(clone) {
   assert.deepEqual(state.inProgress, [])
   assert.deepEqual(state.progress, { done: 3, total: 6, byPrefix: [{ prefix: 'S', done: 3, total: 6 }] })
   assert.deepEqual(state.ready.map((task) => task.id), ['S1.1', 'S2.1', 'S3.1'])
-  assert.deepEqual(state.warnings, { doubleClaims: [], staleClaims: [], problems: [] })
+  assert.deepEqual(state.warnings, { doubleClaims: [], takenOver: [], staleClaims: [], problems: [] })
   for (const lane of state.lanes) assert.deepEqual(lane.holds, [], JSON.stringify(lane))
   for (const lane of LANES) {
     const text = clone.read(lane.task)

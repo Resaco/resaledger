@@ -125,6 +125,7 @@ export function configChanges(before, after) {
     ),
     ...enforcementValue('branchPrefix', before.branchPrefix, after.branchPrefix, false, `branchPrefix changed from ${pattern(before.branchPrefix)} to ${pattern(after.branchPrefix)}`),
     ...enforcementValue('wip', before.wip, after.wip, after.wip > before.wip, `wip ${after.wip > before.wip ? 'raised' : 'lowered'} from ${before.wip} to ${after.wip}`),
+    ...enforcementValue('lease', before.lease, after.lease, after.lease < before.lease, `lease ${after.lease < before.lease ? 'shortened' : 'lengthened'} from ${before.lease} to ${after.lease} minutes`),
     ...enforcementValue(
       'commitStyle',
       before.commitStyle,

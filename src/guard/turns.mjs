@@ -85,9 +85,9 @@ function turnsTake(path, text) {
 /**
  * Waits until one of a folder's slots, 1 to limit, is free, takes it and returns the function that
  * gives it back. onWait is called once, with the turn that is in the way as { root, pid, since },
- * when the wait begins.
+ * when the wait begins, and onPoll at every look while it lasts.
  */
-export function takeSlot(folder, limit, root, onWait) {
+export function takeSlot(folder, limit, root, onWait, onPoll = () => {}) {
   const text = JSON.stringify({ pid: process.pid, root, since: new Date().toISOString() })
   const pause = new Int32Array(new SharedArrayBuffer(4))
   let told = false
@@ -103,6 +103,7 @@ export function takeSlot(folder, limit, root, onWait) {
       told = true
       onWait(JSON.parse(holder))
     }
+    onPoll()
     Atomics.wait(pause, 0, 0, TURNS_WAIT_MS)
   }
 }
@@ -112,11 +113,11 @@ export function takeSlot(folder, limit, root, onWait) {
  * Returns at once when the limit is off, inside another gate run, and when the cache folder
  * cannot be used: turns spare the machine, and losing them must not stop the work.
  */
-export function takeTurn(root, onWait = () => {}) {
+export function takeTurn(root, onWait = () => {}, onPoll = () => {}) {
   const limit = turnsLimit(root)
   if (limit === 0 || process.env[TURN_VARIABLE]) return () => {}
   try {
-    return takeSlot(turnsFolder(), limit, root, onWait)
+    return takeSlot(turnsFolder(), limit, root, onWait, onPoll)
   } catch {
     return () => {}
   }

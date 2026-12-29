@@ -16,7 +16,7 @@
 // - file edits through tools other than redirections, tee and sed -i (cp, mv, perl -i …).
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
-import { relative, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { agentConfigFile, agentsIsObject, isLedgerHookCommand } from './agentfiles.mjs'
@@ -24,6 +24,7 @@ import { CONFIG_FILE, DEFAULTS, loadConfig } from './config.mjs'
 import { handoffProblems, handoffReport } from './handoff.mjs'
 import { activateHooks } from './githooks.mjs'
 import { currentLane } from './lanes.mjs'
+import { beatLane } from './lease.mjs'
 
 export const AGENT_NAMES = Object.freeze(['claude', 'codex', 'cursor', 'gemini', 'copilot'])
 export const AGENT_EVENTS = Object.freeze(['session-start', 'pre-tool', 'stop'])
@@ -914,6 +915,7 @@ function agentsEditRefusal(paths, context) {
     const real = agentsRealPath(path)
     const worktree = agentsWorktreeOf(context, resolve(real, '..'))
     const branch = worktree ? agentsBranchOf(context, worktree) : null
+    if (branch) context.edited.add(branch)
     if (!branch || !context.config.protected.includes(branch)) continue
     const inside = relative(worktree.top, real).replace(/\\/g, '/')
     if (inside === '' || inside.startsWith('../') || inside === '..' || inside === '.git' || inside.startsWith('.git/')) continue
@@ -939,6 +941,9 @@ function agentsShellRefusal(text, context, folder = context.cwd) {
     }
     if (program === 'export' && command.args.some((word) => /^GIT_CONFIG_/.test(word) && /hookspath/i.test(word))) {
       return 'this command changes core.hooksPath through the environment, which turns the git hooks off. The hooks stay on; fix what they report instead'
+    }
+    if (command.args.includes('--anyway') && command.args.includes('claim') && command.args.some((word) => /(^|[/\\])(records\.mjs|resaledger(\.mjs)?)$/.test(word))) {
+      return `claim --take --anyway takes a task from a lane that is at work, and only a person decides that. Tell the user what you found, and that they can run it: "${agentsRenderCommand(command)}"`
     }
     if (program === 'git') {
       const reason = agentsGitRefusal(command.args, context, cwd)
@@ -1112,9 +1117,16 @@ function agentsContext(session, adapter) {
     adapter,
     worktrees: new Map(),
     switched: new Map(),
+    // The branches whose files this call edits.
+    edited: new Set(),
     // The last git command so far in this command line that changes the commits, the index or the checkout.
     changedBy: null
   }
+}
+
+/** A sign of life of the session's lane, and of each lane whose files this call edits. */
+function agentsBeat(context) {
+  for (const branch of context.edited) beatLane(join(context.commonDir, 'resaledger', 'lanes'), branch)
 }
 
 /**
@@ -1140,6 +1152,8 @@ export function hookCommand(agent, event, text = '') {
     const session = adapter.session ? adapter.session(input) : { id: input.session_id, cwd: input.cwd }
     const context = agentsContext(session, adapter)
     if (context === null) return
+    context.edited.add(agentsBranchAt(context, context.cwd))
+    if (event !== 'pre-tool') agentsBeat(context)
     if (event === 'session-start') return agentsSessionStart(context)
     if (event === 'stop') {
       context.config = context.loadedConfig
@@ -1149,9 +1163,10 @@ export function hookCommand(agent, event, text = '') {
     if (adapter.turnsOnHooks?.(input) && !existsSync(agentsSessionFile(context, 'start') ?? '')) activateHooks()
     agentsRecordStart(context)
     const action = adapter.tool(input)
-    if (action === null) return
+    if (action === null) return agentsBeat(context)
     if (action.kind === 'shell') refusal = agentsShellRefusal(action.command, context, action.cwd ? resolve(context.cwd, agentsExpandHome(action.cwd)) : context.cwd)
     else if (action.kind === 'edit') refusal = agentsEditRefusal(action.paths.map((path) => resolve(context.cwd, agentsExpandHome(path))), context)
+    agentsBeat(context)
   } catch {
     return
   }

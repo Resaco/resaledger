@@ -244,9 +244,9 @@ node ledger/scripts/records.mjs work
 
 ```text
 Other lanes
-t2-add-a-price-list: T2
-t3-send-an-order-confirmation: T3
-t4-take-orders-for-pickup: T4
+t2-add-a-price-list: T2 · last commit less than a minute ago
+t3-send-an-order-confirmation: T3 · last commit less than a minute ago
+t4-take-orders-for-pickup: T4 · last commit less than a minute ago
 ```
 
 Start one agent in each worktree. Its session starts with `work`, as the block in `AGENTS.md` tells it, and it sees its own task:
@@ -335,7 +335,7 @@ node ledger/scripts/records.mjs work
 
 ```text
 Other lanes
-t4-take-orders-for-pickup: T4
+t4-take-orders-for-pickup: T4 · last …
 ```
 
 T4's lane is still open, and its agent goes on working.
@@ -355,7 +355,7 @@ node ledger/scripts/records.mjs claim T5
 ✖ T5 cannot be claimed yet: it has no plan. Nothing was changed.
 ```
 
-A task another lane holds cannot be claimed. If that lane has stopped, `claim <id> --take` takes it over and records where it came from:
+A task another lane holds cannot be claimed. If that lane has stopped, `claim <id> --take` takes it over, starts from its commits and records where it came from. It is refused until the lane has been quiet for 30 minutes:
 
 <!-- exits 1 -->
 

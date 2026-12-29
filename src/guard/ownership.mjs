@@ -2,6 +2,7 @@
 // pre-commit compares HEAD with the index; ci compares the merge base with the head and the
 // base branch's tip. Both pass the task maps in, so the rules are the same for every source.
 import { laneTasks } from './lanes.mjs'
+import { outranksTask, takeoverOf } from './tasks.mjs'
 
 /** The tasks of a reader by id, each as { task, text }; the first file wins for a duplicate id. */
 export function taskRecordsById(reader, dir) {
@@ -18,10 +19,26 @@ function ownershipHolder(task) {
   return null
 }
 
-/** Whether a task is a takeover by a lane: doing, that Lane, and Taken over from naming the holder. */
-function ownershipIsTakeover(task, lane, holder) {
-  if (task.status !== 'doing' || task.lane !== lane || !task.takenOverFrom) return false
-  return task.takenOverFrom.split(/[\s,;`]+/).includes(holder)
+/** Whether a task is a takeover by a lane that holds against another lane's copy. */
+function ownershipIsTakeover(task, lane, held) {
+  return task.status === 'doing' && task.lane === lane && outranksTask(task, held)
+}
+
+/** Who holds a task whose copy another lane's outranks, for a message. */
+function ownershipTakenText(id, lane, held) {
+  return `task ${id} is held by lane "${held.lane}", which took it over (takeover ${takeoverOf(held).number}), and no longer by "${lane}". Stop work on it here; what this lane still has, merge into "${held.lane}"`
+}
+
+/**
+ * The tasks a lane holds that a visible copy of another lane outranks, as [{ id, file, lane, holder,
+ * message }]. others is a list of parsed tasks, such as the other worktrees'.
+ */
+export function takenTasks(tasks, lane, others) {
+  return tasks.flatMap((task) => {
+    if (!task.id || lane === null || ownershipHolder(task) !== lane) return []
+    const held = others.find((other) => other.id === task.id && ownershipHolder(other) && other.lane !== lane && outranksTask(other, task))
+    return held ? [{ id: task.id, file: task.file, lane, holder: held.lane, message: ownershipTakenText(task.id, lane, held) }] : []
+  })
 }
 
 /**
@@ -39,7 +56,7 @@ function ownershipIsTakeover(task, lane, holder) {
  * - baseName: how messages name the base branch.
  *
  * A task that `after` changes (or adds) and another lane holds in `before` or in a `holders`
- * Map is a problem, unless `after` records a takeover from that lane. A task that `after` no
+ * Map is a problem, unless `after` records a later takeover by this lane. A task that `after` no
  * longer has (deleted, or its id renamed) is a problem when it is in `kept`, or when another
  * lane holds it in `before`, as after merging that lane in, whatever `kept` says.
  */
@@ -79,12 +96,15 @@ export function ownershipProblems(context) {
       if (!held) continue
       const holder = ownershipHolder(held)
       if (!holder || holder === lane || reported.has(holder)) continue
-      if (ownershipIsTakeover(task, lane, holder)) continue
+      if (ownershipIsTakeover(task, lane, held)) continue
       reported.add(holder)
       problems.push({
         file: task.file,
         line: 0,
-        message: `task ${id} is held by lane "${holder}" (Status: ${held.status}), so only that lane changes it. To take it over, run "${guard} claim ${id} --take"`
+        message:
+          ownershipHolder(task) === lane && outranksTask(held, task)
+            ? ownershipTakenText(id, lane, held)
+            : `task ${id} is held by lane "${holder}" (Status: ${held.status}), so only that lane changes it. To take it over, run "${guard} claim ${id} --take"`
       })
     }
   }
@@ -146,7 +166,7 @@ export function heldTasks(tasks, lane) {
 
 /**
  * The double claims of a lane (spec 6.3): a task the lane holds that another open branch holds
- * under a different lane, unless this lane records a takeover from that lane. held is from
+ * under a different lane, unless this lane's takeover is the later one. held is from
  * heldTasks; copies is [{ id, branch, task }], the copies of those tasks on the other branches.
  * One problem per task and other lane, naming the first branch.
  */
@@ -158,13 +178,15 @@ export function doubleClaimProblems(held, copies, lane, config) {
   for (const { id, branch, task: copy } of copies) {
     const task = ours.get(id)
     const holder = ownershipHolder(copy)
-    if (!task || !holder || holder === lane || ownershipIsTakeover(task, lane, holder)) continue
+    if (!task || !holder || holder === lane || ownershipIsTakeover(task, lane, copy)) continue
     if (seen.has(`${id}\0${holder}`)) continue
     seen.add(`${id}\0${holder}`)
     problems.push({
       file: task.file,
       line: 0,
-      message: `task ${id} is claimed twice: this lane "${lane}" holds it, and branch "${branch}" holds it as lane "${holder}". One lane gives it up, or this one takes it over with "${guard} claim ${id} --take"`
+      message: outranksTask(copy, task)
+        ? ownershipTakenText(id, lane, copy)
+        : `task ${id} is claimed twice: this lane "${lane}" holds it, and branch "${branch}" holds it as lane "${holder}". One lane gives it up, or this one takes it over with "${guard} claim ${id} --take"`
     })
   }
   return problems

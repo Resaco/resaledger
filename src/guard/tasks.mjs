@@ -118,6 +118,32 @@ export function parseTask(path, text) {
   return task
 }
 
+/**
+ * The takeover a task records, { from, number }: the words of "Taken over from", the lanes among
+ * them, and how many times the task has been taken over. number is 0 for a task never taken over,
+ * and 1 where a version from before takeovers were numbered wrote it.
+ */
+export function takeoverOf(task) {
+  if (!task.takenOverFrom) return { from: [], number: 0 }
+  const [, lanes, number] = /^(.*?)(?:, takeover (\d{1,6}))?$/s.exec(task.takenOverFrom)
+  return { from: lanes.split(/[\s,;`]+/).filter((word) => word !== ''), number: Math.max(1, Number(number ?? 1)) }
+}
+
+/**
+ * Whether one lane's copy of a task outranks another's, both holding it: the later takeover does.
+ * Of two takeovers with the same number, made at once, the lane whose name sorts first holds the
+ * task, unless only one of them names the other as the lane it took it from. A first takeover
+ * outranks only the lane it names, and two plain claims outrank neither.
+ */
+export function outranksTask(task, other) {
+  const [mine, theirs] = [takeoverOf(task), takeoverOf(other)]
+  if (mine.number === 1 && theirs.number === 0) return mine.from.includes(other.lane)
+  if (mine.number !== theirs.number) return mine.number > theirs.number
+  if (mine.number === 0 || task.lane === other.lane) return false
+  const [named, namesUs] = [mine.from.includes(other.lane), theirs.from.includes(task.lane)]
+  return named === namesUs ? task.lane < other.lane : named
+}
+
 /** Whether evidence text has a command in backticks, a Markdown link or a web URL. */
 function taskEvidenceIsConcrete(text) {
   return /`[^`\n]*\S[^`\n]*`/.test(text) || /\[[^\]]*\]\([^)\s]+[^)]*\)/.test(text) || /\bhttps?:\/\/\S+/.test(text)

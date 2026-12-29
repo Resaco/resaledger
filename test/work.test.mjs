@@ -161,7 +161,7 @@ test('three worktrees see each other\'s claims, an uncommitted one too, and read
 
   const fromMain = work(r)
   assert.equal(fromMain.status, 0, fromMain.out)
-  assert.match(fromMain.out, /\nOther lanes\n {2}a: S1\n {2}b: S2\n {2}c: holds nothing\n/)
+  assert.match(fromMain.out, /\nOther lanes\n {2}a: S1 · last commit less than a minute ago\n {2}b: S2 · last commit less than a minute ago\n {2}c: holds nothing\n/)
   assert.match(fromMain.out, /\nReady next\n {2}S3 {2}Three\n {2}S4 {2}Four\n/)
   assert.doesNotMatch(fromMain.out, /Warnings/)
 
@@ -177,7 +177,7 @@ test('three worktrees see each other\'s claims, an uncommitted one too, and read
   const fromA = work(a)
   assert.match(fromA.out, /^ResaLedger · lane a · solo · hooks on\n/)
   assert.match(fromA.out, /\nIn progress in this lane\n {2}S1 {2}One\n {6}Started\.\n/)
-  assert.match(fromA.out, /\nOther lanes\n {2}b: S2\n {2}c: holds nothing\n {2}main: holds nothing\n/)
+  assert.match(fromA.out, /\nOther lanes\n {2}b: S2 · last commit less than a minute ago\n {2}c: holds nothing\n {2}main: holds nothing\n/)
 })
 
 test('a task doing in two worktrees is a double claim', () => {
@@ -239,7 +239,7 @@ test('--json prints one object with every section and nothing else', () => {
   assert.equal(state.lanes[0].source, 'this')
   assert.deepEqual(Object.keys(state.lanes[0].lastCommit), ['author', 'date'])
   assert.deepEqual(state.progress, { done: 0, total: 3, byPrefix: [{ prefix: 'S', done: 0, total: 3 }] })
-  assert.deepEqual(state.warnings, { doubleClaims: [], staleClaims: [], problems: [] })
+  assert.deepEqual(state.warnings, { doubleClaims: [], takenOver: [], staleClaims: [], problems: [] })
   assert.deepEqual(state.next, ['node ledger/scripts/records.mjs task S1', 'node ledger/scripts/records.mjs handoff'])
   assert.equal(work(r, '--verbose').status, 1)
 })
@@ -497,7 +497,7 @@ test('work --all: a lane that is a local worktree and pushed shows once, as the 
     state.lanes.map((lane) => [lane.branch, lane.source, lane.holds, lane.pushed]),
     [['main', 'this', [], true], ['w', 'worktree', ['S1', 'S2'], true]]
   )
-  assert.match(work(r, '--all').out, /\nOther lanes\n {2}w: S1, S2 · pushed\n/)
+  assert.match(work(r, '--all').out, /\nOther lanes\n {2}w: S1, S2 · pushed · last commit less than a minute ago\n/)
   assert.doesNotMatch(work(r).out, /pushed/)
 })
 

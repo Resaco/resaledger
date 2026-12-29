@@ -90,6 +90,7 @@ Every key except `version` has a default. Keys marked † take their default fro
 | `branchPattern` | `""` | A regular expression that lane branch names must match; `""` means none. It must compile. |
 | `branchPrefix` | `""` | A prefix for the branches that `claim` creates, such as `"feat/"`. |
 | `wip` | `3` | Tasks `doing` per lane. A positive integer. |
+| `lease` | `30` | Minutes a lane must have been quiet before `claim --take` takes its task. A positive integer. |
 | `commitStyle` | `"free"` | `"free"` or `"conventional"`. See [commit messages](#10-commit-messages). |
 | `aiAttribution` | `"allow"` | `"allow"` or `"forbid"`. See [commit messages](#10-commit-messages). |
 | `codePaths` | `[]` | Folders inside the workspace whose files count as code. Each is written by the [folder-name rule](#folder-names), relative to the workspace. |
@@ -127,6 +128,7 @@ Further rules:
   "branchPattern": "",
   "branchPrefix": "",
   "wip": 3,
+  "lease": 30,
   "commitStyle": "free",
   "aiAttribution": "allow",
   "codePaths": [],
@@ -233,7 +235,7 @@ Fields are a bullet list of `- Name: value` lines straight after the heading. Bl
 | `Waiting for` | when `blocked` | Who or what unblocks it: `owner`, a person, a task id, an outside party. |
 | `Reason` | when `dropped` | Why: split into other tasks, superseded, not needed. |
 | `Issue` | no | The issue the task came from, as a link or `#123`. |
-| `Taken over from` | no | Written by `claim --take`: the previous lane and commit. |
+| `Taken over from` | no | Written by `claim --take`: the previous lane and commit, and the number of the takeover, as in `s4-old at 1a2b3c4, takeover 2`. Without a number it is the first. When two lanes hold a task, the higher number does. With the same number, the lane whose name sorts first holds it. |
 
 - A known field may appear only once.
 - Other fields are allowed and kept. A field name close to a known one, ignoring case, is refused as a likely typo: within two letters of a known name of six letters or more, such as `Staus` for `Status`, or within one letter of a shorter one, such as `Lanes` or `Lnae` for `Lane`. A swap of two neighbouring letters counts as one. A free field such as `Later` is not taken for `Lane`. Pick names for your own fields that are not that close.

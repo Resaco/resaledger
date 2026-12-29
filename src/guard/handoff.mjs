@@ -8,7 +8,8 @@ import { adoptionCommit, adoptionStart } from './adoption.mjs'
 import { loadConfig } from './config.mjs'
 import { gatesFor, gatesPassed, verifyGates } from './gates.mjs'
 import { hooksActive } from './githooks.mjs'
-import { currentLane } from './lanes.mjs'
+import { currentLane, localLanes } from './lanes.mjs'
+import { takenTasks } from './ownership.mjs'
 import { checkRange, readCommits, taskTrailers } from './range.mjs'
 import { smallLaneStart } from './small.mjs'
 import { readmeMarkerProblems } from './records.mjs'
@@ -208,7 +209,11 @@ export function handoffProblems(context) {
     return problems
   }
 
-  if (lane !== null) problems.push(...handoffNoteProblems(root, config, lane, workspace.tasks, dirty))
+  if (lane !== null) {
+    const taken = takenTasks(workspace.tasks, lane, localLanes(config).flatMap(({ tasks }) => tasks))
+    problems.push(...taken.map(({ file, message }) => ({ file, line: 0, message })))
+    problems.push(...handoffNoteProblems(root, config, lane, workspace.tasks.filter((task) => !taken.some(({ id }) => id === task.id)), dirty))
+  }
 
   const range = handoffUnpushedRange(root, config, lane)
   problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root, laneStart: smallLaneStart(root, config, lane, 'HEAD') }))
