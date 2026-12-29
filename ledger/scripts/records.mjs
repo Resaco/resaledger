@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// ResaLedger 1.0.0-rc.3
+// ResaLedger 1.0.0-rc.4
 // The ResaLedger guard: one file with no dependencies, run by the git hooks, the agent
 // hooks and CI. Built from its source modules by scripts/bundle.mjs; do not edit it here.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { homedir, tmpdir, uptime } from 'node:os'
 import { dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { isatty } from 'node:tty'
 import { fileURLToPath } from 'node:url'
 
-const VERSION = '1.0.0-rc.3'
-const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f"}}
+const VERSION = '1.0.0-rc.4'
+const RELEASED = {"guard":{"1.0.0-rc.1":"5865d816045d07943149d2672863d8692583792e291834b0a22817811b3ffa15","1.0.0-rc.2":"0ba567d54ac828281b33cdf78774b9cda38119aed73fb2c0e10e146201f6b170","1.0.0-rc.3":"3df2f0215600377dd99497b132902dd806d97a68817dc5c4f6a4f8a5fcd47b00"},"hooks/commit-msg":{"1.0.0-rc.1":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.2":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.3":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667","1.0.0-rc.4":"aed52395adb1fd45357244e5d78ddc3c60b0e5fc558678b1f7464f42b740f667"},"hooks/pre-commit":{"1.0.0-rc.1":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.2":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.3":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8","1.0.0-rc.4":"26abf45bfc0570188dc7cd368e4a40269835b79bfcf72efb30d839017a5322e8"},"hooks/pre-merge-commit":{"1.0.0-rc.1":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.2":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.3":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f","1.0.0-rc.4":"f62d8a0d3dfd87e4816e311a095b8f93e9329955adf668077a0cc10ace224b7f"},"hooks/pre-push":{"1.0.0-rc.1":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.2":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.3":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a","1.0.0-rc.4":"68ac4461397ecad35218104129f87f02fce5964cbcc71f346dcac424282f553a"},"workflow":{"1.0.0-rc.1":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.2":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.3":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f","1.0.0-rc.4":"ef7bdb309f6d0137ad2602be587d06ec2013be44664e6ccd99f2ef3da426e68f"}}
 
 // --- util.mjs ---
 // Small helpers that every part of the guard uses.
@@ -100,7 +100,6 @@ const DEFAULTS = Object.freeze({
   aiAttribution: 'allow',
   codePaths: Object.freeze([]),
   gates: Object.freeze({ commit: Object.freeze([]), verify: Object.freeze([]) }),
-  ci: Object.freeze({ runGates: true }),
   phases: Object.freeze([]),
   agent: Object.freeze({ deny: Object.freeze([]), pushNeedsHandoff: false })
 })
@@ -130,11 +129,17 @@ const CONFIG_KEYS = [
   'phases',
   'agent'
 ]
+const GATE_KEYS = ['run', 'inputs']
 const CONFIG_SECTION_KEYS = { gates: ['commit', 'verify'], ci: ['runGates'], agent: ['deny', 'pushNeedsHandoff'] }
 const DENY_RULE_KEYS = ['pattern', 'reason']
 const COMMIT_STYLES = ['free', 'conventional']
 const AI_ATTRIBUTIONS = ['allow', 'forbid']
 const PHASE_PREFIX = /^[A-Z]{1,4}$/
+
+/** Whether a value is a gate input: a relative path or pattern inside the repository. */
+function isGateInput(value) {
+  return typeof value === 'string' && value !== '' && !value.startsWith('/') && !value.includes('\\') && !value.split('/').includes('..')
+}
 
 /** The 1-based line of a key path such as ['agent', 'deny', 1, 'pattern'] in the text, or 0. */
 function configKeyLine(text, path) {
@@ -339,10 +344,53 @@ function parseConfig(text) {
   })
 
   const gatesSection = section('gates')
-  const gates = { commit: strings(gatesSection, 'commit', ['gates', 'commit']), verify: strings(gatesSection, 'verify', ['gates', 'verify']) }
+  // A gate is a command, or { run, inputs } with the paths the command reads; inputs null means everything.
+  const gateList = (key) => {
+    const path = ['gates', key]
+    if (!(key in gatesSection)) return []
+    if (!Array.isArray(gatesSection[key])) {
+      report(path, `"${configKeyName(path)}" must be an array of commands, such as []`)
+      return []
+    }
+    const list = []
+    gatesSection[key].forEach((item, index) => {
+      const at = [...path, index]
+      const name = configKeyName(at)
+      if (typeof item === 'string' && item !== '') {
+        list.push({ run: item, inputs: null })
+        return
+      }
+      if (!isJsonObject(item)) {
+        report(path, `"${name}" must be a non-empty string, or an object such as { "run": "npm test", "inputs": ["src/**"] }`)
+        return
+      }
+      unknownKeys(item, GATE_KEYS, at)
+      if (typeof item.run !== 'string' || item.run === '') {
+        report(path, `"${name}.run" must be a non-empty string: the command`)
+        return
+      }
+      if (!('inputs' in item)) {
+        list.push({ run: item.run, inputs: null })
+        return
+      }
+      if (!Array.isArray(item.inputs) || item.inputs.length === 0 || !item.inputs.every(isGateInput)) {
+        report(path, `"${name}.inputs" must be a non-empty array of paths from the repository root, such as ["src/**", "README.md"], without a leading "/", a backslash or ".."; leave it out for a command that reads everything`)
+        return
+      }
+      list.push({ run: item.run, inputs: [...item.inputs] })
+    })
+    return list
+  }
+  const gates = { commit: gateList('commit'), verify: gateList('verify') }
 
+  // ci.runGates was a choice until 1.0.0-rc.4. true is what always happens now, so it is read past.
   const ciSection = section('ci')
-  const ci = { runGates: boolean(ciSection, 'runGates', DEFAULTS.ci.runGates, ['ci', 'runGates']) }
+  if (boolean(ciSection, 'runGates', true, ['ci', 'runGates']) === false) {
+    report(
+      ['ci', 'runGates'],
+      '"ci.runGates": false is gone, because it let CI accept a file anyone can write instead of a run. Choose how to go on: remove the key, so that CI runs the gates, and give a heavy gate "inputs" so that it runs only when they change; or take out of "gates" a command that CI cannot run'
+    )
+  }
 
   const phases = strings(raw, 'phases', ['phases'], (item, path) => {
     if (PHASE_PREFIX.test(item)) return item
@@ -401,7 +449,6 @@ function parseConfig(text) {
     aiAttribution,
     codePaths,
     gates,
-    ci,
     phases,
     agent: { deny, pushNeedsHandoff },
     unknown
@@ -436,8 +483,9 @@ function loadConfig(read) {
 
 /** The effective configuration as JSON text, without the compiled regular expressions. */
 function effectiveConfigJson(config) {
-  const { branchRegex, agent, unknown, ...rest } = config
-  const plain = { ...rest, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
+  const { branchRegex, agent, gates, phases, unknown, ...rest } = config
+  const written = (list) => list.map(({ run, inputs }) => (inputs === null ? run : { run, inputs }))
+  const plain = { ...rest, gates: { commit: written(gates.commit), verify: written(gates.verify) }, phases, agent: { deny: agent.deny.map(({ pattern, reason }) => ({ pattern, reason })), pushNeedsHandoff: agent.pushNeedsHandoff } }
   return JSON.stringify(plain, null, 2)
 }
 
@@ -945,7 +993,7 @@ const TASK_STATUSES = ['todo', 'doing', 'blocked', 'done', 'dropped']
 /** The field names spec 5.3 defines, spelled as they are written. */
 const TASK_FIELDS = ['Status', 'Lane', 'Depends on', 'Plan', 'Evidence', 'Waiting for', 'Reason', 'Issue', 'Taken over from']
 
-// A stamp's path: <dir>/verified/<16 hex digits>.json (spec 5.7).
+// The path of a stamp, which rc.4 and older committed: <dir>/verified/<16 hex digits>.json.
 const TASK_STAMP_PATH = /(^|\/)verified\/[0-9a-f]{16}\.json$/
 const TASK_SECTIONS = { plan: 'Plan', handoff: 'Handoff', notes: 'Notes' }
 const TASK_TITLE_MAX = 100
@@ -1192,7 +1240,9 @@ function validateTask(task, context) {
     const path = resolveLinkPath(task.file, link.path)
     if (path === null) report(link.line, `the link ${link.target} points outside the repository. Link to a file inside it`)
     else if (TASK_STAMP_PATH.test(path))
-      report(link.line, `the link ${link.target} points to a stamp, which the next verify replaces, so the link would break. Name the stamp in backticks instead: \`${path.slice(path.lastIndexOf('/') + 1)}\``)
+      report(link.line, `the link ${link.target} points to a stamp, and stamps are no longer kept, so the link breaks. Name the command and its result instead`)
+    // The folder went away with the stamps, and an old task's evidence is history: nobody has to edit it.
+    else if (path.replace(/\/$/, '') === task.file.replace(/tasks\/[^/]*$/, 'verified')) continue
     else if (!context.exists(path)) report(link.line, `the link ${link.target} points to ${path}, which does not exist. Fix the path or add the file`)
     else if (link.anchor && path.endsWith('.md') && !(planField && link.line === planField.line)) {
       // The Plan link's anchor is checked above, with a hint; every other anchor here.
@@ -1285,7 +1335,7 @@ function taskFileName(dir, id, title) {
 
 // --- workspace.mjs ---
 // The workspace as a whole: files read from the working tree, the index or a commit; every
-// record loaded and checked; what counts as code (spec 5.10) and the code fingerprint (spec 5.7).
+// record loaded and checked; and what counts as code (spec 5.10).
 
 const WORKSPACE_IMAGE = /\.(avif|gif|jpe?g|png|svg|webp)$/i
 const WORKSPACE_MARKDOWN = /\.(md|markdown)$/i
@@ -1313,7 +1363,7 @@ function workspaceRecords(buffer) {
  * The tracked entries of the index or a commit, as [{ mode, oid, path }] sorted by path.
  * The index comes from `git ls-files -s`, a commit from `git ls-tree -r`.
  */
-function workspaceEntries(root, source) {
+function treeEntries(root, source) {
   const entries = []
   if (source.kind === 'index') {
     for (const record of workspaceRecords(workspaceGit(root, ['ls-files', '-s', '-z']))) {
@@ -1387,7 +1437,7 @@ function treeReader(source) {
       }
     } else {
       // In a merge conflict the index holds several stages of a path; the first one stands for it.
-      for (const entry of workspaceEntries(root, source)) {
+      for (const entry of treeEntries(root, source)) {
         if (files.has(entry.path)) continue
         files.set(entry.path, entry.oid)
         modes.set(entry.path, entry.mode)
@@ -1527,7 +1577,7 @@ function checkWorkspace(workspace, reader, config) {
 /**
  * Whether a repository-relative path is code (spec 5.10): every file outside the workspace that
  * is not Markdown, plus, inside the workspace, scripts/, the codePaths except images there, and
- * every file with a code extension (such as .js, .json or .sh) other than a stamp in verified/
+ * every file with a code extension (such as .js, .json or .sh) other than a stamp that rc.4 or older left in verified/
  * or a file under tasks/, decisions/, log/ or plan/. Also the git hooks and the configuration.
  * Records and documentation are not code.
  */
@@ -1543,20 +1593,6 @@ function isCode(path, config) {
     return WORKSPACE_CODE.test(key)
   }
   return !WORKSPACE_MARKDOWN.test(key)
-}
-
-/**
- * The code fingerprint of the index ({ kind: 'index' }) or a commit ({ kind: 'commit', rev }):
- * a SHA-1 hex digest over the sorted "<mode> <oid> <path>" lines of its code files. Only
- * git's object ids enter it, so line endings in the working tree do not change it.
- */
-function fingerprint(source, config) {
-  const root = source.root ?? repositoryRoot()
-  const lines = workspaceEntries(root, source)
-    .filter((entry) => isCode(entry.path, config))
-    .map((entry) => `${entry.mode} ${entry.oid} ${entry.path}`)
-    .sort()
-  return createHash('sha1').update(lines.map((line) => `${line}\n`).join('')).digest('hex')
 }
 
 /** The current branch of a repository, or null in a detached HEAD. */
@@ -1634,26 +1670,362 @@ function checkCommand(args, rangeCheck = null) {
   console.log(`✔ commits recorded: ${range.from}..${range.to}${lane === null ? ' (detached HEAD: no lane rule)' : ` (lane ${lane})`}`)
 }
 
-// --- gates.mjs ---
-// The quality gates and their stamps (spec 5.7): running the gate commands, and the
-// content-addressed record that they passed on exactly the committed code.
+// --- inputs.mjs ---
+// What a gate reads (spec 5.7): the patterns of its inputs, the files that belong to every
+// gate, and the key of a gate's result, a hash over exactly the content the gate reads.
 
-const GATES_OUTPUT_LINES = 80
-const GATES_STAMP_VERSION = 1
-const GATES_SHOWN_PATHS = 5
-const GATES_STAMP_NAME = /^[0-9a-f]{16}\.json$/
+const INPUTS_KEY_VERSION = 1
+// Files that say which tools a command runs and what it means. They belong to every gate.
+const INPUTS_SHARED =
+  /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml|bun\.lockb?|deno\.jsonc?|deno\.lock|\.npmrc|\.nvmrc|\.node-version|\.tool-versions|mise\.toml|pyproject\.toml|uv\.lock|poetry\.lock|Pipfile(\.lock)?|requirements[^/]*\.txt|setup\.(py|cfg)|tox\.ini|pytest\.ini|\.python-version|Cargo\.(toml|lock)|rust-toolchain(\.toml)?|go\.(mod|sum|work)|Gemfile(\.lock)?|composer\.(json|lock)|Makefile|justfile)$/
+
+const inputsPatterns = new Map()
 
 /**
- * Runs each command through the shell (sh, or cmd.exe on Windows) from the repository root,
- * in order, and stops at the first failure. A pass prints one line; a failure prints the last
- * 80 lines of the command's combined output. options.env, when given, is the commands'
- * whole environment. Never exits: returns
- * { passed: [{ command, seconds }], failure: { command, status, output } | null }.
+ * A pattern as a regular expression over a whole path: "**" matches any number of folders, "*"
+ * anything within one name, "?" one character. A pattern that ends in "/" means the whole folder.
  */
-function runGates(commands, options = {}) {
+function inputsRegex(pattern) {
+  const known = inputsPatterns.get(pattern)
+  if (known) return known
+  const text = pattern.replace(/^\.\//, '').replace(/\/$/, '/**')
+  let source = ''
+  for (let index = 0; index < text.length; index += 1) {
+    if (text.startsWith('**/', index) && (index === 0 || text[index - 1] === '/')) {
+      source += '(?:[^/]+/)*'
+      index += 2
+    } else if (text.startsWith('**', index)) {
+      source += '.*'
+      index += 1
+    } else if (text[index] === '*') source += '[^/]*'
+    else if (text[index] === '?') source += '[^/]'
+    else source += text[index].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  }
+  const regex = new RegExp(`^${source}$`)
+  inputsPatterns.set(pattern, regex)
+  return regex
+}
+
+/** Whether a path matches one of a gate's patterns. */
+function matchesInputs(path, patterns) {
+  return patterns.some((pattern) => inputsRegex(pattern).test(path))
+}
+
+/** Whether a path defines what the gates run, so that it belongs to every gate's inputs. */
+function isSharedInput(path) {
+  return INPUTS_SHARED.test(path)
+}
+
+/**
+ * Which gates read a path, as a function (path, gate) → boolean for a list of gates. A gate
+ * without inputs reads all code. A gate with inputs reads what they match, the shared files and
+ * every code file that no gate of the list declares: nobody said who reads it, so all do.
+ */
+function gateReaders(gates, config) {
+  const declared = gates.flatMap(({ inputs }) => inputs ?? [])
+  return (path, gate) => {
+    if (gate.inputs === null) return isCode(path, config)
+    if (matchesInputs(path, gate.inputs)) return true
+    if (!isCode(path, config)) return false
+    return isSharedInput(path) || !matchesInputs(path, declared)
+  }
+}
+
+/** Whether any gate reads a path. */
+function readByAnyGate(path, gates, config) {
+  const reads = gateReaders(gates, config)
+  return gates.some((gate) => reads(path, gate))
+}
+
+/**
+ * Each gate with the key of its result on a tree, as [{ gate, key }]. The key is a SHA-256 over
+ * the command, the platform, the Node version and the mode, object id and path of every file the
+ * gate reads. Equal keys mean the same command on the same content, in any lane.
+ */
+function gateKeys(root, source, gates, config) {
+  const reads = gateReaders(gates, config)
+  const entries = treeEntries(root, source)
+  return gates.map((gate) => {
+    const hash = createHash('sha256')
+    hash.update(JSON.stringify([INPUTS_KEY_VERSION, gate.run, process.platform, process.arch, process.version]))
+    const lines = entries.filter(({ path }) => reads(path, gate)).map(({ mode, oid, path }) => `${mode} ${oid} ${path}`)
+    for (const line of lines.sort()) hash.update(`\n${line}`)
+    return { gate, key: hash.digest('hex') }
+  })
+}
+
+// --- results.mjs ---
+// The results of gates (spec 5.7): kept in the clone's common git folder, so that every worktree
+// shares them and none is committed; and how many tests a run reported.
+
+const RESULTS_VERSION = 1
+const RESULTS_MAX = 500
+const RESULTS_KEPT = 400
+const RESULTS_KEY = /^[0-9a-f]{64}$/
+
+/** A folder of ResaLedger's in the repository's common git folder, which its worktrees share. */
+function sharedFolder(root, name) {
+  const result = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8' })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(`git rev-parse failed: ${result.stderr.trim()}`)
+  return join(resolve(root, result.stdout.trim()), 'resaledger', name)
+}
+
+/** Writes a file so that a reader sees the old text or the whole new one, never a part. */
+function writeWhole(path, text) {
+  const draft = `${path}.${process.pid}.tmp`
+  writeFileSync(draft, text)
+  renameSync(draft, path)
+}
+
+function resultsParse(text) {
+  try {
+    const result = JSON.parse(text)
+    return result !== null && typeof result === 'object' && result.version === RESULTS_VERSION ? result : null
+  } catch {
+    return null
+  }
+}
+
+/** The kept result for a key, { run, commit, at, seconds, tests }, or null. */
+function readResult(folder, key) {
+  let text
+  try {
+    text = readFileSync(join(folder, `${key}.json`), 'utf8')
+  } catch {
+    return null
+  }
+  const result = resultsParse(text)
+  return result !== null && result.key === key ? result : null
+}
+
+/** Keeps a passed gate's result, and drops the oldest ones when there are too many. */
+function keepResult(folder, key, { run, commit, seconds, tests }) {
+  if (!RESULTS_KEY.test(key)) throw new Error('a result needs its key')
+  mkdirSync(folder, { recursive: true })
+  const at = new Date().toISOString()
+  writeWhole(join(folder, `${key}.json`), `${JSON.stringify({ version: RESULTS_VERSION, key, run, commit, at, seconds, tests }, null, 2)}\n`)
+  const names = readdirSync(folder).filter((name) => name.endsWith('.json'))
+  if (names.length <= RESULTS_MAX) return
+  const aged = names.flatMap((name) => {
+    try {
+      return [{ name, time: statSync(join(folder, name)).mtimeMs }]
+    } catch {
+      return [] // Another worktree dropped it first.
+    }
+  })
+  aged.sort((a, b) => b.time - a.time)
+  for (const { name } of aged.slice(RESULTS_KEPT)) rmSync(join(folder, name), { force: true })
+}
+
+/** How long a command took when it last passed here, in seconds, or null. */
+function lastSeconds(folder, run) {
+  let names
+  try {
+    names = readdirSync(folder).filter((name) => name.endsWith('.json'))
+  } catch {
+    return null
+  }
+  let newest = null
+  for (const name of names) {
+    const result = readResult(folder, name.slice(0, -5))
+    if (result !== null && result.run === run && (newest === null || result.at > newest.at)) newest = result
+  }
+  return newest === null ? null : newest.seconds
+}
+
+// The summaries of common test runners: { total, passed } from one match. Each runner prints one
+// for a run, or one for each package, which add up.
+const RESULTS_RUNNERS = [
+  // node --test: "ℹ tests 32" and "ℹ pass 31", or "# tests 32" in TAP.
+  { pattern: /^(?:ℹ|#) tests (\d+)\n(?:(?:ℹ|#) suites \d+\n)?(?:ℹ|#) pass (\d+)$/gm, read: ([, total, passed]) => ({ total, passed }) },
+  // Jest: "Tests:       1 skipped, 5 passed, 6 total".
+  { pattern: /^Tests: +(.*?)(\d+) total$/gm, read: ([, parts, total]) => ({ total, passed: parts.match(/(\d+) passed/)?.[1] ?? 0 }) },
+  // Vitest: "      Tests  5 passed | 1 skipped (6)".
+  { pattern: /^ +Tests +(.*?)\((\d+)\)$/gm, read: ([, parts, total]) => ({ total, passed: parts.match(/(\d+) passed/)?.[1] ?? 0 }) },
+  { pattern: /^No test files found\b/gm, read: () => ({ total: 0, passed: 0 }) },
+  { pattern: /^No tests found, exiting with code 0$/gm, read: () => ({ total: 0, passed: 0 }) },
+  // pytest: "===== 5 passed, 1 skipped in 0.12s =====", or without the bars under -q.
+  {
+    pattern: /^(?:=+ )?((?:\d+ (?:passed|skipped|failed|deselected|xfailed|xpassed|warnings?|errors?)(?:, )?)+) in [\d.]+s\b.*$/gm,
+    read: ([, parts]) => {
+      const count = (word) => Number(parts.match(new RegExp(`(\\d+) ${word}`))?.[1] ?? 0)
+      return { total: count('passed') + count('skipped') + count('failed') + count('xfailed') + count('xpassed'), passed: count('passed') }
+    }
+  },
+  { pattern: /^(?:=+ )?no tests ran in [\d.]+s\b.*$/gm, read: () => ({ total: 0, passed: 0 }) },
+  // Mocha: "  12 passing (30ms)", perhaps with "  2 pending".
+  { pattern: /^ +(\d+) passing \(.*\)(?:\n +(\d+) pending)?$/gm, read: ([, passed, pending]) => ({ total: Number(passed) + Number(pending ?? 0), passed }) },
+  // Playwright: "  5 passed (3.2s)", perhaps after "  1 skipped".
+  { pattern: /^(?: +(\d+) skipped\n)? +(\d+) passed \([\d.]+m?s?.*\)$/gm, read: ([, skipped, passed]) => ({ total: Number(passed) + Number(skipped ?? 0), passed }) },
+  // cargo test: "test result: ok. 5 passed; 0 failed; 1 ignored; ...".
+  { pattern: /^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored;.*$/gm, read: ([, passed, failed, ignored]) => ({ total: Number(passed) + Number(failed) + Number(ignored), passed }) },
+  // PHPUnit: "OK (5 tests, 10 assertions)", or "Tests: 5, Assertions: 10, Skipped: 1.".
+  { pattern: /^OK \((\d+) tests?, \d+ assertions?\)$/gm, read: ([, total]) => ({ total, passed: total }) },
+  { pattern: /^Tests: (\d+), Assertions: \d+(?:.*?Skipped: (\d+))?.*\.$/gm, read: ([, total, skipped]) => ({ total, passed: Number(total) - Number(skipped ?? 0) }) },
+  { pattern: /^No tests executed!$/gm, read: () => ({ total: 0, passed: 0 }) },
+  // Python's unittest: "Ran 5 tests in 0.001s".
+  { pattern: /^Ran (\d+) tests? in [\d.]+s$/gm, read: ([, total]) => ({ total, passed: total }) }
+]
+
+/**
+ * The tests a gate's output reports, { total, passed }, added up over its runs; or null when no
+ * known runner wrote it. null is not zero: a linter runs no tests and says nothing about them.
+ */
+function countTests(output) {
+  const text = output.replace(/\r\n?/g, '\n').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+  let found = null
+  for (const { pattern, read } of RESULTS_RUNNERS) {
+    for (const match of text.matchAll(pattern)) {
+      const { total, passed } = read(match)
+      found = { total: (found?.total ?? 0) + Number(total), passed: (found?.passed ?? 0) + Number(passed) }
+    }
+  }
+  return found
+}
+
+// --- turns.mjs ---
+// Turns for heavy gate runs (spec 5.7): by default one run at a time on a machine, across its
+// repositories. A turn is a file in the user's cache folder that names the process holding it.
+
+const TURNS_WAIT_MS = 500
+// Set for the gates, so that a gate that runs verify itself does not wait for its own run.
+const TURN_VARIABLE = 'RESALEDGER_TURN'
+
+/** A personal git setting, resaledger.<name>, or null. It never comes from a committed file. */
+function turnsSetting(root, name) {
+  const result = spawnSync('git', ['config', '--get', `resaledger.${name}`], { cwd: root, encoding: 'utf8' })
+  return result.status === 0 && result.stdout.trim() !== '' ? result.stdout.trim() : null
+}
+
+/** How many gate runs may go at once on this machine: resaledger.gateRuns, 1 by default, 0 for no limit. */
+function turnsLimit(root) {
+  const value = turnsSetting(root, 'gateRuns')
+  if (value === null) return 1
+  if (!/^\d+$/.test(value)) throw new Error(`the git setting resaledger.gateRuns must be a whole number, not ${JSON.stringify(value)}`)
+  return Number(value)
+}
+
+/** What goes in front of a gate's command, such as a memory limit: resaledger.gatePrefix. */
+function gatePrefix(root) {
+  return turnsSetting(root, 'gatePrefix')
+}
+
+function turnsFolder() {
+  const cache = process.env.XDG_CACHE_HOME || (process.platform === 'win32' && process.env.LOCALAPPDATA) || join(homedir(), '.cache')
+  return join(cache, 'resaledger', 'turns')
+}
+
+/** Whether the process that wrote a turn is gone, or wrote it before the machine started. */
+function turnsStale(text) {
+  let turn
+  try {
+    turn = JSON.parse(text)
+  } catch {
+    return true
+  }
+  if (Date.parse(turn.since) < Date.now() - uptime() * 1000) return true
+  try {
+    process.kill(turn.pid, 0)
+    return false
+  } catch (error) {
+    return error.code === 'ESRCH'
+  }
+}
+
+/** Takes one slot: the function that gives it back, or the text of the turn that holds it. */
+function turnsTake(path, text) {
+  // The whole text appears at once: a link to a finished file, never a file being written.
+  const draft = `${path}.${process.pid}.tmp`
+  writeFileSync(draft, text)
+  try {
+    linkSync(draft, path)
+    return { release: () => rmSync(path, { force: true }) }
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+    let held
+    try {
+      held = readFileSync(path, 'utf8')
+    } catch {
+      return { held: null }
+    }
+    if (!turnsStale(held)) return { held }
+    // Another waiter may do the same: move the file away and look at what was moved.
+    const moved = `${path}.${process.pid}.old`
+    try {
+      renameSync(path, moved)
+      if (readFileSync(moved, 'utf8') !== held) linkSync(moved, path)
+    } catch {
+      // Someone else took it away or a new turn stands there; the next round sees it.
+    }
+    rmSync(moved, { force: true })
+    return { held: null }
+  } finally {
+    rmSync(draft, { force: true })
+  }
+}
+
+/**
+ * Waits for a turn to run gates and returns the function that gives it back. onWait is called
+ * once, with the turn that is in the way as { root, pid, since }, when the wait begins. Returns at
+ * once when the limit is off, inside another gate run, and when the cache folder cannot be used:
+ * turns spare the machine, and losing them must not stop the work.
+ */
+function takeTurn(root, onWait = () => {}) {
+  const limit = turnsLimit(root)
+  if (limit === 0 || process.env[TURN_VARIABLE]) return () => {}
+  const folder = turnsFolder()
+  const text = JSON.stringify({ pid: process.pid, root, since: new Date().toISOString() })
+  const pause = new Int32Array(new SharedArrayBuffer(4))
+  let told = false
+  for (;;) {
+    let holder = null
+    for (let slot = 1; slot <= limit; slot += 1) {
+      let taken
+      try {
+        mkdirSync(folder, { recursive: true })
+        taken = turnsTake(join(folder, `${slot}.json`), text)
+      } catch {
+        return () => {}
+      }
+      if (taken.release) return taken.release
+      holder ??= taken.held
+    }
+    if (!told && holder !== null) {
+      told = true
+      onWait(JSON.parse(holder))
+    }
+    Atomics.wait(pause, 0, 0, TURNS_WAIT_MS)
+  }
+}
+
+// --- gates.mjs ---
+// The quality gates (spec 5.7): running their commands on the committed code, and keeping a
+// result for each gate by what it reads.
+
+const GATES_OUTPUT_LINES = 80
+const GATES_SHOWN_PATHS = 5
+
+/** A command as the shell runs it, with a personal prefix in front of the whole of it. */
+function gatesCommandLine(run, prefix) {
+  if (!prefix) return run
+  return process.platform === 'win32' ? `${prefix} ${run}` : `${prefix} sh -c '${run.replaceAll("'", "'\\''")}'`
+}
+
+/**
+ * Runs each gate through the shell (sh, or cmd.exe on Windows) from the repository root, in
+ * order, and stops at the first failure. A pass prints one line; a failure prints the last 80
+ * lines of the command's combined output. A run whose test runner reports no tests at all fails:
+ * it proves nothing. options.env, when given, is the commands' whole environment, and
+ * options.prefix goes in front of each command. options.onPass, called after each pass with the
+ * gate's { command, seconds, tests, gate }, may return a reason to stop. Never exits: returns
+ * { passed: [{ command, seconds, tests, gate }], failure: { command, status, output } | null }.
+ */
+function runGates(gates, options = {}) {
   const root = options.root ?? repositoryRoot()
   const passed = []
-  for (const command of commands) {
+  for (const gate of gates) {
+    const command = gate.run
     const started = Date.now()
     // stdout and stderr share one file, so the output keeps the order the command wrote it in.
     const folder = mkdtempSync(join(tmpdir(), 'resaledger-gate-'))
@@ -1663,7 +2035,13 @@ function runGates(commands, options = {}) {
     try {
       const descriptor = openSync(file, 'w')
       try {
-        result = spawnSync(command, { cwd: root, env: options.env ?? process.env, shell: true, stdio: ['ignore', descriptor, descriptor], windowsHide: true })
+        result = spawnSync(gatesCommandLine(command, options.prefix), {
+          cwd: root,
+          env: { ...(options.env ?? process.env), [TURN_VARIABLE]: '1' },
+          shell: true,
+          stdio: ['ignore', descriptor, descriptor],
+          windowsHide: true
+        })
       } finally {
         closeSync(descriptor)
       }
@@ -1681,52 +2059,24 @@ function runGates(commands, options = {}) {
       console.error(`✖ ${command} exited with ${status}`)
       return { passed, failure: { command, status, output } }
     }
-    console.log(`✔ ${command} (${seconds} s)`)
-    passed.push({ command, seconds })
+    const tests = countTests(output)
+    if (tests !== null && tests.total === 0) {
+      console.error(`✖ ${command} passed without running a test, which proves nothing. Point it at the tests, or take it out of the gates`)
+      return { passed, failure: { command, status: 'no tests', output } }
+    }
+    const pass = { command, seconds, tests, gate }
+    const stop = options.onPass?.(pass) ?? null
+    if (stop !== null) {
+      console.error(`✖ ${stop}`)
+      return { passed, failure: { command, status: 'not kept', output } }
+    }
+    console.log(`✔ ${command} (${seconds} s${tests === null ? '' : `, ${plural(tests.passed, 'test')}`}${options.note?.(pass) ?? ''})`)
+    passed.push(pass)
   }
   return { passed, failure: null }
 }
 
-/** The repository-relative path of the stamp for a fingerprint: <dir>/verified/<first 16 hex>.json. */
-function stampPath(config, fingerprint) {
-  return `${config.dir}/verified/${fingerprint.slice(0, 16)}.json`
-}
-
-/** The gates of a stamp: a SHA-256 hex digest of the fingerprint and the gate commands, one per line. */
-function gatesDigest(fingerprint, gates) {
-  return createHash('sha256').update([fingerprint, ...gates].join('\n')).digest('hex')
-}
-
-/**
- * The exact text of a stamp: no time, durations or names, so equal code gives equal bytes.
- * Its content must depend on the fingerprint almost everywhere. Otherwise git's rename detection
- * pairs a stamp that a branch deletes with the one it adds, and two branches that both prune the
- * same stamp conflict (rename/rename) when they merge.
- */
-function gatesStampText(fingerprint, gates) {
-  return `${JSON.stringify({ version: GATES_STAMP_VERSION, fingerprint, gates: gatesDigest(fingerprint, gates) }, null, 2)}\n`
-}
-
-/**
- * The parsed stamp for a fingerprint in the reader's source, or null when the file is missing,
- * is not valid JSON, names another full fingerprint or was written for other gates than the
- * configured ones. A stamp is a claim, not a proof (spec 12).
- */
-function verifiedStamp(reader, config, fingerprint) {
-  const text = reader.read(stampPath(config, fingerprint))
-  if (text === null || text === undefined) return null
-  let stamp
-  try {
-    stamp = JSON.parse(text)
-  } catch {
-    return null
-  }
-  if (stamp === null || typeof stamp !== 'object' || stamp.fingerprint !== fingerprint) return null
-  if (stamp.gates !== gatesDigest(fingerprint, gatesConfigured(config))) return null
-  return stamp
-}
-
-/** Every configured gate: the commit gates, then the verify gates. */
+/** Every gate verify needs: the commit gates, then the verify gates. */
 function gatesConfigured(config) {
   return [...config.gates.commit, ...config.gates.verify]
 }
@@ -1741,8 +2091,19 @@ function gatesLoadConfig(root) {
   return config
 }
 
-/** The code paths with staged, unstaged or untracked changes, in git's order. */
-function gatesUncommittedCode(root, config) {
+/** The gates of a commit with their results in this clone, as [{ gate, key, result }]; result null when it has none. */
+function gateResults(root, rev, config) {
+  const folder = sharedFolder(root, 'results')
+  return gateKeys(root, { kind: 'commit', rev }, gatesConfigured(config), config).map(({ gate, key }) => ({ gate, key, result: readResult(folder, key) }))
+}
+
+/** Whether every gate has passed in this clone on what a commit holds. */
+function gatesPassed(root, rev, config) {
+  return gateResults(root, rev, config).every(({ result }) => result !== null)
+}
+
+/** The paths a gate reads that have staged, unstaged or untracked changes, in git's order. */
+function gatesUncommitted(root, reads) {
   // Not util's git(): its trim would cut the leading space of the first status code.
   const result = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   if (result.error) throw result.error
@@ -1760,15 +2121,15 @@ function gatesUncommittedCode(root, config) {
       if (records[index]) paths.push(records[index])
     }
   }
-  return [...new Set(paths)].filter((path) => isCode(path, config))
+  return [...new Set(paths)].filter(reads)
 }
 
 /**
- * The tracked code paths whose working-tree changes git hides: marked skip-worktree (tag S in
+ * The tracked paths a gate reads whose working-tree changes git hides: marked skip-worktree (tag S in
  * `git ls-files -v`) or assume-unchanged (a lowercase tag). git status shows no change for them,
- * so the gates could run on code that differs from the commit the stamp names.
+ * so the gates could run on other content than the commit's.
  */
-function gatesHiddenCode(root, config) {
+function gatesHidden(root, reads) {
   const result = spawnSync('git', ['ls-files', '-v', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   if (result.error) throw result.error
   if (result.status !== 0) fail(`git ls-files failed: ${result.stderr.trim()}`)
@@ -1776,7 +2137,7 @@ function gatesHiddenCode(root, config) {
   for (const record of result.stdout.split('\0')) {
     if (record.length < 3) continue
     const tag = record[0]
-    if ((tag === 'S' || (tag >= 'a' && tag <= 'z')) && isCode(record.slice(2), config)) paths.push(record.slice(2))
+    if ((tag === 'S' || (tag >= 'a' && tag <= 'z')) && reads(record.slice(2))) paths.push(record.slice(2))
   }
   return [...new Set(paths)]
 }
@@ -1787,11 +2148,86 @@ function gatesShown(paths) {
   return paths.length > GATES_SHOWN_PATHS ? `${shown} and ${paths.length - GATES_SHOWN_PATHS} more` : shown
 }
 
+/** Why the working tree is not what a commit holds, in what the gates read, or null. */
+function gatesTreeProblem(root, config) {
+  const gates = gatesConfigured(config)
+  const reads = (path) => isCode(path, config) || readByAnyGate(path, gates, config)
+  const what = (paths) => (paths.every((path) => isCode(path, config)) ? 'code' : 'files the gates read')
+  const uncommitted = gatesUncommitted(root, reads)
+  if (uncommitted.length > 0) {
+    return `uncommitted ${what(uncommitted)}: ${gatesShown(uncommitted)}. Commit it first: the gates run on what is committed, and every worktree of this clone shares their results`
+  }
+  const hidden = gatesHidden(root, reads)
+  if (hidden.length > 0) {
+    return `git hides working-tree changes to ${what(hidden)}: ${gatesShown(hidden)} ${hidden.length === 1 ? 'is' : 'are'} marked skip-worktree or assume-unchanged, so the gates could run on other content than the commit's. Undo it with "git update-index --no-skip-worktree --no-assume-unchanged <path>" (or "git sparse-checkout disable" in a sparse checkout), commit any change it reveals, and run verify again`
+  }
+  return null
+}
+
+/** The results on the base branch, by command, to compare the numbers of tests with; empty when there are none. */
+function gatesBaseTests(root, config) {
+  const tests = new Map()
+  for (const rev of [`refs/heads/${config.base}`, `refs/remotes/origin/${config.base}`]) {
+    try {
+      for (const { gate, result } of gateResults(root, rev, config)) if (result?.tests && !tests.has(gate.run)) tests.set(gate.run, result.tests)
+    } catch {
+      // There is no such branch here.
+    }
+  }
+  return tests
+}
+
 /**
- * verify [--force]: runs the commit gates, then the verify gates, on the committed code and
- * writes the stamp for its fingerprint, deleting every other stamp. When the stamp already
- * exists with the same gates, runs nothing; --force runs the gates anyway.
+ * Runs the gates that have no result yet for what HEAD holds, or all of them with force, and
+ * keeps each pass. A pass counts only when the files the gates read are the committed ones both
+ * before and after it. Waits for a turn on this machine first. Returns
+ * { ok, problem, ran, kept }: problem is a refusal from before any run, kept the gates whose
+ * earlier result still holds.
  */
+function verifyGates(root, config, { force = false } = {}) {
+  const refused = gatesTreeProblem(root, config)
+  if (refused !== null) return { ok: false, problem: refused, ran: [], kept: [] }
+  const folder = sharedFolder(root, 'results')
+  const missing = () => gateResults(root, 'HEAD', config).filter(({ result }) => force || result === null)
+  if (missing().length === 0) return { ok: true, problem: null, ran: [], kept: gatesConfigured(config) }
+
+  const release = takeTurn(root, (turn) => console.log(`… waiting: gates are running in ${turn.root} since ${turn.since.slice(11, 16)} UTC (process ${turn.pid})`))
+  try {
+    // Another worktree may have run the same gates on the same content meanwhile.
+    const todo = missing()
+    const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim()
+    const keys = new Map(todo.map(({ gate, key }) => [gate, key]))
+    const expected = todo.map(({ gate }) => lastSeconds(folder, gate.run))
+    const total = expected.every((seconds) => seconds !== null) ? Math.round(expected.reduce((sum, seconds) => sum + seconds, 0)) : null
+    if (todo.length > 0 && total !== null && total >= 5) console.log(`… running ${plural(todo.length, 'gate')}, about ${total} s when last run`)
+    const base = gatesBaseTests(root, config)
+    const { passed, failure } = runGates(todo.map(({ gate }) => gate), {
+      root,
+      prefix: gatePrefix(root),
+      note: ({ command, tests }) => {
+        const before = base.get(command)
+        return tests !== null && before && before.passed !== tests.passed ? `, ${config.base} had ${before.passed}` : ''
+      },
+      onPass: ({ command, seconds, tests, gate }) => {
+        const changed = gatesTreeProblem(root, config)
+        const now = gateKeys(root, { kind: 'commit', rev: 'HEAD' }, gatesConfigured(config), config).find((entry) => entry.gate === gate)
+        if (changed !== null || now?.key !== keys.get(gate)) {
+          return `${command} passed, but what it reads changed while it ran, so the result is not kept${changed === null ? '. Run verify again' : `: ${changed}`}`
+        }
+        keepResult(folder, keys.get(gate), { run: command, commit, seconds, tests })
+        return null
+      }
+    })
+    const fewer = passed.filter(({ command, tests }) => tests !== null && base.has(command) && tests.passed < base.get(command).passed)
+    for (const { command, tests } of fewer) console.log(`! ${command} ran ${plural(tests.passed, 'test')}, fewer than the ${base.get(command).passed} on ${config.base}. If tests were removed on purpose, say so in the task`)
+    const ran = passed.map(({ gate }) => gate)
+    return { ok: failure === null, problem: null, ran, kept: gatesConfigured(config).filter((gate) => !keys.has(gate)) }
+  } finally {
+    release()
+  }
+}
+
+/** verify [--force]: runs the gates that have no result yet on the committed code; --force runs them all. */
 function verifyCommand(args = []) {
   let force = false
   for (const arg of args) {
@@ -1805,59 +2241,29 @@ function verifyCommand(args = []) {
     fail('not inside a git repository')
   }
   const config = gatesLoadConfig(root)
-  const gates = gatesConfigured(config)
-  if (gates.length === 0) {
+  if (gatesConfigured(config).length === 0) {
     console.log('No gates are configured in .resaledger.json, so there is nothing to verify.')
     return
   }
+  if (spawnSync('git', ['rev-parse', '--verify', '-q', 'HEAD'], { cwd: root }).status !== 0) fail('there is no commit to verify yet; commit the code first')
 
-  const uncommitted = gatesUncommittedCode(root, config)
-  if (uncommitted.length > 0) {
-    fail(`uncommitted code: ${gatesShown(uncommitted)}. Commit it first: the gates run on the committed code, and the stamp names it`)
-  }
-  const hidden = gatesHiddenCode(root, config)
-  if (hidden.length > 0) {
-    fail(
-      `git hides working-tree changes to code: ${gatesShown(hidden)} ${hidden.length === 1 ? 'is' : 'are'} marked skip-worktree or assume-unchanged, so the gates could run on code the stamp does not name. Undo it with "git update-index --no-skip-worktree --no-assume-unchanged <path>" (or "git sparse-checkout disable" in a sparse checkout), commit any change it reveals, and run verify again`
-    )
-  }
-
-  let code
+  let outcome
   try {
-    code = fingerprint({ kind: 'commit', rev: 'HEAD', root }, config)
-  } catch {
-    fail('there is no commit to verify yet; commit the code first')
+    outcome = verifyGates(root, config, { force })
+  } catch (error) {
+    fail(error.message)
   }
-  const path = stampPath(config, code)
-  const existing = verifiedStamp(treeReader({ kind: 'worktree', root }), config, code)
-  if (existing !== null && !force) {
-    console.log(`✔ this code is already verified: ${path}. Run "verify --force" to run the gates again.`)
-    return
-  }
-
-  const { passed, failure } = runGates(gates, { root })
-  if (failure) {
-    console.error(`✖ a gate failed, so no stamp was written. Fix the code; a gate is never weakened to make it pass`)
+  if (outcome.problem !== null) fail(outcome.problem)
+  if (!outcome.ok) {
+    console.error('✖ not verified. Fix the code; a gate is never weakened to make it pass')
     process.exit(1)
   }
-
-  const folder = join(root, config.dir, 'verified')
-  mkdirSync(folder, { recursive: true })
-  const name = path.slice(path.lastIndexOf('/') + 1)
-  writeFileSync(join(folder, name), gatesStampText(code, gates))
-  // Only regular files named like a stamp are stamps; anything else in verified/ is left alone.
-  const pruned = readdirSync(folder, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && GATES_STAMP_NAME.test(entry.name) && entry.name !== name)
-    .map((entry) => entry.name)
-  for (const entry of pruned) {
-    try {
-      unlinkSync(join(folder, entry))
-    } catch (error) {
-      fail(`wrote ${path}, but could not remove the old stamp ${config.dir}/verified/${entry} (${error.code ?? error.message}). Delete it yourself, then commit the stamps with the records`)
-    }
+  if (outcome.ran.length === 0) {
+    console.log('✔ already verified: every gate has passed on what it reads. Run "verify --force" to run the gates again.')
+    return
   }
-  const removed = pruned.length > 0 ? `, removed ${plural(pruned.length, 'old stamp')}` : ''
-  console.log(`✔ ${passed.length === 1 ? 'the gate' : `all ${passed.length} gates`} passed: wrote ${path}${removed}. Commit it with the records.`)
+  for (const gate of outcome.kept) console.log(`✔ ${gate.run} (nothing it reads has changed since it passed)`)
+  console.log(`✔ verified: ${outcome.ran.length === 1 && outcome.kept.length === 0 ? 'the gate' : `all ${outcome.ran.length + outcome.kept.length} gates`} passed on this code. There is nothing to commit.`)
 }
 
 /** gates: lists the commit gates and the verify gates. */
@@ -1869,12 +2275,12 @@ function gatesCommand() {
     fail('not inside a git repository')
   }
   const config = gatesLoadConfig(root)
-  const print = (title, commands) => {
+  const print = (title, gates) => {
     console.log(title)
-    if (commands.length === 0) console.log('  none')
-    for (const command of commands) console.log(`  ${command}`)
+    if (gates.length === 0) console.log('  none')
+    for (const { run, inputs } of gates) console.log(`  ${run}${inputs === null ? '' : `  (reads ${inputs.join(', ')})`}`)
   }
-  print('Commit gates (pre-commit runs them on every commit that changes code):', config.gates.commit)
+  print('Commit gates (pre-commit runs them on every commit that changes what they read):', config.gates.commit)
   print('Verify gates ("verify" runs them after the commit gates):', config.gates.verify)
 }
 
@@ -2253,7 +2659,7 @@ function lanesRefExists(root, ref) {
  * - base: the ref merged is measured against, such as 'origin/main', or null when none exists;
  * - lanes: [{ branch, source: 'remote', remote, ref, commit, tasks, lastCommit, ahead, verification }],
  *   ahead the commits ahead of the base (null without a base) and verification 'verified',
- *   'unverified', 'no-gates' or null (computed only for lanes that change a task);
+ *   'unknown' (no result in this clone), 'no-gates' or null (computed only for lanes that change a task);
  * - baseTasks: the base's parsed task files;
  * - pushed: the local lane names that have a remote-tracking branch;
  * - live: the branch names, local or remote, not merged into the base;
@@ -2360,17 +2766,8 @@ function remoteLanes(options) {
   const gates = config.gates.commit.length + config.gates.verify.length
   if (gates === 0) for (const lane of holding) lane.verification = 'no-gates'
   else {
-    const codes = new Map()
-    for (const commit of new Set(holding.map((lane) => lane.commit))) codes.set(commit, fingerprint({ kind: 'commit', rev: commit, root }, config))
-    const stampCommits = [...codes.keys()]
-    const stamps = lanesBatch(root, stampCommits.map((commit) => `${commit}:${stampPath(config, codes.get(commit))}`))
-    const verified = new Map(
-      stampCommits.map((commit, index) => {
-        const text = stamps[index] && stamps[index].type === 'blob' ? stamps[index].data.toString('utf8') : null
-        return [commit, verifiedStamp({ read: () => text }, config, codes.get(commit)) !== null]
-      })
-    )
-    for (const lane of holding) lane.verification = verified.get(lane.commit) ? 'verified' : 'unverified'
+    const verified = new Map([...new Set(holding.map((lane) => lane.commit))].map((commit) => [commit, gatesPassed(root, commit, config)]))
+    for (const lane of holding) lane.verification = verified.get(lane.commit) ? 'verified' : 'unknown'
   }
   return { base, remote, lanes, baseTasks, pushed, live, branches }
 }
@@ -3449,8 +3846,11 @@ function preCommit(hook = 'pre-commit') {
   problems.push(...githooksIdProblems(root, branch, config, headTasks, stagedTasks, lanes))
   if (problems.length > 0) githooksRefuse(problems)
 
-  if (config.gates.commit.length === 0 || !githooksStagedPaths().some((path) => isCode(path, config))) return
-  const { failure } = runGates(config.gates.commit, { root })
+  const changedPaths = githooksStagedPaths()
+  const reads = gateReaders([...config.gates.commit, ...config.gates.verify], config)
+  const gates = config.gates.commit.filter((gate) => changedPaths.some((path) => reads(path, gate)))
+  if (gates.length === 0) return
+  const { failure } = runGates(gates, { root })
   if (failure) {
     githooksRefuse([{ file: '', line: 0, message: `the commit gate "${failure.command}" failed. Fix the code; a gate is never weakened to make it pass` }])
   }
@@ -3933,28 +4333,37 @@ function handoffLaneStart(root, config, lane) {
   return { kind: 'none', from: null }
 }
 
+/** The file that names the last commit of a lane that passed handoff in this clone. */
+function handoffMark(root, lane) {
+  return join(sharedFolder(root, 'handoffs'), encodeURIComponent(lane))
+}
+
 /**
  * The range of unpushed commits that handoff checks: from the upstream; else from the base
- * branch; else since the newest commit that added a stamp; else since the commit that added
- * .resaledger.json; else the last 50 commits. No range reaches past the commit that added
- * .resaledger.json, so the commits a project made before it adopted ResaLedger are never
- * judged. `from` null means every ancestor of HEAD. The stamp for the code at HEAD, which
- * this session may just have committed, does not count: the range starts at the stamp before it.
+ * branch; else since the last commit that passed handoff in this clone; else since the commit
+ * that added .resaledger.json; else the last 50 commits. No range reaches past the commit that
+ * added .resaledger.json, so the commits a project made before it adopted ResaLedger are never
+ * judged. `from` null means every ancestor of HEAD.
  */
-function handoffUnpushedRange(root, config, lane, currentStamp) {
-  const chosen = handoffChosenStart(root, config, lane, currentStamp)
+function handoffUnpushedRange(root, config, lane) {
+  const chosen = handoffChosenStart(root, config, lane)
   const from = adoptionStart(root, chosen.from, 'HEAD')
   return from === chosen.from ? chosen : { kind: 'adoption', from }
 }
 
 /** The start of the unpushed range before adoption bounds it: { kind, from }. */
-function handoffChosenStart(root, config, lane, currentStamp) {
+function handoffChosenStart(root, config, lane) {
   const start = handoffLaneStart(root, config, lane)
   if (start.kind !== 'none') return start
-  const pathspec = [`${config.dir}/verified/`]
-  if (currentStamp !== null) pathspec.push(`:(exclude)${currentStamp}`)
-  const stamped = handoffGit(root, ['log', '-1', '--diff-filter=A', '--format=%H', 'HEAD', '--', ...pathspec])
-  if (stamped.ok && stamped.out.trim() !== '') return { kind: 'stamp', from: stamped.out.trim() }
+  if (lane !== null) {
+    let mark = ''
+    try {
+      mark = readFileSync(handoffMark(root, lane), 'utf8').trim()
+    } catch {
+      // No handoff has passed on this lane here.
+    }
+    if (/^[0-9a-f]{40,64}$/.test(mark) && handoffGit(root, ['merge-base', '--is-ancestor', mark, 'HEAD']).ok) return { kind: 'handoff', from: mark }
+  }
   const adopted = adoptionCommit(root, 'HEAD')
   if (adopted !== null) return { kind: 'adoption', from: adopted }
   return { kind: 'recent', from: handoffCommit(root, `HEAD~${HANDOFF_FALLBACK_COMMITS}`) }
@@ -3971,8 +4380,7 @@ function handoffNamingCommits(root, rangeArgs) {
 }
 
 /**
- * Whether a commit changes code. A records-only commit that names a task, such as a claim or a
- * stamp, does not make its handoff stale: the note follows the work, not the bookkeeping.
+ * Whether a commit changes code. A records-only commit that names a task, such as a claim, does not make its handoff stale: the note follows the work, not the bookkeeping.
  */
 function handoffChangesCode(root, config, hash) {
   const { ok, out } = handoffGit(root, ['diff-tree', '--no-commit-id', '--root', '-r', '--name-only', '-z', hash])
@@ -4029,7 +4437,8 @@ function handoffPushProblems(root, lane) {
 /**
  * Every reason the session cannot end yet, as problems { file, line, message }, in the order
  * spec 8 lists them. context is { root, config, lane }, with lane the current branch, or null
- * in a detached HEAD, which skips the checks that need a lane.
+ * in a detached HEAD, which skips the checks that need a lane. It never runs a gate: with
+ * skipGates it leaves them out, for a caller that runs them itself.
  */
 function handoffProblems(context) {
   const { config } = context
@@ -4060,25 +4469,15 @@ function handoffProblems(context) {
     return problems
   }
 
-  let currentStamp = null
-  if (config.gates.verify.length > 0) {
-    const code = fingerprint({ kind: 'commit', rev: 'HEAD', root }, config)
-    currentStamp = stampPath(config, code)
-    if (verifiedStamp(reader, config, code) === null) {
-      problems.push({
-        file: currentStamp,
-        line: 0,
-        message: 'the gates have not passed on the code at HEAD: run verify and commit the stamp with your records'
-      })
-    }
-  }
-
   if (lane !== null) problems.push(...handoffNoteProblems(root, config, lane, workspace.tasks, dirty))
 
-  const range = handoffUnpushedRange(root, config, lane, currentStamp)
+  const range = handoffUnpushedRange(root, config, lane)
   problems.push(...checkRange(range.from, 'HEAD', { config, lane, skipGitHubMerges: false, root }))
 
   if (config.requirePushed && lane !== null) problems.push(...handoffPushProblems(root, lane))
+  if (!context.skipGates && config.gates.verify.length > 0 && !gatesPassed(root, 'HEAD', config)) {
+    problems.push({ file: '', line: 0, message: 'the gates have not passed on the code at HEAD: run handoff, which runs what is missing, or verify' })
+  }
   return problems
 }
 
@@ -4088,7 +4487,10 @@ function handoffReport(problems) {
   return ['✖ Not ready to hand off', ...lines].join('\n')
 }
 
-/** handoff: the end-of-session check. Prints one line when the session may end; otherwise each problem, and exits 1. */
+/**
+ * handoff: the end-of-session check. When everything else is in order, it runs the gates that have
+ * no result yet. Prints one line when the session may end; otherwise each problem, and exits 1.
+ */
 function handoffCommand(args = []) {
   for (const arg of args) fail(`unknown option "${arg}" for handoff; it takes no options`)
   let root
@@ -4105,13 +4507,23 @@ function handoffCommand(args = []) {
   const lane = currentLane()
   let problems
   try {
-    problems = handoffProblems({ root, config, lane })
+    problems = handoffProblems({ root, config, lane, skipGates: true })
+    if (problems.length === 0 && config.gates.verify.length > 0) {
+      const outcome = verifyGates(root, config)
+      if (!outcome.ok) problems.push({ file: '', line: 0, message: outcome.problem ?? 'a gate failed on the code at HEAD. Fix the code; a gate is never weakened to make it pass' })
+    } else if (problems.length > 0 && config.gates.verify.length > 0 && !gatesPassed(root, 'HEAD', config)) {
+      problems.push({ file: '', line: 0, message: 'the gates have not passed on the code at HEAD: handoff runs them when the rest is in order' })
+    }
   } catch (error) {
     fail(error.message)
   }
   if (problems.length > 0) {
     console.error(handoffReport(problems))
     process.exit(1)
+  }
+  if (lane !== null) {
+    mkdirSync(sharedFolder(root, 'handoffs'), { recursive: true })
+    writeWhole(handoffMark(root, lane), `${handoffCommit(root, 'HEAD')}\n`)
   }
   const parts = ['records valid']
   parts.push(config.gates.verify.length > 0 ? 'the gates passed on this code' : 'no verify gates to pass')
@@ -5623,19 +6035,17 @@ function workSummary(task) {
 }
 
 /**
- * Whether the gates passed on the code at HEAD: 'verified' when a stamp for it is in the
- * working tree, 'unverified' when not, 'no-gates' or 'no-commits' when there is nothing to check.
+ * Whether the gates passed on the code at HEAD: 'verified' when each has a result for it in this
+ * clone, 'unverified' when not, 'no-gates' or 'no-commits' when there is nothing to check.
  */
-function workVerification(config, reader, root) {
+function workVerification(config, root) {
   const gates = config.gates.commit.length + config.gates.verify.length
   if (gates === 0) return { state: 'no-gates', gates }
-  let code
   try {
-    code = fingerprint({ kind: 'commit', rev: 'HEAD', root }, config)
+    return { state: gatesPassed(root, 'HEAD', config) ? 'verified' : 'unverified', gates }
   } catch {
     return { state: 'no-commits', gates }
   }
-  return { state: verifiedStamp(reader, config, code) ? 'verified' : 'unverified', gates }
 }
 
 /** Computes everything work shows, as one plain object (the --json output). */
@@ -5738,7 +6148,8 @@ function workText(state) {
     state.lanes.filter((lane) => lane.source === 'worktree').map((lane) => `  ${lane.branch}: ${holds(lane)}${lane.pushed ? ' · pushed' : ''}`)
   )
   if ('base' in state) {
-    const verified = { verified: ' · verified', unverified: ' · not verified' }
+    // Only this clone's results are known, so nothing is said about a lane verified elsewhere.
+    const verified = { verified: ' · verified here' }
     const remoteLines = state.lanes
       .filter((lane) => lane.source === 'remote')
       .map((lane) => {
@@ -5845,7 +6256,7 @@ function workCommand(args) {
   const workspace = loadWorkspace(reader, config)
   const problems = checkWorkspace(workspace, reader, config)
   const branches = localBranches()
-  const verification = workVerification(config, reader, root)
+  const verification = workVerification(config, root)
   const lane = currentLane()
   const others = localLanes(config, branches)
   const remote = all ? remoteLanes({ root, config, local: new Set([lane, ...others.map((other) => other.branch)].filter((name) => name !== null)) }) : null
@@ -6220,6 +6631,22 @@ function enforcementList(id, before, after) {
   return [enforcementChange(id, removed.length > 0, `${id}: ${parts.join('; ')}`)]
 }
 
+/**
+ * The changes to a list of gates: its commands as a list, then, for a command on both sides,
+ * what it reads. Reading less weakens, because a change outside the inputs no longer runs it.
+ */
+function enforcementGates(id, before, after) {
+  const changes = enforcementList(id, before.map(({ run }) => run), after.map(({ run }) => run))
+  const read = (inputs) => (inputs === null ? 'everything' : enforcementQuoted(inputs))
+  for (const { run, inputs } of before) {
+    const now = after.find((gate) => gate.run === run)
+    if (!now || JSON.stringify(now.inputs) === JSON.stringify(inputs)) continue
+    const less = now.inputs !== null && (inputs === null || inputs.some((pattern) => !now.inputs.includes(pattern)))
+    changes.push(enforcementChange(id, less, `${id}: ${JSON.stringify(run)} read ${read(inputs)}, now ${read(now.inputs)}`))
+  }
+  return changes
+}
+
 /** The changes between two effective configurations, key by key (spec 5.2). */
 function configChanges(before, after) {
   const pattern = (value) => (value === '' ? 'none' : JSON.stringify(value))
@@ -6256,9 +6683,8 @@ function configChanges(before, after) {
       `aiAttribution changed from "${before.aiAttribution}" to "${after.aiAttribution}"`
     ),
     ...enforcementList('codePaths', before.codePaths, after.codePaths),
-    ...enforcementList('gates.commit', before.gates.commit, after.gates.commit),
-    ...enforcementList('gates.verify', before.gates.verify, after.gates.verify),
-    ...enforcementSwitch('ci.runGates', before.ci.runGates, after.ci.runGates),
+    ...enforcementGates('gates.commit', before.gates.commit, after.gates.commit),
+    ...enforcementGates('gates.verify', before.gates.verify, after.gates.verify),
     ...enforcementValue('phases', before.phases.join(', '), after.phases.join(', '), false, `phases changed from [${before.phases.join(', ')}] to [${after.phases.join(', ')}]`)
   ]
   const denyChanges = enforcementList('agent.deny', deny(before), deny(after))
@@ -6474,7 +6900,6 @@ function ciCheckLine(check, result) {
     case 'gates': {
       if (check.skipped) return `gates: none${note}`
       const gates = result.gates
-      if (gates.mode === 'stamp') return `gates: ${problems}${gates.stamp ? `the head carries its stamp ${gates.stamp}` : 'no stamp for the head'} (ci.runGates is false)`
       const timings = gates.passed.map(({ command, seconds }) => `${command} ✔ ${seconds} s`)
       if (gates.failure) timings.push(`${gates.failure.command} ✖`)
       return `gates on ${ciShort(gates.ranOn)}: ${timings.length > 0 ? timings.join(' · ') : 'not run'}${note}`
@@ -6636,7 +7061,6 @@ function ciGatesSummary(result) {
   if (!gates) return null
   const from = `(rules from the ${result.rules.from} \`${ciShort(result.rules.commit)}\`)`
   if (gates.mode === 'none') return `**Gates:** none configured ${from}`
-  if (gates.mode === 'stamp') return `**Gates:** ${gates.stamp ? `the head carries its stamp ${ciMarkdownCode(gates.stamp)}` : '✖ no stamp for the head'}, as ci.runGates is false ${from}`
   const timings = gates.passed.map(({ command, seconds }) => `${ciMarkdownCode(command)} ✔ ${seconds} s`)
   if (gates.failure) timings.push(`${ciMarkdownCode(gates.failure.command)} ✖ (exit ${gates.failure.status})`)
   return `**Gates** on \`${ciShort(gates.ranOn)}\`: ${timings.length > 0 ? timings.join(' · ') : 'not run'} ${from}`
@@ -7018,35 +7442,15 @@ function ciGatesEnv(env) {
 }
 
 /**
- * The gates of a pull request. With ci.runGates, the base's commit gates and then its verify
- * gates run in the working tree, which the workflow checks out at the head. Without it, the
- * head must carry a stamp for its own code and these gates. A working tree that is not at the
+ * The gates of a pull request: the base's commit gates and then its verify gates run in the
+ * working tree, which the workflow checks out at the head. A working tree that is not at the
  * head fails the check without running them, since they would judge other code.
  */
 function ciGatesCheck(root, config, head) {
-  const guard = `node ${config.dir}/scripts/records.mjs`
-  const commands = [...config.gates.commit, ...config.gates.verify]
+  const commands = gatesConfigured(config)
   const result = { name: 'gates', ok: true, problems: [], counts: { gates: commands.length }, note: null }
-  const gates = { mode: 'none', ranOn: null, passed: [], failure: null, stamp: null }
+  const gates = { mode: 'none', ranOn: null, passed: [], failure: null }
   if (commands.length === 0) return { check: { ...result, skipped: true, note: 'no gates are configured' }, gates }
-
-  if (!config.ci.runGates) {
-    const code = fingerprint({ kind: 'commit', rev: head, root }, config)
-    const path = stampPath(config, code)
-    const stamp = verifiedStamp(treeReader({ kind: 'commit', rev: head, root }), config, code)
-    gates.mode = 'stamp'
-    gates.ranOn = head
-    gates.stamp = stamp === null ? null : path
-    if (stamp === null) {
-      result.ok = false
-      result.problems.push({
-        file: path,
-        line: 0,
-        message: `the head ${ciShort(head)} carries no stamp for its own code and these gates (ci.runGates is false, so CI checks the stamp instead of running the gates). Run "${guard} verify" on the head and commit the stamp`
-      })
-    }
-    return { check: result, gates }
-  }
 
   gates.mode = 'run'
   gates.ranOn = ciCommit(root, 'HEAD')
@@ -7200,8 +7604,7 @@ function ciRelease(folder) {
  *   commits, ownership, ids, moved, gates, enforcement for a pull request; records, commits,
  *   moved for a push;
  * - moved: [{ id, title, file, from, to, evidence }];
- * - gates: { mode: 'run' | 'stamp' | 'none', ranOn, passed: [{ command, seconds }], failure,
- *   stamp } for a pull request, null for a push;
+ * - gates: { mode: 'run' | 'none', ranOn, passed: [{ command, seconds, tests }], failure } for a pull request, null for a push;
  * - enforcement: for a pull request, the changes to enforcement from the merge base to the head,
  *   [{ id, kind: 'listed' | 'weakening', file, what, decidedBy: { file, by } | null }]; empty
  *   when nothing changed or when the change adds ResaLedger; null for a push;
@@ -8019,12 +8422,14 @@ Commands:
   config    print the effective configuration
   gates     list the commit gates and the verify gates
   handoff   the end-of-session check: records, hooks, a clean tree, the
-            stamp, current handoff notes and recorded, pushed commits
+            gates, current handoff notes and recorded, pushed commits; when
+            the rest is in order it runs the gates with no result yet
   hooks [--activate]
             say whether the git hooks are active; --activate turns them on
   verify [--force]
-            run the gates on the committed code and write its stamp
-            (--force: run them even when the stamp exists)
+            run the gates that have not passed yet on what they read, on
+            the committed code; the worktrees of this clone share the
+            results (--force: run them all again)
   hook <agent> <event>
             called by an agent's own hooks with its JSON on stdin; agent is
             claude, codex, cursor, gemini or copilot, event is session-start,
